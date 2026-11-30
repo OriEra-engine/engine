@@ -244,6 +244,71 @@ jobs:
           name: replay-bundle
           path: replay/a.json
 
+  # #166 run-ledger v1：输入流（执行序命令 + 每帧 state_hash）落盘，
+  # 回放重建同一世界逐帧断言。门禁四件事：同一构建双跑逐字节相同；
+  # 回放 120/120 通过；改 state hash 必须点名 tick 60；改命令必须
+  # 点名 tick 0；journal 截断必须被 loader 拒绝（不是"分歧"）。
+  run-ledger:
+    if: inputs.matrix_only != true
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: run-ledger
+      - name: "Build driver (café-particles + InferSystem journal)"
+        run: cargo build -q -p oriera-agent --example run_ledger --features json
+      - name: Record twice (byte-identical) and replay
+        run: |
+          mkdir -p ledger
+          ./target/debug/examples/run_ledger --record ledger/a.json --frames 120
+          ./target/debug/examples/run_ledger --record ledger/b.json --frames 120
+          cmp ledger/a.json ledger/b.json
+          ./target/debug/examples/run_ledger --replay ledger/a.json | tee ledger/replay.log
+          grep -Fq "replay PASS: 120/120" ledger/replay.log
+      - name: Tamper must fail — edited state hash must name tick 60
+        run: |
+          python3 - <<'PY'
+          import json
+          d = json.load(open("ledger/a.json", encoding="utf-8"))
+          d["states"][60]["hash"] = "0" * 16
+          json.dump(d, open("ledger/tampered-state.json", "w", encoding="utf-8"))
+          PY
+          if ./target/debug/examples/run_ledger --replay ledger/tampered-state.json > ledger/tamper-state.log 2>&1; then
+            echo "replay accepted an edited state hash" && exit 1
+          fi
+          grep -Fq "first divergence at tick 60" ledger/tamper-state.log
+      - name: Tamper must fail — edited command must name tick 0
+        run: |
+          python3 - <<'PY'
+          import json
+          d = json.load(open("ledger/a.json", encoding="utf-8"))
+          d["commands"][0]["op"]["n"] = 7
+          json.dump(d, open("ledger/tampered-cmd.json", "w", encoding="utf-8"))
+          PY
+          if ./target/debug/examples/run_ledger --replay ledger/tampered-cmd.json > ledger/tamper-cmd.log 2>&1; then
+            echo "replay accepted an edited command" && exit 1
+          fi
+          grep -Fq "first divergence at tick 0" ledger/tamper-cmd.log
+      - name: Truncated journal must be rejected by the loader
+        run: |
+          python3 - <<'PY'
+          import json
+          d = json.load(open("ledger/a.json", encoding="utf-8"))
+          d["run"]["journal_dropped"] = 1
+          json.dump(d, open("ledger/dropped.json", "w", encoding="utf-8"))
+          PY
+          if ./target/debug/examples/run_ledger --replay ledger/dropped.json > ledger/dropped.log 2>&1; then
+            echo "replay accepted a truncated journal" && exit 1
+          fi
+          grep -Fq "journal truncated" ledger/dropped.log
+      - uses: actions/upload-artifact@v4
+        with:
+          name: run-ledger
+          path: ledger/a.json
+
   # Windows 常规门禁腿（PLAN-embodied-v3 §二 #18，P1：PR 门禁此前完全不
   # 碰 Windows，而本机是主力开发平台）。check 比 test 便宜（不跑测试），
   # 钉具身 feature 组在 MSVC 下的编译/clippy 干净。ADR 0004 后具身代码

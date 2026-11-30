@@ -39,6 +39,10 @@ pub mod mood_anim;
 pub mod prefab;
 #[cfg(feature = "python")]
 pub mod python;
+/// #166: run ledger (`oriera.run-ledger/1`) — JSON persistence, same
+/// optional boundary as memory/tools.
+#[cfg(feature = "json")]
+pub mod run_ledger;
 pub mod scene_planner;
 pub mod story;
 #[cfg(feature = "json")]
