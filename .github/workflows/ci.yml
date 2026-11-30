@@ -138,6 +138,40 @@ jobs:
       - name: Clippy (${{ matrix.leg.name }})
         run: ${{ matrix.leg.clippy }}
 
+  # 帧预算探针（docs/PERF.md）：CI 里唯一跑得动的「一帧多少毫秒」实测。
+  # 测的是 CPU 参考路径（物理步进 + 俯视 168² 软光栅 + PNG），90fps 预算
+  # 11.11ms 当回归闸；GPU(wgpu) 路径要真显卡，不在本探针内，数字不许
+  # 冒充 90fps 达标证明。JSON 留档，方便对比历史。
+  frame-budget:
+    if: inputs.matrix_only != true
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: frame-budget
+      - name: Build probe (release — 测优化后的帧成本)
+        run: >
+          cargo build -q --release -p oriera-agent --example frame_budget
+          --features rigid3d,spec,cam
+      - name: Measure 200 frames (enforce 90fps CPU top-path budget)
+        run: |
+          cargo run -q --release -p oriera-agent --example frame_budget \
+            --features rigid3d,spec,cam -- \
+            --task pick_place --frames 200 --enforce --budget-ms 11.11 \
+            | tee frame-budget.txt
+          cargo run -q --release -p oriera-agent --example frame_budget \
+            --features rigid3d,spec,cam -- \
+            --task pick_place --frames 200 --json > frame-budget.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: frame-budget
+          path: |
+            frame-budget.txt
+            frame-budget.json
+
   # Windows 常规门禁腿（PLAN-embodied-v3 §二 #18，P1：PR 门禁此前完全不
   # 碰 Windows，而本机是主力开发平台）。check 比 test 便宜（不跑测试），
   # 钉具身 feature 组在 MSVC 下的编译/clippy 干净。ADR 0004 后具身代码

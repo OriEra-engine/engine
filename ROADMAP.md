@@ -18,6 +18,7 @@
 - [x] P0-5 确定性验证扩面：物理轨迹金样（`oriera-subsys/tests/physics_golden.rs`，rigid3d 检查点指纹 + 末端位姿 1e-5）与 AI 行为金样（`oriera-agent/tests/goal_behavior_golden.rs`，GoalSystem 完成/受挫/记忆三路径）入 CI（2026-11-13，战略路线图 P0-5 判据）
 - [x] 数据集交付纵切：确定性 bundle（`scripts/episode_bundle.py`）+ 零依赖第三方校验（`scripts/verify_episode_bundle.py`，raw 16 / converted 18 项含引擎 MANIFEST 复算与 `core_digest`）+ CI 三连门（打包校验 / 换进程复采 core_digest 相等 / 篡改必红），见 `docs/EPISODE-DELIVERY.md`（2026-11-30）
 - [x] 语义场景层 `oriera.scene/1`：运行时状态 → 稳定 id 节点 + `on`/`in`/`holds`/`can_reach`/`near` 关系 + 可供性，整数微米 + house 折叠摘要；`--scene-graph` 每集落 initial/final 两帧，CI 断两跑逐集摘要相同，见 `docs/SEMANTIC-SCENE.md`（2026-11-30）
+- [x] 帧预算探针入 CI：`frame_budget` 分项测物理/俯视光栅/PNG/640×480 RGBD，p50-p95-max 进 `docs/PERF.md`，90fps 预算当闸；实测俯视整帧 p95 0.88 ms 在预算内、640×480 软光栅 p95 30.7 ms 到不了 90fps（GPU 路径是硬前提，见 #152/#91）
 - [ ] 01-hello-triangle 升级为 wgpu 原生窗口（不只是网页版）
 
 ### 2027 H1（v0.2 – v0.4）

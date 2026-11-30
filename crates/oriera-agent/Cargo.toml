@@ -145,6 +145,13 @@ name = "scene_snapshot"
 path = "examples/scene_snapshot.rs"
 required-features = ["rigid3d", "spec"]
 
+# 帧预算探针：物理步进 / 俯视软光栅 / PNG / 640×480 RGB+depth 的分项耗时，
+# 单位 ms，p50/p95/max；--json 给 CI 留证，--enforce 当回归闸。
+[[example]]
+name = "frame_budget"
+path = "examples/frame_budget.rs"
+required-features = ["rigid3d", "spec", "cam"]
+
 # M3-A（PLAN §四 M3 / §9.1 U-5）：spec 相机采集 + 标定自检——针孔管线
 # 多 RGB/depth 视频轨 + 三点×N 相机重投影 <2px 门槛。引用
 # oriera_agent::{spec, manifest, embodied_env::CameraShot}，同款理由必列
