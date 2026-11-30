@@ -139,6 +139,12 @@ name = "embodied_sim_baseline"
 path = "examples/embodied_sim_baseline.rs"
 required-features = ["rigid3d", "spec", "urdf"]
 
+# 语义场景层 demo：reset 后打印 oriera.scene/1 快照（prompt 文本或 JSON）。
+[[example]]
+name = "scene_snapshot"
+path = "examples/scene_snapshot.rs"
+required-features = ["rigid3d", "spec"]
+
 # M3-A（PLAN §四 M3 / §9.1 U-5）：spec 相机采集 + 标定自检——针孔管线
 # 多 RGB/depth 视频轨 + 三点×N 相机重投影 <2px 门槛。引用
 # oriera_agent::{spec, manifest, embodied_env::CameraShot}，同款理由必列

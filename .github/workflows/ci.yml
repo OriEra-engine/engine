@@ -283,9 +283,9 @@ jobs:
       - name: dataset_digest must repeat across a second collection (raw↔raw)
         run: |
           cargo run -q -p oriera-agent --example embodied_sim_collect --features rigid3d,cam,spec,urdf -- \
-            --task reach --episodes 2 --out out/rep-a
+            --task reach --episodes 2 --scene-graph --out out/rep-a
           cargo run -q -p oriera-agent --example embodied_sim_collect --features rigid3d,cam,spec,urdf -- \
-            --task reach --episodes 2 --out out/rep-b
+            --task reach --episodes 2 --scene-graph --out out/rep-b
           python scripts/episode_bundle.py --run out/rep-a --out out/bundles --name rep-a
           python scripts/episode_bundle.py --run out/rep-b --out out/bundles --name rep-b
           python scripts/verify_episode_bundle.py \
@@ -305,6 +305,24 @@ jobs:
               sys.exit("两次采集的 core_digest 不一致——可复现性声明破了")
           if a["bundle_digest"] == b["bundle_digest"]:
               print("提示：bundle_digest 相同（命令行完全一致时会出现），不影响判定")
+
+          # 语义场景快照（oriera.scene/1）：同一 spec、同一种子、同一布局，
+          # 每集 initial/final 的摘要必须逐集相同——这是「场景语义可复现」
+          # 的唯一证据；缺文件也算红（--scene-graph 没生效）。
+          import glob, os
+          def graphs(root):
+              out = {}
+              for p in sorted(glob.glob(os.path.join(root, "scene_graph", "episode_*.json"))):
+                  d = json.load(open(p))
+                  out[os.path.basename(p)] = d["digest"]
+              return out
+          ga, gb = graphs("out/rep-a"), graphs("out/rep-b")
+          print("scene_graph a:", ga)
+          print("scene_graph b:", gb)
+          if not ga:
+              sys.exit("scene_graph 为空——--scene-graph 没有落盘")
+          if ga != gb:
+              sys.exit("两次采集的语义场景摘要不一致——oriera.scene/1 的可复现性破了")
           PY
       - name: Tampered bundle must be rejected
         run: |

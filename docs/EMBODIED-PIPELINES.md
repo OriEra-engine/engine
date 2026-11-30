@@ -334,6 +334,11 @@ splitmix64 byte-fold 对拍重算，不信任清单自述）。
 
 **交付侧（2026-11-30）**：把一份采集目录交给第三方，需要打包与独立校验，
 不在本文范围内——见 [EPISODE-DELIVERY.md](EPISODE-DELIVERY.md)
+
+**语义侧（2026-11-30）**：同一份采集加 `--scene-graph` 会多出
+`<out>/scene_graph/episode_XXXXXX.json`——运行时状态的语义图（稳定 id、`on`/`in`/
+`holds`/`can_reach`/`near`、可供性、整数微米、逐集摘要），给智能体与验收方读，
+契约见 [SEMANTIC-SCENE.md](SEMANTIC-SCENE.md)。它不参与 `dataset_digest`。
 （`scripts/episode_bundle.py` + `scripts/verify_episode_bundle.py` +
 CI 的「打包校验 / 换进程复采 digest 相等 / 篡改必红」三连门）。
 
