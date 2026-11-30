@@ -50,6 +50,11 @@ pub mod lerobot;
 pub mod manifest;
 #[cfg(feature = "urdf")]
 pub mod meshres;
+/// 语义场景层（`oriera.scene/1`）：运行时状态 → 带稳定 id / 关系 / 可供性
+/// 的有向图快照，整数微米 + house 折叠摘要。只读，不进指纹。契约见
+/// `docs/SEMANTIC-SCENE.md`。
+#[cfg(feature = "spec")]
+pub mod scene_semantic;
 #[cfg(feature = "spec")]
 pub mod spec;
 #[cfg(feature = "urdf")]
