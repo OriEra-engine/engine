@@ -66,6 +66,24 @@ def digest_entries(entries):
     return "sha256:" + h.hexdigest()
 
 
+def dataset_layout(names):
+    """raw = 引擎直出（data/*.jsonl 在位）；converted = 跑过 jsonl→parquet 转换。
+
+    两种形态都是合法交付物，但**摘要不可跨形态比较**——转换会搬动文件、
+    增删目录，同一份世界在两种形态下 digest 必然不同。摘要里记下 layout，
+    比对前先看这个字段。
+    """
+    if f"{DATASET_DIR}/MANIFEST.converted.json" in names:
+        return "converted"
+    has_parquet = any(
+        n.startswith(f"{DATASET_DIR}/data/") and n.endswith(".parquet") for n in names
+    )
+    has_jsonl = any(
+        n.startswith(f"{DATASET_DIR}/data/") and n.endswith(".jsonl") for n in names
+    )
+    return "converted" if (has_parquet and not has_jsonl) else "raw"
+
+
 def load_json(path):
     with open(path, "r", encoding="utf-8") as f:
         return json.load(f)
@@ -220,6 +238,7 @@ def main(argv=None):
         },
         "dataset": {
             "path": DATASET_DIR,
+            "layout": dataset_layout([e["path"] for e in data_entries]),
             "files": len(data_entries),
             "bytes": sum(e["bytes"] for e in data_entries),
             "digest": digest_entries(data_entries),

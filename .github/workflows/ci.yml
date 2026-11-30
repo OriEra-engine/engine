@@ -271,26 +271,36 @@ jobs:
         run: python scripts/plot_results.py out/smoke-results/results.csv --out-dir out/smoke-results/plots
 
       # 交付纵切（docs/EPISODE-DELIVERY.md）：采得出不等于交得出。
-      # 三步守死「第三方能自己算」：打包 + 独立校验 → 换进程复采摘要相等 →
-      # 篡改必红（后者防校验器空转，是这套门禁唯一能自证有效的方式）。
-      - name: Episode bundle — pack + third-party verify (14 checks)
+      # 三步守死「第三方能自己算」：打包 + 独立校验（已转换树，训练侧真读的形态）
+      # → 同布局复采摘要相等 → 篡改必红（防校验器空转，门禁唯一的自证方式）。
+      # 注意摘要只在同布局下可比：raw 与 converted 的文件集合不同，digest 天然不同。
+      - name: Episode bundle — pack + third-party verify (converted tree)
         run: |
           python scripts/episode_bundle.py --run out/smoke --out out/bundles --name smoke-a
           python scripts/verify_episode_bundle.py \
             --bundle out/bundles/smoke-a.tar.gz \
             --manifest out/bundles/smoke-a.bundle.json
-      - name: dataset_digest must repeat across a second collection
+      - name: dataset_digest must repeat across a second collection (raw↔raw)
         run: |
           cargo run -q -p oriera-agent --example embodied_sim_collect --features rigid3d,cam,spec,urdf -- \
-            --task reach --episodes 2 --out out/smoke-b
-          python scripts/episode_bundle.py --run out/smoke-b --out out/bundles --name smoke-b
+            --task reach --episodes 2 --out out/rep-a
+          cargo run -q -p oriera-agent --example embodied_sim_collect --features rigid3d,cam,spec,urdf -- \
+            --task reach --episodes 2 --out out/rep-b
+          python scripts/episode_bundle.py --run out/rep-a --out out/bundles --name rep-a
+          python scripts/episode_bundle.py --run out/rep-b --out out/bundles --name rep-b
+          python scripts/verify_episode_bundle.py \
+            --bundle out/bundles/rep-b.tar.gz --manifest out/bundles/rep-b.bundle.json
           python - <<'PY'
           import json, sys
-          a = json.load(open("out/bundles/smoke-a.bundle.json"))
-          b = json.load(open("out/bundles/smoke-b.bundle.json"))
+          a = json.load(open("out/bundles/rep-a.bundle.json"))
+          b = json.load(open("out/bundles/rep-b.bundle.json"))
           da, db = a["dataset"]["digest"], b["dataset"]["digest"]
+          la, lb = a["dataset"]["layout"], b["dataset"]["layout"]
+          print(f"layout a={la} b={lb}")
           print("dataset_digest a:", da)
           print("dataset_digest b:", db)
+          if la != lb:
+              sys.exit("两次采集的布局不一致——本步要求同布局，否则摘要不可比")
           if da != db:
               sys.exit("两次采集的 dataset_digest 不一致——可复现性声明破了")
           if a["bundle_digest"] == b["bundle_digest"]:

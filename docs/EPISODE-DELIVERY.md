@@ -57,27 +57,43 @@ python scripts/verify_episode_bundle.py ... --require-success-rate 0.9
 
 | 字段 | 覆盖范围 | 用途 |
 |---|---|---|
-| `dataset.digest` | 只覆盖 `lerobot-v21/**` | **可复现性声明**：同一 spec、同一种子，两次采集必须相同 |
+| `dataset.layout` | `raw` / `converted` | **摘要只在同布局下可比**，比对前先看这个 |
+| `dataset.digest` | 只覆盖 `lerobot-v21/**` | **可复现性声明**：同一 spec、同一种子、同布局，两次采集必须相同 |
 | `bundle_digest` | 归档内全部文件 | 传输完整性：这一包从发出到现在没变过 |
 | `archive.sha256` | `.tar.gz` 字节 | 断点续传 / CDN 回源核对 |
 | `files[]` | 逐文件 path/bytes/sha256 | 允许客户只校验关心的子树 |
 | `identity` | 任务、协议、spec_hash、种子、逐集指纹、引擎版本 | 与采购单/实验记录对账 |
 
-两个 summary 别混用：`bundle_digest` 含 `run_manifest.json`，里面有命令行和绝对路径，
+两种合法形态，都必须能验：
+
+- **`raw`** —— 引擎直出：`data/chunk-*/episode_*.jsonl` 在位，`MANIFEST.jsonl` 是提交点；
+- **`converted`** —— 跑过 `scripts/jsonl_to_lerobot_v21.py`：parquet 进 `data/`，JSONL 归档进
+  `raw_jsonl/`，`MANIFEST.converted.json` 才是提交点（DE-P1）。**交付的常态是这一种**，
+  因为 `lerobot-train` 只读 parquet。
+
+转换会搬动文件、增删目录，所以同一份世界在两种形态下的 `dataset.digest` **必然不同**。
+这不是 bug，是设计：拿 raw 的摘要去核对 converted 的包一定会误报。
+
+两个 summary 也别混用：`bundle_digest` 含 `run_manifest.json`，里面有命令行和绝对路径，
 **跨机器天然不同**；拿它去比对两份不同来源的采集会误判。
 
 ## 校验器到底查了什么
 
-14 项，全部在 `scripts/verify_episode_bundle.py` 里，逐项失败即非零退出：
+视布局 **15 项（raw）/ 17 项（converted）**，全部在 `scripts/verify_episode_bundle.py` 里，
+逐项失败即非零退出：
 
 - **完整性**：归档 sha256、字节数、文件集合（不多不少）、逐文件 sha256；
-- **摘要**：`dataset.digest` 从归档内容重算；
-- **引擎提交点**：`lerobot-v21/MANIFEST.jsonl` 逐条复算——哈希函数与
+- **摘要**：`dataset.digest` 从归档内容重算；`dataset.layout` 与包内实际形态对齐；
+- **引擎提交点**：`raw` 复算 `MANIFEST.jsonl`、`converted` 复算 `MANIFEST.converted.json`
+  （转换后原清单指向的行文件已进 `raw_jsonl/`，按基名对归档核验）——哈希函数与
   `crates/oriera-embodied/src/lerobot.rs::content_hash` 同一个 splitmix64 字节折叠，
   校验器独立实现，不复用引擎代码；
 - **元数据对账**：`info.total_episodes` / `total_frames` 与磁盘上真实文件数、行数一致；
 - **行级合法性**：`observation.state` / `action` 维度与 `info.features` 一致、数值有限、
   `frame_index` 从 0 连续、`episode_index` 与文件名一致；
+- **parquet（仅 converted）**：每个 `data/*.parquet` 的 `PAR1` 头尾完整；页脚
+  `FileMetaData.num_rows` 与 `raw_jsonl` 行数逐集相等（页脚解析用零依赖的 thrift compact
+  读取，解析不了就如实标注跳过，不当成已验）；
 - **来源对账**：`oriera_receipt.json`、`run_manifest.json`、`eval_report.json` 三处的
   `spec_hash` 必须相同，引擎标识与逐集指纹与摘要一致，git sha / Cargo.lock 哈希 / 命令行齐备。
 
@@ -119,6 +135,9 @@ python scripts/verify_episode_bundle.py ... --require-success-rate 0.9
   （`spec_hash` 只来自 receipt 对账）。
 - **跨工具链不保证逐位**：msvc 与 gnu 的 libm 末位可能不同，跨平台逐位对账是三平台矩阵的事
   （见 `docs/PLATFORM-SUPPORT.md`）。同工具链同提交才谈得上 `dataset.digest` 相同。
+- **`dataset.digest` 只在同布局下可比**：raw 与 converted 的文件集合不同（转换把 JSONL 搬进
+  `raw_jsonl/`、写出 parquet），同一份世界的两种形态摘要必然不同。摘要里带 `layout` 字段，
+  比对前先看它；CI 的复采门也断言两次布局一致。
 - 打包器把整棵 `--run` 目录打进包（含 `lerobot-v30/`、npz 等旁路产物），
   `dataset.digest` 只算 `lerobot-v21/**`。要缩小包体就采集时别开那些旁路。
 
@@ -126,8 +145,9 @@ python scripts/verify_episode_bundle.py ... --require-success-rate 0.9
 
 `.github/workflows/ci.yml` 的 `data-pipeline` 腿在原有采集/转换/自检之后追加三步：
 
-1. 打包 + 独立校验（14 项必须全绿）；
-2. 换进程再采一次，两份 `dataset.digest` 必须相等；
+1. 打包 + 独立校验**已转换树**（`out/smoke`，训练侧真读的形态，17 项）；
+2. 两次同布局（raw↔raw）采集，`dataset.digest` 必须相等，并断言 `layout` 一致；
 3. 篡改一个 action 分量，校验必须**失败**——防止校验器空转。
 
 第 2 步是这段纵切真正的价值：它把「可复现」从口头承诺变成每次 PR 都跑的断言。
+第 3 步是这套门禁唯一的自证方式——没有负例，无法证明校验器不是在空转。
