@@ -207,6 +207,7 @@ ORIERA_SMOKE_PROVIDER=zhipu cargo run -p oriera-infer --example provider_smoke  
 | 改架构 / 动契约 | 先在 [Ideas 区](https://github.com/OriEra-engine/engine/discussions/categories/ideas) 开 RFC，7 天评论期 |
 | 加一个 demo | 复制 [examples/_template/](examples/_template/)，10 分钟出活 |
 | 具身台贡献（新预设 = 纯 JSON / 新任务 / 文档走查） | [CONTRIBUTING.md「具身仿真台贡献入口」](CONTRIBUTING.md) |
+| 交付一份数据集（打包 / 第三方校验 / 验收阈值） | [EPISODE-DELIVERY.md](docs/EPISODE-DELIVERY.md) |
 | 报安全问题 | [SECURITY.md](SECURITY.md)（不要开公开 issue） |
 
 - [贡献指南](CONTRIBUTING.md) · [治理模式](GOVERNANCE.md) · [路线图](ROADMAP.md) · [行为准则](CODE_OF_CONDUCT.md)
