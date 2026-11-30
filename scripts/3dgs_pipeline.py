@@ -348,9 +348,15 @@ def cmd_sfm(args: argparse.Namespace) -> None:
 
     started = time.time()
     log(f"[1/4] 特征提取:{len(images)} 张(CPU SIFT)…")
-    pycolmap.extract_features(
-        database, photos, camera_mode=pycolmap.CameraMode.AUTO
-    )
+    # 只交按扩展名筛过的图片:直接给目录的话,pycolmap 会把目录里的其它文件(如 .json、
+    # .db、desktop.ini)也当图片读,每个报一条 BITMAP_ERROR。参数名各版本不同。
+    names = [p.name for p in images]
+    doc = getattr(pycolmap.extract_features, "__doc__", "") or ""  # pybind 函数没有 inspect 签名,只有 docstring
+    list_kwarg = next((k for k in ("image_names", "image_path_list") if f"{k}:" in doc), None)
+    if list_kwarg:
+        pycolmap.extract_features(database, photos, camera_mode=pycolmap.CameraMode.AUTO, **{list_kwarg: names})
+    else:
+        pycolmap.extract_features(database, photos, camera_mode=pycolmap.CameraMode.AUTO)
     log(f"[2/4] 特征匹配({args.matcher})…")
     if args.matcher == "sequential":
         pycolmap.match_sequential(database)
