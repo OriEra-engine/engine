@@ -28,6 +28,7 @@ fn ctx(turn: u64) -> FrameCtx<'static> {
         dt: 1.0 / 60.0,
         now: Timestamp(0),
         grants: Grants::EMPTY,
+        rng: None,
     }
 }
 

@@ -35,6 +35,7 @@ fn ctx(step: u64) -> FrameCtx<'static> {
         dt: DT,
         now: oriera_common::Timestamp(0),
         grants: oriera_common::Grants::EMPTY,
+        rng: None,
     }
 }
 

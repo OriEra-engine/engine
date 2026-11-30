@@ -150,10 +150,11 @@ python scripts/verify_replay_bundle.py --bundle tampered.json
   台账——命令执行序 + `infer_seed` + 固定步长 + 每帧 `state_hash`，回放重建
   同一世界、首帧分歧点名。与 #156 互补：一个记「说了什么」，一个记「为什么
   走到这一步」。v1 只覆盖确定性仿真路径，不记 L9 转录与异步收割序。
-- #84：决策层种子隔离（`Scheduler::with_rng`、拒绝直调系统随机）是「同
-  seed 可复现」的前提；本包在 `level` 里如实标注每条调用处在哪一档承诺，
-  不假装已经解决。run-ledger 把这条写成验收口径：`infer_seed` 是输入，
-  其它随机源必须自带种子。
+- #84（[RFC 0004](rfcs/0004-seeded-rng.md)）：种子隔离已落 L2——`Scheduler::with_rng`
+  + `FrameCtx::rng`，抽序即系统注册顺序；不消费随机流的系统行为与 seed 无关。
+  全仓无 `rand`/`thread_rng` 直调；`InferSystem` 与 `scene_planner` 的种子
+  仍各自持有（迁移会改既有世界）。run-ledger 把 `infer_seed` 作为输入，
+  与本包的 `level` 承诺互补。
 
 ## 6. 兼容规则
 

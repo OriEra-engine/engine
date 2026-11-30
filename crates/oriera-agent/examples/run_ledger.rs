@@ -35,6 +35,7 @@ fn ctx(tick: u64) -> FrameCtx<'static> {
         dt: DT,
         now: oriera_common::Timestamp(0),
         grants: oriera_common::Grants::EMPTY,
+        rng: None,
     }
 }
 
@@ -138,6 +139,7 @@ fn replay(ledger: &RunLedger) -> Result<u64, String> {
             dt,
             now: oriera_common::Timestamp(0),
             grants: oriera_common::Grants::EMPTY,
+            rng: None,
         };
         infer.run(&c, &mut world);
         physics.run(&c, &mut world);

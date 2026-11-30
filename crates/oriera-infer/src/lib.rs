@@ -553,6 +553,7 @@ mod tests {
             dt: 0.0,
             now: Timestamp(0),
             grants: Grants::EMPTY,
+            rng: None,
         }
     }
 
@@ -575,6 +576,7 @@ mod tests {
             dt: 0.0,
             now: Timestamp(0),
             grants: Grants::new(entries),
+            rng: None,
         }
     }
 
@@ -792,6 +794,7 @@ mod tests {
                 dt: 1.0 / 60.0,
                 now: oriera_common::Timestamp(0),
                 grants: oriera_common::Grants::EMPTY,
+                rng: None,
             };
             sys.submit(Command::Spawn(25));
             sys.submit(Command::Spawn(30));
@@ -829,6 +832,7 @@ mod tests {
                     dt: 1.0 / 60.0,
                     now: oriera_common::Timestamp(0),
                     grants: oriera_common::Grants::EMPTY,
+                    rng: None,
                 };
                 sys.run(&ctx, &mut world);
             }

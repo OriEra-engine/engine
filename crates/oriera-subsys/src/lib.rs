@@ -197,6 +197,7 @@ mod tests {
             dt,
             now: oriera_common::Timestamp(0),
             grants: oriera_common::Grants::EMPTY,
+            rng: None,
         }
     }
 
