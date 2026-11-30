@@ -294,15 +294,15 @@ jobs:
           import json, sys
           a = json.load(open("out/bundles/rep-a.bundle.json"))
           b = json.load(open("out/bundles/rep-b.bundle.json"))
-          da, db = a["dataset"]["digest"], b["dataset"]["digest"]
+          da, db = a["dataset"]["core_digest"], b["dataset"]["core_digest"]
           la, lb = a["dataset"]["layout"], b["dataset"]["layout"]
           print(f"layout a={la} b={lb}")
-          print("dataset_digest a:", da)
-          print("dataset_digest b:", db)
+          print("core_digest a:", da)
+          print("core_digest b:", db)
           if la != lb:
               sys.exit("两次采集的布局不一致——本步要求同布局，否则摘要不可比")
           if da != db:
-              sys.exit("两次采集的 dataset_digest 不一致——可复现性声明破了")
+              sys.exit("两次采集的 core_digest 不一致——可复现性声明破了")
           if a["bundle_digest"] == b["bundle_digest"]:
               print("提示：bundle_digest 相同（命令行完全一致时会出现），不影响判定")
           PY

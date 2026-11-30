@@ -66,6 +66,15 @@ def digest_entries(entries):
     return "sha256:" + h.hexdigest()
 
 
+# 转换器会往提交点里写 `converted_at` 时间戳，同内容重转一次字节就变了。
+# 这类「易变但无语义」的文件不进 core_digest——core 才是可跨次比对的指纹。
+VOLATILE_PREFIXES = (f"{DATASET_DIR}/MANIFEST", f"{DATASET_DIR}/progress.json")
+
+
+def is_volatile(rel):
+    return any(rel.startswith(p) for p in VOLATILE_PREFIXES)
+
+
 def dataset_layout(names):
     """raw = 引擎直出（data/*.jsonl 在位）；converted = 跑过 jsonl→parquet 转换。
 
@@ -242,6 +251,7 @@ def main(argv=None):
             "files": len(data_entries),
             "bytes": sum(e["bytes"] for e in data_entries),
             "digest": digest_entries(data_entries),
+            "core_digest": digest_entries([e for e in data_entries if not is_volatile(e["path"])]),
         },
         "bundle_digest": digest_entries(entries),
         "identity": identity,
@@ -264,6 +274,7 @@ def main(argv=None):
         print(f"摘要        {bundle_path}")
         print(f"数据集      {bundle['dataset']['files']} 文件 / {bundle['dataset']['bytes']/1e6:.1f} MB")
         print(f"dataset     {bundle['dataset']['digest']}")
+        print(f"core        {bundle['dataset']['core_digest']}  （排除 MANIFEST*，可跨次比对）")
         print(f"bundle      {bundle['bundle_digest']}")
         print(f"归档        {bundle['archive']['bytes']/1e6:.1f} MB  {bundle['archive']['sha256']}")
         print(f"identity    {identity['task_id']} · {identity['protocol']} · {identity['episodes']} 集 / "

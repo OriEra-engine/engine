@@ -58,7 +58,8 @@ python scripts/verify_episode_bundle.py ... --require-success-rate 0.9
 | 字段 | 覆盖范围 | 用途 |
 |---|---|---|
 | `dataset.layout` | `raw` / `converted` | **摘要只在同布局下可比**，比对前先看这个 |
-| `dataset.digest` | 只覆盖 `lerobot-v21/**` | **可复现性声明**：同一 spec、同一种子、同布局，两次采集必须相同 |
+| `dataset.core_digest` | `lerobot-v21/**`，排除 `MANIFEST*` 与 `progress.json` | **可复现性声明**：同一 spec、同一种子、同布局，两次采集必须相同 |
+| `dataset.digest` | 只覆盖 `lerobot-v21/**`（含提交点） | 整棵数据集的完整性；转换会写 `converted_at` 时间戳，跨次重转必然不同 |
 | `bundle_digest` | 归档内全部文件 | 传输完整性：这一包从发出到现在没变过 |
 | `archive.sha256` | `.tar.gz` 字节 | 断点续传 / CDN 回源核对 |
 | `files[]` | 逐文件 path/bytes/sha256 | 允许客户只校验关心的子树 |
@@ -71,23 +72,28 @@ python scripts/verify_episode_bundle.py ... --require-success-rate 0.9
   `raw_jsonl/`，`MANIFEST.converted.json` 才是提交点（DE-P1）。**交付的常态是这一种**，
   因为 `lerobot-train` 只读 parquet。
 
-转换会搬动文件、增删目录，所以同一份世界在两种形态下的 `dataset.digest` **必然不同**。
-这不是 bug，是设计：拿 raw 的摘要去核对 converted 的包一定会误报。
+转换会搬动文件、增删目录，所以同一份世界在两种形态下的摘要 **必然不同**（`core_digest` 也一样）。
+这不是 bug，是设计：拿 raw 的摘要去核对 converted 的包一定会误报。跨形态能比的是身份层——
+`identity.spec_hash`、`identity.episode_fingerprints_v2` 与 `identity.transitions`，这三样与目录形态无关。
 
 两个 summary 也别混用：`bundle_digest` 含 `run_manifest.json`，里面有命令行和绝对路径，
 **跨机器天然不同**；拿它去比对两份不同来源的采集会误判。
 
 ## 校验器到底查了什么
 
-视布局 **15 项（raw）/ 17 项（converted）**，全部在 `scripts/verify_episode_bundle.py` 里，
+视布局 **16 项（raw）/ 18 项（converted）**，全部在 `scripts/verify_episode_bundle.py` 里，
 逐项失败即非零退出：
 
 - **完整性**：归档 sha256、字节数、文件集合（不多不少）、逐文件 sha256；
-- **摘要**：`dataset.digest` 从归档内容重算；`dataset.layout` 与包内实际形态对齐；
+- **摘要**：`dataset.digest` 与 `dataset.core_digest` 都从归档内容重算；`dataset.layout` 与包内实际形态对齐；
 - **引擎提交点**：`raw` 复算 `MANIFEST.jsonl`、`converted` 复算 `MANIFEST.converted.json`
   （转换后原清单指向的行文件已进 `raw_jsonl/`，按基名对归档核验）——哈希函数与
   `crates/oriera-embodied/src/lerobot.rs::content_hash` 同一个 splitmix64 字节折叠，
   校验器独立实现，不复用引擎代码；
+- **相机轨取代**：转换把 `videos/<chunk>/<cam>/episode_N/frame_*.png` 合成
+  `.../episode_N.mp4`，原清单里的逐帧 PNG 条目因此没有对应文件。校验器按这条转换规则
+  **显式计数并跳过**（且要求对应 mp4 确实在包里），在输出里报出跳过的条数——
+  不静默放过，也不误报成缺失；
 - **元数据对账**：`info.total_episodes` / `total_frames` 与磁盘上真实文件数、行数一致；
 - **行级合法性**：`observation.state` / `action` 维度与 `info.features` 一致、数值有限、
   `frame_index` 从 0 连续、`episode_index` 与文件名一致；
@@ -130,14 +136,18 @@ python scripts/verify_episode_bundle.py ... --require-success-rate 0.9
 
 - **相机轨是 PNG 序列**，不是 mp4；`info.json` 里 `video_path` 字段按 LeRobot 约定存在，
   但引擎直出的是逐帧 PNG（转换脚本会合 mp4）。校验器只校验 PNG 数量与 `total_frames` 一致，
-  不校验像素内容与画面质量。
+  不校验像素内容与画面质量；转换后按「相机轨取代」规则跳过被合成掉的 PNG 条目，
+  **mp4 自身的帧数与画质同样不验**。
+- **`git_dirty` 来自构建时的树状态**，不是运行时的：要出基准级（`git_dirty=0`）的包，
+  必须从干净检出重建二进制再采集，光换工作目录不管用。
 - **`--sanitize` 的包不落 `oriera_spec.json`**，此时不可声称逐位可复现，摘要也如实反映
   （`spec_hash` 只来自 receipt 对账）。
 - **跨工具链不保证逐位**：msvc 与 gnu 的 libm 末位可能不同，跨平台逐位对账是三平台矩阵的事
   （见 `docs/PLATFORM-SUPPORT.md`）。同工具链同提交才谈得上 `dataset.digest` 相同。
-- **`dataset.digest` 只在同布局下可比**：raw 与 converted 的文件集合不同（转换把 JSONL 搬进
-  `raw_jsonl/`、写出 parquet），同一份世界的两种形态摘要必然不同。摘要里带 `layout` 字段，
-  比对前先看它；CI 的复采门也断言两次布局一致。
+- **`dataset.core_digest` 才用于跨次比对**：`dataset.digest` 含 `MANIFEST.converted.json`
+  里的 `converted_at` 与 `progress.json`，同一份数据重转一次就变；`core_digest` 把这两个易变
+  文件排除在外，同布局重跑必须相同（实测 raw 两次 = `44dd4efa…`，converted 两次 = `b0b4df1d…`）。
+  raw 与 converted 之间仍不可比——`core_digest` 也只在同布局内成立，跨形态比 `identity`。
 - 打包器把整棵 `--run` 目录打进包（含 `lerobot-v30/`、npz 等旁路产物），
   `dataset.digest` 只算 `lerobot-v21/**`。要缩小包体就采集时别开那些旁路。
 
@@ -146,7 +156,7 @@ python scripts/verify_episode_bundle.py ... --require-success-rate 0.9
 `.github/workflows/ci.yml` 的 `data-pipeline` 腿在原有采集/转换/自检之后追加三步：
 
 1. 打包 + 独立校验**已转换树**（`out/smoke`，训练侧真读的形态，17 项）；
-2. 两次同布局（raw↔raw）采集，`dataset.digest` 必须相等，并断言 `layout` 一致；
+2. 两次同布局（raw↔raw）采集，`core_digest` 必须相等，并断言 `layout` 一致；
 3. 篡改一个 action 分量，校验必须**失败**——防止校验器空转。
 
 第 2 步是这段纵切真正的价值：它把「可复现」从口头承诺变成每次 PR 都跑的断言。

@@ -34,6 +34,7 @@ import hashlib
 import json
 import math
 import os
+import re
 import sys
 import tarfile
 
@@ -224,6 +225,29 @@ def parquet_num_rows(data):
         return None
 
 
+PNG_FRAME_RE = re.compile(
+    r"^videos/(chunk-\d+)/([^/]+)/episode_(\d+)/frame_\d+\.png$"
+)
+
+# 转换器往提交点写 converted_at，同内容重转一次字节就变——这类文件不进 core_digest。
+VOLATILE_PREFIXES = (f"{DATASET_DIR}/MANIFEST", f"{DATASET_DIR}/progress.json")
+
+
+def is_volatile(rel):
+    return any(rel.startswith(p) for p in VOLATILE_PREFIXES)
+
+
+def png_folded_into_mp4(rel, members):
+    """转换器把 `videos/<chunk>/<cam>/episode_N/frame_*.png` 合成
+    `videos/<chunk>/<cam>/episode_N.mp4`——原 PNG 条目按此规则「已被取代」。
+    仅当对应 mp4 确实在包里时才认，否则仍算缺失。"""
+    m = PNG_FRAME_RE.match(rel)
+    if not m:
+        return False
+    chunk, cam, ep = m.group(1), m.group(2), m.group(3)
+    return f"{DATASET_DIR}/videos/{chunk}/{cam}/episode_{ep}.mp4" in members
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description="独立校验 OriEra 具身 episode bundle")
     ap.add_argument("--bundle", required=True, help=".tar.gz 归档")
@@ -281,6 +305,11 @@ def main(argv=None):
     data_entries.sort(key=lambda e: e["path"])
     ds_digest = digest_entries(data_entries)
     rep.check("dataset_digest 重算", ds_digest == man["dataset"]["digest"], ds_digest)
+    if "core_digest" in man["dataset"]:
+        core = [e for e in data_entries if not is_volatile(e["path"])]
+        core_digest = digest_entries(core)
+        rep.check("core_digest 重算（排除易变提交点）",
+                  core_digest == man["dataset"]["core_digest"], core_digest)
     if args.expect_dataset_digest:
         rep.check("dataset_digest 与期望值一致",
                   args.expect_dataset_digest in (ds_digest, man["dataset"]["digest"]),
@@ -324,6 +353,7 @@ def main(argv=None):
         except json.JSONDecodeError:
             lines = [json.loads(l) for l in raw.splitlines() if l.strip()]
         mism = []
+        superseded = 0
         for row in lines:
             name = os.path.basename(row["file"])
             # converted：原清单指向 data/…，那个文件已归档进 raw_jsonl/<基名>
@@ -333,10 +363,18 @@ def main(argv=None):
                         mism.append(f"{name}({row['hash']}!={content_hash(actual[cand]):016x})")
                     break
             else:
-                mism.append(f"{row['file']}(缺)")
+                # 相机 PNG 序列在转换时被合成为 mp4（转换器的既定规则），
+                # 逐帧 PNG 条目因此不再有对应文件——显式计数，不当成「已验」。
+                if converted and png_folded_into_mp4(row["file"], actual):
+                    superseded += 1
+                else:
+                    mism.append(f"{row['file']}(缺)")
         label = "MANIFEST.converted.json" if converted else "MANIFEST.jsonl"
+        detail = f"{len(lines)} 条"
+        if superseded:
+            detail += f"（{superseded} 条相机 PNG 已并入 mp4，按转换规则跳过）"
         rep.check(f"引擎 {label} 复算", not mism,
-                  f"{len(lines)} 条" if not mism else "; ".join(mism[:3]))
+                  detail if not mism else "; ".join(mism[:3]))
     else:
         rep.check("引擎提交点文件存在", False, f"归档里没有 {os.path.basename(commit_rel)}")
 
