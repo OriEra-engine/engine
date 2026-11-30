@@ -246,6 +246,21 @@ impl InferenceLedger {
 /// flooded queue blow the frame budget in one tick.
 pub const DEFAULT_FRAME_BUDGET: usize = 32;
 
+/// One command as the runtime actually drained it (#166): `tick` is the
+/// frame it **executed** on, which may be later than the frame it was
+/// submitted on when the per-frame budget deferred it. Replay submits
+/// this list back at these ticks and gets the same execution order.
+#[derive(Debug, Clone, PartialEq)]
+pub struct JournaledCommand {
+    pub tick: u64,
+    pub cmd: Command,
+}
+
+/// Journal bound: 1M commands. A replay needs the whole journal (a
+/// truncated head cannot reproduce frame 0), so this is a memory guard,
+/// not a ring — [`InferSystem::journal`] reports when it dropped.
+pub const JOURNAL_CAP: usize = 1 << 20;
+
 /// Inference runtime: drains a command queue each frame.
 ///
 /// Compute-budget aware: the effective per-frame command budget is the
@@ -276,6 +291,13 @@ pub struct InferSystem {
     frame_budget: usize,
     /// Deterministic spawn RNG state (LCG) — replayable (book T5).
     seed: u64,
+    /// #166: drained-command journal, off by default (zero cost when
+    /// `None`). On, every command the frame loop actually executes is
+    /// appended with its execution tick — the input stream a run ledger
+    /// replays.
+    journal: Option<Vec<JournaledCommand>>,
+    /// How many journaled commands fell off the front at [`JOURNAL_CAP`].
+    journal_dropped: u64,
 }
 
 impl InferSystem {
@@ -289,7 +311,30 @@ impl InferSystem {
             max_pending: 0,
             frame_budget: DEFAULT_FRAME_BUDGET,
             seed: 0x9E3779B97F4A7C15,
+            journal: None,
+            journal_dropped: 0,
         }
+    }
+
+    /// #166: turn on the drained-command journal. Hosts write it into a
+    /// `oriera.run-ledger/1` file; replay feeds it back at the same ticks.
+    /// Recording is a clone per executed command — off by default so the
+    /// frame loop pays nothing when no ledger is being written.
+    pub fn with_journal(mut self) -> Self {
+        self.journal = Some(Vec::new());
+        self
+    }
+
+    /// The journal, if recording is on. `tick` is the **execution**
+    /// frame (after budget deferral), not the submission frame.
+    pub fn journal(&self) -> Option<&[JournaledCommand]> {
+        self.journal.as_deref()
+    }
+
+    /// Commands lost to [`JOURNAL_CAP`]. Non-zero means the journal
+    /// cannot reproduce frame 0 — a replay must reject it.
+    pub fn journal_dropped(&self) -> u64 {
+        self.journal_dropped
     }
 
     /// Cap per-frame command execution (e.g. `4` on a slow device, or
@@ -397,6 +442,20 @@ impl System<World> for InferSystem {
             .min(self.queue.len());
         self.deferred += (self.queue.len() - limit) as u64;
         let mut batch: Vec<Command> = self.queue.drain(..limit).collect();
+        // #166: journal what this frame actually executes, in order.
+        if let Some(journal) = self.journal.as_mut() {
+            for cmd in &batch {
+                if journal.len() >= JOURNAL_CAP {
+                    let drop = journal.len() - JOURNAL_CAP + 1;
+                    journal.drain(0..drop);
+                    self.journal_dropped += drop as u64;
+                }
+                journal.push(JournaledCommand {
+                    tick: ctx.frame.0,
+                    cmd: cmd.clone(),
+                });
+            }
+        }
         for cmd in batch.drain(..) {
             match cmd {
                 Command::Spawn(n) => {
@@ -747,6 +806,48 @@ mod tests {
         assert_eq!(seed_end_a, seed_end_a2, "same seed → same RNG end state");
         assert_eq!(h_a, h_a2, "same seed → identical world state");
         assert_ne!(h_a, h_b, "different seeds → diverged spawns");
+    }
+
+    #[test]
+    fn journal_records_executed_ticks_without_touching_the_world() {
+        fn run(journal: bool) -> (u64, Option<Vec<(u64, Command)>>) {
+            let mut sys = if journal {
+                InferSystem::new().with_journal()
+            } else {
+                InferSystem::new()
+            };
+            let mut world = World::new();
+            for f in 0..3u64 {
+                if f == 0 {
+                    sys.submit(Command::Spawn(2));
+                }
+                if f == 2 {
+                    sys.submit(Command::SetGravity(1.0));
+                }
+                let ctx = FrameCtx {
+                    frame: oriera_common::FrameIndex(f),
+                    dt: 1.0 / 60.0,
+                    now: oriera_common::Timestamp(0),
+                    grants: oriera_common::Grants::EMPTY,
+                };
+                sys.run(&ctx, &mut world);
+            }
+            (
+                world.state_hash(),
+                sys.journal()
+                    .map(|j| j.iter().map(|e| (e.tick, e.cmd.clone())).collect()),
+            )
+        }
+        let (h_on, journaled) = run(true);
+        let (h_off, journal_off) = run(false);
+        assert_eq!(h_on, h_off, "journaling is observation, not behavior");
+        assert_eq!(journal_off, None, "off by default: zero cost");
+        let journaled = journaled.expect("journal on");
+        assert_eq!(journaled.len(), 2, "one entry per executed command");
+        assert_eq!(journaled[0].0, 0, "execution tick, not append order");
+        assert_eq!(journaled[1].0, 2);
+        assert!(matches!(journaled[0].1, Command::Spawn(2)));
+        assert!(matches!(journaled[1].1, Command::SetGravity(_)));
     }
 
     #[test]

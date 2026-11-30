@@ -113,6 +113,14 @@ name = "headless_loop"
 path = "examples/headless_loop.rs"
 required-features = ["json"]
 
+# #166 run ledger v1：录制命令执行流 + 逐帧 state_hash 落盘，回放重建
+# 同一世界逐帧断言（首帧分歧报告）。格式落盘走 serde_json（同
+# headless_loop 的 required-features 惯例）。
+[[example]]
+name = "run_ledger"
+path = "examples/run_ledger.rs"
+required-features = ["json"]
+
 # #80: rapier2d comes from oriera-subsys' `rigid` feature — the
 # example only builds when that (and json, unused here but kept for
 # symmetry with the collection harness docs) is enabled.
