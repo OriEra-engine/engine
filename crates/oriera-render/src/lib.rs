@@ -177,6 +177,7 @@ mod tests {
             dt: 0.0,
             now: oriera_common::Timestamp(0),
             grants: oriera_common::Grants::EMPTY,
+            rng: None,
         };
         let mut sys = RenderSystem::new();
         sys.run(&ctx, &mut world);
@@ -202,6 +203,7 @@ mod tests {
             dt: 0.0,
             now: oriera_common::Timestamp(0),
             grants: oriera_common::Grants::EMPTY,
+            rng: None,
         };
         let mut sys = RenderSystem::new();
 

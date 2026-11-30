@@ -237,6 +237,7 @@ mod tests {
             dt: 0.0,
             now: Timestamp(0),
             grants: Grants::EMPTY,
+            rng: None,
         }
     }
 
@@ -369,6 +370,7 @@ mod tests {
             dt: 0.0,
             now: Timestamp(0),
             grants: Grants::EMPTY,
+            rng: None,
         }
     }
 

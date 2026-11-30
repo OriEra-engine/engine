@@ -729,6 +729,7 @@ mod tests {
             dt,
             now: Timestamp(0),
             grants: Grants::EMPTY,
+            rng: None,
         }
     }
 

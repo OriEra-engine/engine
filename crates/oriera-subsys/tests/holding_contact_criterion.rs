@@ -219,6 +219,7 @@ fn ctx(step: u64) -> FrameCtx<'static> {
         dt: DT,
         now: Timestamp(0),
         grants: Grants::EMPTY,
+        rng: None,
     }
 }
 

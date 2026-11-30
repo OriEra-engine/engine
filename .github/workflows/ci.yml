@@ -57,6 +57,14 @@ jobs:
         run: node --test examples/11-ai-cafe/engine/skin.test.mjs
       - name: myth café GLB mirror cross-language golden (node, no browser)
         run: node --test examples/17-myth-cafe/engine/gltf.test.mjs
+      # #84：语义相关的随机只能走 `Scheduler::with_rng` / `FrameCtx::rng`。
+      # 直调系统随机会让 run-ledger 的回放静默失效，而世界哈希看不出原因。
+      - name: No direct system RNG in engine crates (#84)
+        run: |
+          if grep -rnE '\brand::|\bthread_rng\(|\bfastrand::|\bgetrandom::' crates --include='*.rs'; then
+            echo "::error::direct system RNG found — use Scheduler::with_rng / FrameCtx::rng"
+            exit 1
+          fi
 
   # 单 job 串行全 feature 腿时，一条卡死拖死全部（2026-10-26 实测：
   # Windows Test 步骤挂 79 分钟被取消）。拆 matrix 并行：各腿独立

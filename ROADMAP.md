@@ -20,6 +20,8 @@
 - [x] 语义场景层 `oriera.scene/1`：运行时状态 → 稳定 id 节点 + `on`/`in`/`holds`/`can_reach`/`near` 关系 + 可供性，整数微米 + house 折叠摘要；`--scene-graph` 每集落 initial/final 两帧，CI 断两跑逐集摘要相同，见 `docs/SEMANTIC-SCENE.md`（2026-11-30）
 - [x] 帧预算探针入 CI：`frame_budget` 分项测物理/俯视光栅/PNG/640×480 RGBD，p50-p95-max 进 `docs/PERF.md`，90fps 预算当闸；实测俯视整帧 p95 0.88 ms 在预算内、640×480 软光栅 p95 30.7 ms 到不了 90fps（GPU 路径是硬前提，见 #152/#91）
 - [x] 推理回放包 `oriera.replay-bundle/1`：全量调用文本 + 双指纹 + 状态检查点 + 链式摘要；`replay_bundle` 示例一键导出，零依赖 `verify_replay_bundle.py` 离线重算，CI 双跑逐字节 + 两处篡改必红；见 `docs/AUDITABILITY.md`（2026-11-30）
+- [x] Run ledger `oriera.run-ledger/1`：`InferSystem` 执行序命令日志（预算延迟后真实帧）+ `infer_seed` + 逐帧 `state_hash`；`run_ledger` 示例录制/回放，首帧分歧点名，CI 双跑逐字节 + 三处篡改必红；见 `docs/rfcs/0003-run-ledger.md`（2026-11-30）
+- [x] L2 种子化随机源：`Scheduler::with_rng` + `FrameCtx::rng`（SplitMix64，抽序=系统注册顺序，`fork` 独立子流）；同 seed 两次离线运行逐帧哈希/逐次抽取一致，不消费随机的系统不受 seed 影响，CI 静态拒绝系统随机直调；见 `docs/rfcs/0004-seeded-rng.md`（2026-11-30）
 - [ ] 01-hello-triangle 升级为 wgpu 原生窗口（不只是网页版）
 
 ### 2027 H1（v0.2 – v0.4）

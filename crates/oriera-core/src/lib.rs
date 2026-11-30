@@ -12,9 +12,11 @@ use std::collections::VecDeque;
 use web_time::Instant;
 
 pub mod allocator;
+pub mod rng;
 
 pub use allocator::{AllocatorConfig, BudgetAllocator};
 pub use oriera_common::{ComputeGrant, Grants as BudgetGrants};
+pub use rng::SeedRng;
 
 /// Target frame time in nanoseconds (60fps ≈ 16.6ms).
 pub const FRAME_BUDGET_NS: u64 = 16_666_666;
@@ -33,6 +35,12 @@ pub struct FrameCtx<'a> {
     pub dt: f32,
     pub now: Timestamp,
     pub grants: Grants<'a>,
+    /// Seed-isolated random source for this frame (#84). `Some` when the
+    /// frame came from [`Scheduler::tick`] — every system draws from the
+    /// same stream, in registration order. `None` in hand-built contexts
+    /// (tests, direct `System::run` calls); systems must treat `None` as
+    /// "no randomness available", not fall back to a system RNG.
+    pub rng: Option<&'a SeedRng>,
 }
 
 /// A named system that runs each frame against the world `W`.
@@ -77,6 +85,10 @@ pub struct Scheduler<W> {
     allocator: BudgetAllocator,
     /// Reused grant table — steady-state ticks allocate nothing.
     grant_table: Vec<(String, oriera_common::ComputeGrant)>,
+    /// Seed-isolated random source handed to systems via `FrameCtx::rng`.
+    /// Default is entropy-seeded (apps that never ask for replay keep
+    /// their current behavior); [`Scheduler::with_rng`] pins it.
+    rng: SeedRng,
 }
 
 /// Sustained overruns that trigger one warning, and the overrun ratio.
@@ -103,7 +115,23 @@ impl<W> Scheduler<W> {
             fixed_dt: None,
             allocator: BudgetAllocator::default(),
             grant_table: Vec::new(),
+            rng: SeedRng::from_entropy(),
         }
+    }
+
+    /// Pin the frame random stream (#84): every system that draws from
+    /// `ctx.rng` sees the same sequence for the same seed, so a run is
+    /// reproducible given the same command stream and fixed `dt`.
+    /// Without this call the stream is entropy-seeded per process — the
+    /// additive default: systems that ignore `ctx.rng` are unaffected.
+    pub fn with_rng(mut self, seed: u64) -> Self {
+        self.rng = SeedRng::from_seed(seed);
+        self
+    }
+
+    /// The frame random stream (seed + draw count for ledgers).
+    pub fn rng(&self) -> &SeedRng {
+        &self.rng
     }
 
     /// Pin the simulation step (issue #66): every tick hands systems
@@ -196,6 +224,7 @@ impl<W> Scheduler<W> {
             dt,
             now: Timestamp::now(),
             grants: Grants::new(&self.grant_table),
+            rng: Some(&self.rng),
         };
 
         for (s, timing) in self.systems.iter_mut().zip(self.system_ms.iter_mut()) {
@@ -313,6 +342,55 @@ mod tests {
         sched.tick(&mut world);
         sched.tick(&mut world);
         assert_eq!(world, 2);
+    }
+
+    struct DrawSystem;
+
+    impl System<Vec<u64>> for DrawSystem {
+        fn name(&self) -> &str {
+            "draw"
+        }
+        fn run(&mut self, ctx: &FrameCtx, world: &mut Vec<u64>) {
+            let rng = ctx.rng.expect("Scheduler::tick must hand out a stream");
+            world.push(rng.next_u64());
+        }
+    }
+
+    #[test]
+    fn same_seed_gives_the_same_frame_stream() {
+        fn run(seed: u64) -> Vec<u64> {
+            let mut sched: Scheduler<Vec<u64>> = Scheduler::new().with_rng(seed);
+            sched.add_system(Box::new(DrawSystem));
+            let mut world = Vec::new();
+            for _ in 0..8 {
+                sched.tick(&mut world);
+            }
+            world
+        }
+        assert_eq!(run(7), run(7), "same seed → same per-frame draws");
+        assert_ne!(run(7), run(8), "different seed → different stream");
+    }
+
+    #[test]
+    fn rng_is_additive_for_systems_that_ignore_it() {
+        fn run(seed: u64) -> u32 {
+            let mut sched: Scheduler<u32> = Scheduler::new().with_rng(seed);
+            sched.add_system(Box::new(IncSystem));
+            let mut world = 0u32;
+            sched.tick(&mut world);
+            sched.tick(&mut world);
+            world
+        }
+        assert_eq!(run(1), run(2));
+    }
+
+    #[test]
+    fn with_rng_reports_the_pinned_seed_and_draw_count() {
+        let sched: Scheduler<()> = Scheduler::new().with_rng(0x5EED);
+        assert_eq!(sched.rng().seed(), 0x5EED);
+        assert_eq!(sched.rng().draws(), 0);
+        let _ = sched.rng().next_u64();
+        assert_eq!(sched.rng().draws(), 1);
     }
 
     #[test]
