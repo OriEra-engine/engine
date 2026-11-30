@@ -12,7 +12,9 @@
   1. 用包里的 messages/provider/seed 重算每条调用的 prompt 指纹；
   2. 用 reply 重算 response 指纹；
   3. 重算 trail 摘要（状态检查点 + 调用链）与整包摘要；
-  4. 检查 seq 连续、state tick 递增、summary 与正文一致。
+  4. 用每条 entry 的 chain 定位第一个断点（state[i] / call[i]）；
+  5. 检查 seq 连续、state tick 递增、summary 与正文一致；
+  6. `--expect-engine-version` 与包内版本不同时显式 WARN，不误判为失败。
 
 它不做什么: 不重问模型。响应一致性是 provider 的属性
 （DeterminismLevel），离线验证器只能证明「包内证据自洽、未被改动」，
@@ -35,6 +37,8 @@
                   opt tool_calls), reply, prompt, response
   整包摘要      = fnv1a(FNV_SEED, b"oriera.replay-bundle/1")
                   version, task, run.provider, run.seed, trail_digest
+  chain 字段    = 上述折叠在每条 state/call 之后的中间值（便于定位断点；
+                  不进摘要，否则循环）
 """
 
 import argparse
@@ -115,18 +119,27 @@ def fold_call(h, c):
     return h
 
 
-def trail_digest(bundle):
+def fold_trail(bundle):
+    """Return (trail_digest, per-state chains, per-call chains).
+
+    Chains are the running fold values; bundles carry them so a tampered
+    checkpoint can be named (`state[i]`) instead of only "digest differs".
+    """
     h = fnv1a(FNV_SEED, b"oriera.replay-trail/1")
     states = bundle["states"]
+    state_chains = []
     h = mix_u64(h, len(states))
     for s in states:
         h = mix_u64(h, s["tick"])
         h = mix_u64(h, int(s["state"], 16))
+        state_chains.append(h)
     calls = bundle["calls"]
+    call_chains = []
     h = mix_u64(h, len(calls))
     for c in calls:
         h = fold_call(h, c)
-    return h
+        call_chains.append(h)
+    return h, state_chains, call_chains
 
 
 def bundle_digest(bundle, trail_d):
@@ -186,7 +199,18 @@ def verify(bundle, require_calls, require_strict):
             if require_strict:
                 check(c["level"] == "strict", f"call[{i}]: level {c['level']} != strict")
 
-    td = trail_digest(bundle)
+    td, state_chains, call_chains = fold_trail(bundle)
+    state_broken = None
+    for i, (s, ch) in enumerate(zip(states, state_chains)):
+        if "chain" in s and int(s["chain"], 16) != ch:
+            state_broken = i
+            fails.append(f"state[{i}]: chain mismatch")
+            break  # later states shift with this one — first break is the signal
+    if state_broken is None:
+        for i, (c, ch) in enumerate(zip(calls, call_chains)):
+            if "chain" in c and int(c["chain"], 16) != ch:
+                fails.append(f"call[{i}]: chain mismatch")
+                break
     check(int(summary.get("trail_digest", "0"), 16) == td, "trail digest mismatch")
     bd = bundle_digest(bundle, td)
     check(int(summary.get("bundle_digest", "0"), 16) == bd, "bundle digest mismatch")
@@ -206,6 +230,13 @@ def main():
         help="require at least one call from this L9 system (repeatable)",
     )
     ap.add_argument("--quiet", action="store_true")
+    ap.add_argument(
+        "--expect-engine-version",
+        default=None,
+        metavar="V",
+        help="warn (not fail) when engine.version differs from V — cross-version "
+        "bundles are still verifiable, they just came from another build",
+    )
     args = ap.parse_args()
 
     try:
@@ -219,6 +250,15 @@ def main():
         return 2
 
     fails = []
+    if args.expect_engine_version:
+        got = (bundle.get("engine") or {}).get("version")
+        if got != args.expect_engine_version:
+            print(
+                f"WARN: bundle engine version {got!r} != expected "
+                f"{args.expect_engine_version!r}; verifying anyway (cross-version "
+                f"bundle, not a failure)",
+                file=sys.stderr,
+            )
     try:
         fails = verify(bundle, args.require_calls, args.require_strict)
     except (KeyError, TypeError, ValueError) as e:

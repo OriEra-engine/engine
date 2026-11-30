@@ -236,15 +236,43 @@ fn fold_call(mut h: u64, c: &ReplayCall) -> u64 {
 
 /// Digest over states + calls (order included) — the evidence body.
 pub fn trail_digest(trail: &ReplayTrail) -> u64 {
+    fold_trail(trail, None, None)
+}
+
+/// Running chain value after each state / call. Written into the bundle so
+/// the verifier can point at the **first** entry that no longer folds —
+/// "the digest changed" alone does not localize a tampered checkpoint.
+///
+/// The values are *not* covered by the digest (that would be circular);
+/// they are a localization aid, and a forger who rewrites them must also
+/// rewrite every later chain plus both digests.
+pub fn trail_chains(trail: &ReplayTrail) -> (Vec<u64>, Vec<u64>) {
+    let mut states = Vec::with_capacity(trail.states.len());
+    let mut calls = Vec::with_capacity(trail.calls.len());
+    fold_trail(trail, Some(&mut states), Some(&mut calls));
+    (states, calls)
+}
+
+fn fold_trail(
+    trail: &ReplayTrail,
+    mut state_chains: Option<&mut Vec<u64>>,
+    mut call_chains: Option<&mut Vec<u64>>,
+) -> u64 {
     let mut h = fnv1a(REPLAY_DIGEST_SEED, b"oriera.replay-trail/1");
     h = mix_u64(h, trail.states.len() as u64);
     for s in &trail.states {
         h = mix_u64(h, s.tick);
         h = mix_u64(h, s.state);
+        if let Some(v) = state_chains.as_deref_mut() {
+            v.push(h);
+        }
     }
     h = mix_u64(h, trail.calls.len() as u64);
     for c in &trail.calls {
         h = fold_call(h, c);
+        if let Some(v) = call_chains.as_deref_mut() {
+            v.push(h);
+        }
     }
     h
 }
@@ -276,6 +304,7 @@ fn provider_of<'a>(trail: &'a ReplayTrail, meta: &BundleMeta<'a>) -> &'a str {
 /// same trail + metadata.
 pub fn export_replay_bundle(trail: &ReplayTrail, meta: &BundleMeta<'_>) -> String {
     let trail_d = trail_digest(trail);
+    let (state_chains, call_chains) = trail_chains(trail);
     let bundle_d = bundle_digest(trail, meta);
     let provider = provider_of(trail, meta);
     let mut out = String::with_capacity(4096 + trail.calls.len() * 512);
@@ -297,8 +326,8 @@ pub fn export_replay_bundle(trail: &ReplayTrail, meta: &BundleMeta<'_>) -> Strin
             out.push(',');
         }
         out.push_str(&format!(
-            "\n    {{\"tick\": {}, \"state\": \"{:016x}\"}}",
-            s.tick, s.state
+            "\n    {{\"tick\": {}, \"state\": \"{:016x}\", \"chain\": \"{:016x}\"}}",
+            s.tick, s.state, state_chains[i]
         ));
     }
     if !trail.states.is_empty() {
@@ -321,8 +350,8 @@ pub fn export_replay_bundle(trail: &ReplayTrail, meta: &BundleMeta<'_>) -> Strin
         out.push_str(", \"seed\": ");
         push_opt_u64(&mut out, c.seed);
         out.push_str(&format!(
-            ", \"prompt\": \"{:016x}\", \"response\": \"{:016x}\"",
-            c.prompt, c.response
+            ", \"prompt\": \"{:016x}\", \"response\": \"{:016x}\", \"chain\": \"{:016x}\"",
+            c.prompt, c.response, call_chains[i]
         ));
         out.push_str(", \"messages\": [");
         for (j, m) in c.messages.iter().enumerate() {
@@ -477,6 +506,31 @@ mod tests {
         assert_eq!(t.calls.len(), REPLAY_TRAIL_CAP);
         assert_eq!(t.calls[0].seq, 5, "oldest dropped, seq keeps rising");
         assert_eq!(t.calls.last().unwrap().seq, REPLAY_TRAIL_CAP as u64 + 4);
+    }
+
+    #[test]
+    fn chains_pinpoint_each_state_and_call() {
+        let t = trail_with("好");
+        let (states, calls) = trail_chains(&t);
+        assert_eq!(states.len(), t.states.len());
+        assert_eq!(calls.len(), t.calls.len());
+        assert_eq!(
+            calls.last(),
+            Some(&trail_digest(&t)),
+            "last call chain == trail digest"
+        );
+        let json = export_replay_bundle(&t, &meta());
+        assert!(
+            json.contains(&format!("\"chain\": \"{:016x}\"", states[0])),
+            "per-state chain rides the bundle for localization"
+        );
+        let mut tampered = t.clone();
+        tampered.states[0].state ^= 1;
+        let (states2, _) = trail_chains(&tampered);
+        assert_ne!(
+            states[0], states2[0],
+            "a changed checkpoint changes its chain"
+        );
     }
 
     #[test]

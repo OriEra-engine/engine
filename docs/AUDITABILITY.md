@@ -14,7 +14,7 @@ v1 落的是一个文件：`oriera.replay-bundle/1`。它不依赖引擎进程�
   "format": "oriera.replay-bundle/1",
   "engine": { "version": "0.13.0", "target": "x86_64-windows" },
   "run": { "task": "cafe-replay-audit", "provider": "rule:rule-v1", "seed": 7 },
-  "states": [ { "tick": 0, "state": "…16 hex…" } ],
+  "states": [ { "tick": 0, "state": "…16 hex…", "chain": "…16 hex…" } ],
   "calls": [
     {
       "seq": 0,
@@ -25,6 +25,7 @@ v1 落的是一个文件：`oriera.replay-bundle/1`。它不依赖引擎进程�
       "seed": null,
       "prompt": "…16 hex…",
       "response": "…16 hex…",
+      "chain": "…16 hex…",
       "messages": [
         { "role": "system", "content": "……" },
         { "role": "user", "content": "……" }
@@ -51,6 +52,8 @@ v1 落的是一个文件：`oriera.replay-bundle/1`。它不依赖引擎进程�
 - `level`：`strict` / `pinned` / `recorded`，直接来自 provider 的
   `determinism()`。别把三种承诺混成一个「可回放」。
 - `prompt` / `response`：FNV-1a 64 指纹，与 #67 的世界状态哈希同一族。
+- `chain`：折叠到这一条之后的中间值。它不进摘要（否则循环），只是**定位
+  断点**的辅助——摘要变了能告诉你「被改了」，chain 能告诉你「第几条」。
 
 ## 2. 验证器证明什么、不证明什么
 
@@ -59,14 +62,19 @@ v1 落的是一个文件：`oriera.replay-bundle/1`。它不依赖引擎进程�
 1. 用包里的 `messages` + `provider` + `seed` **重算**每条 prompt 指纹；
 2. 用 `reply` 重算 response 指纹；
 3. 重算 trail 摘要（状态检查点 + 调用折叠链）与整包摘要；
-4. 检查 `seq` 连续、state tick 严格递增、`summary` 与正文一致。
+4. 用每条 entry 的 `chain` 定位第一个断点（`state[5]` / `call[3]`）；
+5. 检查 `seq` 连续、state tick 严格递增、`summary` 与正文一致。
 
 因此它能证明：
 
 - **证据自洽**：每条指纹都能从自己的原文重算出来，改一个字就对不上；
 - **完整且有序**：丢一条、插一条、换顺序，链式摘要必变；
 - **摘要不可单独编辑**：`summary` 与正文任一被改都会红；
+- **断点可定位**：不是只说「摘要不对」，而是指出第一个断掉的条目；
 - **运行身份**：包声明了引擎版本、provider、task、run seed。
+
+跨版本包不该误判：`--expect-engine-version` 与实际版本不同时只打 WARN、
+继续验证——另一个构建出的包仍然可能是真包，验的是证据，不是版本号。
 
 它**不能**证明：同一个 prompt 再问一次还会得到同一个回答。响应一致性是
 provider 的属性（`strict` 的离线规则后端可以双跑比对；`recorded` 的远端
@@ -105,6 +113,13 @@ python scripts/verify_replay_bundle.py --bundle replay.json \
   --require-calls 10 --require-strict --require-system director
 ```
 
+跨版本审计（只警告、不误判失败）：
+
+```bash
+python scripts/verify_replay_bundle.py --bundle replay.json \
+  --expect-engine-version 0.13.0
+```
+
 篡改自测（应输出 FAIL、退出码 1）：
 
 ```bash
@@ -121,7 +136,9 @@ python scripts/verify_replay_bundle.py --bundle tampered.json
 
 1. 同构建双跑 60 帧，两个包**逐字节相等**（没有时间戳、主机名、耗时）；
 2. 验证器对包做全量复核（`--require-strict --require-system director`）；
-3. 两处篡改必红：改一条 `reply`、单独改 `summary.bundle_digest`。
+3. 三处篡改必红：改一条 `reply`、改一个世界哈希（必须点名 `state[5]`）、
+   单独改 `summary.bundle_digest`；
+4. 跨版本参数只出 WARN、退出码仍为 0（不许把版本差异误报成篡改）。
 
 只要导出里混进任何一次非确定字段（时间、线程序、哈希表遍历序），第 1 步
 就会红——这条门同时钉住了「包是可复现的**文件**」这件事。
@@ -140,5 +157,6 @@ python scripts/verify_replay_bundle.py --bundle tampered.json
 格式号 `oriera.replay-bundle/1` 是线格式契约：字段增删、摘要折叠顺序、
 指纹函数任一变化都要升号，并同步改
 `crates/oriera-infer/src/replay.rs` 与 `scripts/verify_replay_bundle.py`。
-两个实现必须逐字节同构——CI 的双跑 + 验证 + 篡改三连门就是这条契约的
-执行者。
+`chain` 是增量可选字段：没有它的旧包仍能验摘要与指纹，只是失去断点定位。
+两个实现必须逐字节同构——CI 的双跑 + 验证 + 三处篡改 + 跨版本警告就是这条
+契约的执行者。

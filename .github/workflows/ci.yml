@@ -222,6 +222,23 @@ jobs:
           if python scripts/verify_replay_bundle.py --bundle replay/tampered-summary.json --quiet; then
             echo "verifier accepted an edited summary" && exit 1
           fi
+      - name: Tamper must fail — edited world hash (must name state[5])
+        run: |
+          python - <<'PY'
+          import json
+          d = json.load(open("replay/a.json", encoding="utf-8"))
+          d["states"][5]["state"] = "0" * 16
+          json.dump(d, open("replay/tampered-state.json", "w", encoding="utf-8"), ensure_ascii=False)
+          PY
+          if python scripts/verify_replay_bundle.py --bundle replay/tampered-state.json > replay/tamper-state.log 2>&1; then
+            echo "verifier accepted an edited world hash" && exit 1
+          fi
+          grep -Fq "state[5]: chain mismatch" replay/tamper-state.log
+      - name: Cross-version bundle warns, never false-fails
+        run: |
+          python scripts/verify_replay_bundle.py --bundle replay/a.json \
+            --expect-engine-version 0.0.0-other --quiet 2> replay/warn.log
+          grep -Fq "WARN: bundle engine version" replay/warn.log
       - uses: actions/upload-artifact@v4
         with:
           name: replay-bundle
