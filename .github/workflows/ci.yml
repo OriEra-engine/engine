@@ -314,13 +314,15 @@ jobs:
               members = [(m.name, tar.extractfile(m).read()) for m in tar.getmembers() if m.isfile()]
           out, hit = [], False
           for name, data in members:
-              if not hit and name.endswith(".jsonl") and "/data/" in name:
+              # 已转换树的行文件在 raw_jsonl/，原始树在 data/——两处都要能篡改
+              if not hit and name.endswith(".jsonl") and ("/raw_jsonl/" in name or "/data/" in name):
                   lines = data.decode("utf-8").splitlines()
                   row = json.loads(lines[0])
                   row["action"][0] += 0.01
                   lines[0] = json.dumps(row, separators=(",", ":"))
                   data = ("\n".join(lines) + "\n").encode("utf-8")
                   hit = True
+                  print("tampered:", name)
               out.append((name, data))
           assert hit, "没找到可篡改的数据行"
           raw = io.BytesIO()
