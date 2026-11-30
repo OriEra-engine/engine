@@ -332,6 +332,11 @@ task 全是 "0"）。**b 层**（lerobot-loader 腿）= 同一脚本 `--backend 
 `--v21` 见该标记即按「已转换」口径对账（哈希在 Python 端用
 splitmix64 byte-fold 对拍重算，不信任清单自述）。
 
+**交付侧（2026-11-30）**：把一份采集目录交给第三方，需要打包与独立校验，
+不在本文范围内——见 [EPISODE-DELIVERY.md](EPISODE-DELIVERY.md)
+（`scripts/episode_bundle.py` + `scripts/verify_episode_bundle.py` +
+CI 的「打包校验 / 换进程复采 digest 相等 / 篡改必红」三连门）。
+
 ## 5. 定位声明
 
 OriEra 提供的是「便宜、可复位、可回放」的**世界层**：确定性 tick（#66）、
