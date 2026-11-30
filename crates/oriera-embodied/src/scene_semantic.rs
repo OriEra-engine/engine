@@ -139,7 +139,8 @@ pub fn fixture_class(name: &str) -> &'static str {
         "surface"
     } else if n.contains("shelf") {
         "shelf"
-    } else if n.contains("bin") || n.contains("tray") || n.contains("basket") || n.contains("bowl") {
+    } else if n.contains("bin") || n.contains("tray") || n.contains("basket") || n.contains("bowl")
+    {
         "container"
     } else {
         "fixture"
@@ -234,8 +235,14 @@ fn overlap_pct(
     fix_center: [f32; 3],
     fix_half: [f32; 3],
 ) -> i64 {
-    let px = (prop_center[0] - prop_half_xz.0, prop_center[0] + prop_half_xz.0);
-    let pz = (prop_center[2] - prop_half_xz.1, prop_center[2] + prop_half_xz.1);
+    let px = (
+        prop_center[0] - prop_half_xz.0,
+        prop_center[0] + prop_half_xz.0,
+    );
+    let pz = (
+        prop_center[2] - prop_half_xz.1,
+        prop_center[2] + prop_half_xz.1,
+    );
     let fx = (fix_center[0] - fix_half[0], fix_center[0] + fix_half[0]);
     let fz = (fix_center[2] - fix_half[2], fix_center[2] + fix_half[2]);
     let ix = (px.1.min(fx.1) - px.0.max(fx.0)).max(0.0);
@@ -406,11 +413,7 @@ impl SceneSnapshot {
 
         let reach = chain_reach(&env.robot);
         for (i, (center, _)) in prop_geo.iter().enumerate() {
-            let d = [
-                tcp[0] - center[0],
-                tcp[1] - center[1],
-                tcp[2] - center[2],
-            ];
+            let d = [tcp[0] - center[0], tcp[1] - center[1], tcp[2] - center[2]];
             let dist = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
             if dist <= reach {
                 edges.push(Edge {
@@ -677,7 +680,12 @@ mod tests {
     #[test]
     fn rotated_box_bounds_are_conservative() {
         // 5 cm 立方体（half = 0.025）绕 Y 转 45°：x/z 半尺寸 → (0.025+0.025)/√2 ≈ 0.03536
-        let q = [0.0, (std::f32::consts::FRAC_PI_4 / 2.0).sin(), 0.0, (std::f32::consts::FRAC_PI_4 / 2.0).cos()];
+        let q = [
+            0.0,
+            (std::f32::consts::FRAC_PI_4 / 2.0).sin(),
+            0.0,
+            (std::f32::consts::FRAC_PI_4 / 2.0).cos(),
+        ];
         let e = rotated_half_extents(&PropShape::default(), q);
         assert!((e[0] - 0.03536).abs() < 1e-4, "got {e:?}");
         assert!((e[2] - 0.03536).abs() < 1e-4, "got {e:?}");

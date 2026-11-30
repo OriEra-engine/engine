@@ -66,10 +66,10 @@ pub use oriera_embodied::ik;
 pub use oriera_embodied::lerobot;
 #[cfg(feature = "spec")]
 pub use oriera_embodied::manifest;
-#[cfg(feature = "spec")]
-pub use oriera_embodied::scene_semantic;
 #[cfg(feature = "urdf")]
 pub use oriera_embodied::meshres;
+#[cfg(feature = "spec")]
+pub use oriera_embodied::scene_semantic;
 #[cfg(feature = "spec")]
 pub use oriera_embodied::spec;
 #[cfg(feature = "urdf")]

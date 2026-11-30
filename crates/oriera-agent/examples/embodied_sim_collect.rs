@@ -1388,15 +1388,10 @@ impl SceneGraphSink<'_> {
         initial: &SceneSnapshot,
         final_frame: &SceneSnapshot,
     ) -> Result<(), String> {
-        std::fs::create_dir_all(self.dir).map_err(|e| {
-            format!(
-                "scene_graph 目录创建失败（{}）：{e}",
-                self.dir.display()
-            )
-        })?;
+        std::fs::create_dir_all(self.dir)
+            .map_err(|e| format!("scene_graph 目录创建失败（{}）：{e}", self.dir.display()))?;
         let frames = [
-            serde_json::to_value(initial)
-                .map_err(|e| format!("scene_graph 帧序列化失败：{e}"))?,
+            serde_json::to_value(initial).map_err(|e| format!("scene_graph 帧序列化失败：{e}"))?,
             serde_json::to_value(final_frame)
                 .map_err(|e| format!("scene_graph 帧序列化失败：{e}"))?,
         ];
@@ -1406,8 +1401,8 @@ impl SceneGraphSink<'_> {
             "spec_hash": self.spec_hash,
             "frames": frames,
         });
-        let bytes = serde_json::to_vec(&body)
-            .map_err(|e| format!("scene_graph 包序列化失败：{e}"))?;
+        let bytes =
+            serde_json::to_vec(&body).map_err(|e| format!("scene_graph 包序列化失败：{e}"))?;
         let digest = fold_hex(&bytes);
         let mut pack = body;
         pack["digest"] = serde_json::Value::String(digest);
@@ -1450,9 +1445,8 @@ fn run_episode_once(
 ) -> Result<EpisodeOutcome, String> {
     let mut obs = env.reset(seed);
     // `--scene-graph`：reset 之后的第一帧（此时 RNG 已落位、物体在出生点）。
-    let graph_initial = graph.map(|g| {
-        SceneSnapshot::from_env(env, g.sink.spec_hash, 0, Frame::Initial)
-    });
+    let graph_initial =
+        graph.map(|g| SceneSnapshot::from_env(env, g.sink.spec_hash, 0, Frame::Initial));
     if let Some(ds) = ds.as_deref_mut() {
         ds.start_episode(env.task.phrase());
     }
