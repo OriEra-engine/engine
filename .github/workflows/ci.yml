@@ -172,6 +172,61 @@ jobs:
             frame-budget.txt
             frame-budget.json
 
+  # 推理回放包（#156，docs/AUDITABILITY.md）：同构建双跑必须逐字节相等
+  # （包内不得混入时间/主机/耗时）→ 零依赖验证器全量复核 → 两处篡改必红。
+  # 验证器纯 stdlib，不装 pip 包。
+  replay-bundle:
+    if: inputs.matrix_only != true
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: replay-bundle
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: "Build exporter (café world: cognition + director + physics)"
+        run: cargo build -q -p oriera-agent --example replay_bundle
+      - name: Export twice (byte-identical — no time/host/thread fields)
+        run: |
+          mkdir -p replay
+          ./target/debug/examples/replay_bundle --ticks 60 --seed 7 --out replay/a.json
+          ./target/debug/examples/replay_bundle --ticks 60 --seed 7 --out replay/b.json
+          cmp replay/a.json replay/b.json
+      - name: Verify offline (fingerprints, chain, summary, ordering)
+        run: |
+          python scripts/verify_replay_bundle.py --bundle replay/a.json \
+            --require-calls 10 --require-strict --require-system director
+      - name: Tamper must fail — edited reply
+        run: |
+          python - <<'PY'
+          import json
+          d = json.load(open("replay/a.json", encoding="utf-8"))
+          d["calls"][3]["reply"] += "。"
+          json.dump(d, open("replay/tampered-reply.json", "w", encoding="utf-8"), ensure_ascii=False)
+          PY
+          if python scripts/verify_replay_bundle.py --bundle replay/tampered-reply.json --quiet; then
+            echo "verifier accepted an edited reply" && exit 1
+          fi
+      - name: Tamper must fail — edited summary digest
+        run: |
+          python - <<'PY'
+          import json
+          d = json.load(open("replay/a.json", encoding="utf-8"))
+          d["summary"]["bundle_digest"] = "0" * 16
+          json.dump(d, open("replay/tampered-summary.json", "w", encoding="utf-8"), ensure_ascii=False)
+          PY
+          if python scripts/verify_replay_bundle.py --bundle replay/tampered-summary.json --quiet; then
+            echo "verifier accepted an edited summary" && exit 1
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: replay-bundle
+          path: replay/a.json
+
   # Windows 常规门禁腿（PLAN-embodied-v3 §二 #18，P1：PR 门禁此前完全不
   # 碰 Windows，而本机是主力开发平台）。check 比 test 便宜（不跑测试），
   # 钉具身 feature 组在 MSVC 下的编译/clippy 干净。ADR 0004 后具身代码

@@ -18,6 +18,7 @@ pub mod health;
 pub mod http;
 pub mod jobs;
 pub mod provider;
+pub mod replay;
 
 pub use health::{BreakerState, FallbackProvider, ProviderHealth};
 #[cfg(feature = "native-http")]
@@ -29,6 +30,10 @@ pub use provider::{
     HashEmbeddingProvider, InferError, ModelCaps, ModelPrice, ModelProvider, ProviderOptions,
     ProviderPreset, ReasoningEffort, Role, RuleProvider, StreamedOutcome, ToolCall, ToolDef,
     ToolOutcome, PROVIDER_PRESETS,
+};
+pub use replay::{
+    bundle_digest, export_replay_bundle, trail_digest, BundleMeta, ReplayCall, ReplayTrail,
+    StateCheckpoint, REPLAY_BUNDLE_FORMAT, REPLAY_TRAIL_CAP,
 };
 
 use oriera_core::{FrameCtx, System};
