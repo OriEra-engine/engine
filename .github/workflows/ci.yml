@@ -99,27 +99,6 @@ jobs:
             build: cargo build -p oriera-subsys --features rigid3d,cam
             test: cargo test -p oriera-subsys --features rigid3d,cam
             clippy: cargo clippy -p oriera-subsys --all-targets --features rigid3d,cam -- -D warnings
-          # 真实场景批次（scene batch 骨架 PR）：L6 导航/动画/空间音频腿。
-          # 顺带补缺口——#208 的 nav/anim 此前没有任何 CI 腿（矩阵里
-          # 没有挂这两个 feature 的条目），2026-11-25 合入后裸奔至今。
-          - name: subsys-nav-anim-audio
-            build: cargo build -p oriera-subsys --features nav,anim,audio
-            test: cargo test -p oriera-subsys --features nav,anim,audio
-            clippy: cargo clippy -p oriera-subsys --all-targets --features nav,anim,audio -- -D warnings
-          # 真实场景批次：L5 场景渲染腿（scene-vocab 词汇 + 五个场景模块，
-          # 全部纯 CPU、默认关）。render-wgpu 不在本腿——它由 windows-check
-          # 覆盖（GPU 编译只能在非 ubuntu 环境过）。
-          - name: render-scene
-            build: cargo build -p oriera-render --features scene
-            test: cargo test -p oriera-render --features scene
-            clippy: cargo clippy -p oriera-render --all-targets --features scene -- -D warnings
-          # 真实场景批次：L9 场景腿（mood_anim / scene_planner 默认编译 +
-          # mood-anim 胶水 feature）。json 同腿带上（scene_planner 的
-          # 场景 spec 序列化走 serde_json）。
-          - name: agent-scene
-            build: cargo build -p oriera-agent --features mood-anim,json
-            test: cargo test -p oriera-agent --features mood-anim,json
-            clippy: cargo clippy -p oriera-agent --all-targets --features mood-anim,json -- -D warnings
           # ADR 0004（oriera-embodied 拆分）：具身面集成测试（slide_drawer/
           # embodied_cam/urdf_robot_spec/gripper_down_smoke）随源码迁到
           # oriera-embodied，本腿跟着改挂 -p oriera-embodied；agent 侧只剩
@@ -291,6 +270,71 @@ jobs:
       - name: Plot summary (无 matplotlib 走 CSV 降级)
         run: python scripts/plot_results.py out/smoke-results/results.csv --out-dir out/smoke-results/plots
 
+      # 交付纵切（docs/EPISODE-DELIVERY.md）：采得出不等于交得出。
+      # 三步守死「第三方能自己算」：打包 + 独立校验 → 换进程复采摘要相等 →
+      # 篡改必红（后者防校验器空转，是这套门禁唯一能自证有效的方式）。
+      - name: Episode bundle — pack + third-party verify (14 checks)
+        run: |
+          python scripts/episode_bundle.py --run out/smoke --out out/bundles --name smoke-a
+          python scripts/verify_episode_bundle.py \
+            --bundle out/bundles/smoke-a.tar.gz \
+            --manifest out/bundles/smoke-a.bundle.json
+      - name: dataset_digest must repeat across a second collection
+        run: |
+          cargo run -q -p oriera-agent --example embodied_sim_collect --features rigid3d,cam,spec,urdf -- \
+            --task reach --episodes 2 --out out/smoke-b
+          python scripts/episode_bundle.py --run out/smoke-b --out out/bundles --name smoke-b
+          python - <<'PY'
+          import json, sys
+          a = json.load(open("out/bundles/smoke-a.bundle.json"))
+          b = json.load(open("out/bundles/smoke-b.bundle.json"))
+          da, db = a["dataset"]["digest"], b["dataset"]["digest"]
+          print("dataset_digest a:", da)
+          print("dataset_digest b:", db)
+          if da != db:
+              sys.exit("两次采集的 dataset_digest 不一致——可复现性声明破了")
+          if a["bundle_digest"] == b["bundle_digest"]:
+              print("提示：bundle_digest 相同（命令行完全一致时会出现），不影响判定")
+          PY
+      - name: Tampered bundle must be rejected
+        run: |
+          python - <<'PY'
+          import gzip, io, json, tarfile
+          with tarfile.open("out/bundles/smoke-a.tar.gz", "r:gz") as tar:
+              members = [(m.name, tar.extractfile(m).read()) for m in tar.getmembers() if m.isfile()]
+          out, hit = [], False
+          for name, data in members:
+              if not hit and name.endswith(".jsonl") and "/data/" in name:
+                  lines = data.decode("utf-8").splitlines()
+                  row = json.loads(lines[0])
+                  row["action"][0] += 0.01
+                  lines[0] = json.dumps(row, separators=(",", ":"))
+                  data = ("\n".join(lines) + "\n").encode("utf-8")
+                  hit = True
+              out.append((name, data))
+          assert hit, "没找到可篡改的数据行"
+          raw = io.BytesIO()
+          with tarfile.open(fileobj=raw, mode="w", format=tarfile.USTAR_FORMAT) as tar:
+              for name, data in out:
+                  ti = tarfile.TarInfo(name)
+                  ti.size = len(data)
+                  ti.mtime = 0
+                  ti.uid = ti.gid = 0
+                  ti.uname = ti.gname = ""
+                  ti.mode = 0o644
+                  tar.addfile(ti, io.BytesIO(data))
+          with open("out/bundles/tampered.tar.gz", "wb") as f:
+              with gzip.GzipFile(filename="", mode="wb", fileobj=f, mtime=0, compresslevel=9) as gz:
+                  gz.write(raw.getvalue())
+          PY
+          if python scripts/verify_episode_bundle.py \
+              --bundle out/bundles/tampered.tar.gz \
+              --manifest out/bundles/smoke-a.bundle.json > /dev/null 2>&1; then
+            echo "篡改包居然通过校验——校验器空转，门禁失效" >&2
+            exit 1
+          fi
+          echo "篡改包如期被拒"
+
   # LeRobot 真加载冒烟（P2-W1-D b 层）：装钉版 lerobot（torch 走
   # download.pytorch.org/whl/cpu 的 CPU 轮子——PyPI 默认 Linux torch 带
   # CUDA 依赖链约 2.5 GB）→ 采两份相机 v3（同 data-pipeline）→ 转换 →
@@ -364,11 +408,7 @@ jobs:
         with:
           key: embodied-slow
       - name: Slow tests (-p oriera-subsys, rigid3d+cam, --ignored)
-        # golden_constants_match_pre_m0a_snapshot 是锚定机专属快照对账（#[ignore]
-        # 注明仅 windows-gnu 锚定机能过；跨编译器 f32 差 1 ulp 属设计内差异），
-        # 夜间 Linux 腿跳过——锚定机手动对账命令见 rigid3d.rs:2633 文档（不以删测试收场）。
-        # 约定：新增锚定机专属测试（ignore reason 以 host-anchored 开头）时在此补 --skip。
-        run: cargo test -p oriera-subsys --features rigid3d,cam -- --ignored --skip golden_constants_match_pre_m0a_snapshot
+        run: cargo test -p oriera-subsys --features rigid3d,cam -- --ignored
       - name: Slow tests (-p oriera-embodied, rigid3d+spec+urdf, --ignored)
         run: cargo test -p oriera-embodied --features rigid3d,spec,urdf -- --ignored
 

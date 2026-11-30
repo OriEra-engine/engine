@@ -16,6 +16,7 @@
 - [x] L8 骨架提前落地：GenerationProvider 边界 + Mock + 校验 + L4 热替换（ADR 0003，2028 管线做深）
 - [x] L5 高斯泼溅 CPU 参考内核提前落地：`oriera-splat` + L4 `ply` 解码（实验性，EWA + SH DC，非实时；GPU 路径随 L5 Render Graph / #152，见 docs/STABILITY.md）
 - [x] P0-5 确定性验证扩面：物理轨迹金样（`oriera-subsys/tests/physics_golden.rs`，rigid3d 检查点指纹 + 末端位姿 1e-5）与 AI 行为金样（`oriera-agent/tests/goal_behavior_golden.rs`，GoalSystem 完成/受挫/记忆三路径）入 CI（2026-11-13，战略路线图 P0-5 判据）
+- [x] 数据集交付纵切：确定性 bundle（`scripts/episode_bundle.py`）+ 零依赖第三方校验（`scripts/verify_episode_bundle.py`，14 项含引擎 MANIFEST 复算）+ CI 三连门（打包校验 / 换进程复采 digest 相等 / 篡改必红），见 `docs/EPISODE-DELIVERY.md`（2026-11-30）
 - [ ] 01-hello-triangle 升级为 wgpu 原生窗口（不只是网页版）
 
 ### 2027 H1（v0.2 – v0.4）
