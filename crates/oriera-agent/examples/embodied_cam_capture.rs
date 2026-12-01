@@ -613,16 +613,26 @@ fn main() {
                 max_um: [um(x[1]), um(tp.goal_y_max), um(z[1])],
             }
         }
-        oriera_agent::embodied_env::Placement::Fixed(p) => {
-            oriera_asset::episode::Goal::Region {
-                min_um: [um(p[0] - tp.goal_xz_tol), um(tp.goal_y_min), um(p[2] - tp.goal_xz_tol)],
-                max_um: [um(p[0] + tp.goal_xz_tol), um(tp.goal_y_max), um(p[2] + tp.goal_xz_tol)],
-            }
-        }
+        oriera_agent::embodied_env::Placement::Fixed(p) => oriera_asset::episode::Goal::Region {
+            min_um: [
+                um(p[0] - tp.goal_xz_tol),
+                um(tp.goal_y_min),
+                um(p[2] - tp.goal_xz_tol),
+            ],
+            max_um: [
+                um(p[0] + tp.goal_xz_tol),
+                um(tp.goal_y_max),
+                um(p[2] + tp.goal_xz_tol),
+            ],
+        },
     };
     let contract = oriera_asset::episode::EpisodeContract {
         start: oriera_asset::episode::StartPose {
-            position_um: [um(spec.robot.base[0]), um(spec.robot.base[1]), um(spec.robot.base[2])],
+            position_um: [
+                um(spec.robot.base[0]),
+                um(spec.robot.base[1]),
+                um(spec.robot.base[2]),
+            ],
             // 台面基准机器人无朝向声明：恒等四元数 (w,x,y,z)。
             orientation_qwxyz_bits: [0x3f80_0000, 0, 0, 0],
         },
@@ -642,7 +652,10 @@ fn main() {
         success_criteria: "v1".into(),
         protocol_hash: None,
     };
-    let subject = format!("{:016x}", oriera_subsys::rigid3d::robot_identity_hash(&spec.robot));
+    let subject = format!(
+        "{:016x}",
+        oriera_subsys::rigid3d::robot_identity_hash(&spec.robot)
+    );
     let episode_fps: Vec<oriera_asset::episode::EpisodeFpRecord> = hashes
         .iter()
         .map(|seed| {
