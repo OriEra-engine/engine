@@ -21,6 +21,7 @@
 use std::collections::BTreeSet;
 
 use oriera_subsys::rigid3d::PropShape;
+use serde::Serialize;
 
 use super::scene::{Placement, SceneGraph};
 use super::tasks::TaskParams;
@@ -37,7 +38,7 @@ pub struct ValidityMarks {
 }
 
 /// 问题类别。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub enum IssueKind {
     /// 物理上不可行的布局（互穿）。
     Intersect,
@@ -58,7 +59,7 @@ impl IssueKind {
 }
 
 /// 一条拒绝项：绑定具体实体与原因（法则三 §3.4 日志绑定精神）。
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct ValidityIssue {
     pub kind: IssueKind,
     /// 实体名（prop / fixture / "goal" / "robot_base"）。
@@ -67,7 +68,7 @@ pub struct ValidityIssue {
 }
 
 /// 校验报告：`issues` 空 = 通过；`exceptions` = 显式例外留痕。
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 pub struct ValidityReport {
     pub issues: Vec<ValidityIssue>,
     pub exceptions: Vec<String>,
