@@ -2582,11 +2582,14 @@ fn main() {
         .insert("scene_fp".into(), sfp_val);
     // 有效性门报告（FOUNDATION v2 场景准入门；跳过时显式留痕）
     let vp_val = serde_json::to_value(&validity_report).expect("ValidityReport serializes");
-    report.as_object_mut().unwrap().insert("validity".into(), vp_val);
     report
         .as_object_mut()
         .unwrap()
-        .insert("validity_skipped".into(), serde_json::Value::Bool(args.no_validity));
+        .insert("validity".into(), vp_val);
+    report.as_object_mut().unwrap().insert(
+        "validity_skipped".into(),
+        serde_json::Value::Bool(args.no_validity),
+    );
     if let Some((_, summary)) = &phase_report {
         // 经字符串回读：f32 阈值按 ryu 最短表示落盘（0.09 而非 f64 展开的
         // 0.09000000357627869）——与 embodied_sim_baseline 同字段同形。
