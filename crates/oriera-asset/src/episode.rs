@@ -19,9 +19,7 @@ use serde::Deserialize;
 use serde::Serialize;
 use serde_json::Value as Json;
 
-use super::scene_fp::{
-    assert_hex, canonical_world, fold_hex, push_len_str, SectionSummary,
-};
+use super::scene_fp::{assert_hex, canonical_world, fold_hex, push_len_str, SectionSummary};
 
 /// 指纹协议版本。
 pub const EPISODE_VERSION: &str = "oriera.episode/1";
@@ -107,8 +105,8 @@ impl EpisodeContract {
     /// JSON → 契约：缺字段 / 多字段 / 类型不符都在这里被拒（serde
     /// `deny_unknown_fields` + 无默认值），随后跑 [`Self::validate`]。
     pub fn from_value(value: &Json) -> Result<Self, String> {
-        let contract: Self = serde_json::from_value(value.clone())
-            .map_err(|e| format!("scene_fp.contract: {e}"))?;
+        let contract: Self =
+            serde_json::from_value(value.clone()).map_err(|e| format!("scene_fp.contract: {e}"))?;
         contract.validate()?;
         Ok(contract)
     }
@@ -273,7 +271,10 @@ pub struct EpisodeFpRecord {
 impl EpisodeFpRecord {
     /// 8 位十六进制指纹本体（去掉协议前缀）。
     pub fn hex(&self) -> &str {
-        self.episode_id.rsplit(':').next().expect("episode_id 恒含 ':'")
+        self.episode_id
+            .rsplit(':')
+            .next()
+            .expect("episode_id 恒含 ':'")
     }
 }
 
@@ -338,8 +339,14 @@ mod tests {
         let (sfp, contract, seed, subject, metrics) = demo_input();
         let base = episode_fp(&sfp, &contract, seed, &subject, &metrics).expect("base");
 
-        let other_sfp = episode_fp("oriera.sfp/1:ffffffffffffffff", &contract, seed, &subject, &metrics)
-            .expect("sfp");
+        let other_sfp = episode_fp(
+            "oriera.sfp/1:ffffffffffffffff",
+            &contract,
+            seed,
+            &subject,
+            &metrics,
+        )
+        .expect("sfp");
         assert_ne!(base.episode_id, other_sfp.episode_id, "换场景 ⇒ 变");
 
         let mut c2 = contract.clone();
@@ -371,7 +378,10 @@ mod tests {
             "max_steps": 100,
             "perturbation": { "level": "l0", "params": null },
         });
-        assert!(EpisodeContract::from_value(&missing_goal).is_err(), "缺 goal 必拒");
+        assert!(
+            EpisodeContract::from_value(&missing_goal).is_err(),
+            "缺 goal 必拒"
+        );
 
         let unknown = json!({
             "start": { "position_um": [0, 0, 0], "orientation_qwxyz_bits": [0, 0, 0, 0] },
@@ -390,7 +400,10 @@ mod tests {
             "max_steps": 100,
             "perturbation": { "level": "l0", "params": null },
         });
-        assert!(EpisodeContract::from_value(&bad_params).is_err(), "params 数组必拒");
+        assert!(
+            EpisodeContract::from_value(&bad_params).is_err(),
+            "params 数组必拒"
+        );
 
         let mut zero = demo_contract();
         zero.max_steps = 0;
@@ -406,8 +419,14 @@ mod tests {
     fn input_gates() {
         let (sfp, contract, seed, subject, metrics) = demo_input();
         assert!(
-            episode_fp("oriera.episode/1:aaaaaaaaaaaaaaaa", &contract, seed, &subject, &metrics)
-                .is_err(),
+            episode_fp(
+                "oriera.episode/1:aaaaaaaaaaaaaaaa",
+                &contract,
+                seed,
+                &subject,
+                &metrics
+            )
+            .is_err(),
             "scene 串必须是 sfp 协议"
         );
         assert!(
@@ -416,7 +435,10 @@ mod tests {
         );
         let mut m = metrics.clone();
         m.protocol = "".into();
-        assert!(episode_fp(&sfp, &contract, seed, &subject, &m).is_err(), "空 protocol 必拒");
+        assert!(
+            episode_fp(&sfp, &contract, seed, &subject, &m).is_err(),
+            "空 protocol 必拒"
+        );
     }
 
     /// 全记录与输入一致（record 是对齐用的完整凭据，不是指纹的子集）。
