@@ -486,6 +486,10 @@ struct Args {
     migrate: Option<String>,
     /// `--validate FILE`: 只校验 + 打印 spec_hash（不采集）。
     validate: Option<String>,
+    /// `--no-validity`（FOUNDATION v2 法则一·场景准入门）：跳过物理有效性
+    /// 三道门（互穿/支撑/可达）。默认严格——未过门的 spec 不产出评测结果；
+    /// 过门报告（无论通过与否）随 eval_report 落盘，跳过显式留痕。
+    no_validity: bool,
     /// `--protocol course@v1|paper@v1` (default course@v1).
     protocol: Option<String>,
     /// `--gate hard|report` (default: the protocol's own gate).
@@ -520,7 +524,7 @@ struct Args {
     scene_graph: bool,
 }
 
-const USAGE: &str = "--task/--phrase/--spec/--set/--episodes/--seed0/--seed/--cam/--no-cam/--cameras-from-spec/--out/--runs-root/--lerobot-v3/--export/--migrate/--validate/--urdf/--urdf-robot/--urdf-gripper/--mesh-base/--mesh-package/--urdf-mount/--urdf-mount-rpy/--dump-robot-spec/--protocol/--gate/--verify-determinism/--fingerprints/--failure-phases/--scene-graph/--sanitize/--force/--help（--help 看分节说明）";
+const USAGE: &str = "--task/--phrase/--spec/--set/--episodes/--seed0/--seed/--no-validity/--cam/--no-cam/--cameras-from-spec/--out/--runs-root/--lerobot-v3/--export/--migrate/--validate/--urdf/--urdf-robot/--urdf-gripper/--mesh-base/--mesh-package/--urdf-mount/--urdf-mount-rpy/--dump-robot-spec/--protocol/--gate/--verify-determinism/--fingerprints/--failure-phases/--scene-graph/--sanitize/--force/--help（--help 看分节说明）";
 
 /// `--export FMT[,FMT]` → whether npz was requested. `parquet` is
 /// refused with the converter route (no parquet crate in Rust — the
@@ -634,6 +638,7 @@ fn parse_args() -> Args {
         sets: Vec::new(),
         episodes: None,
         seed0: 1000,
+        no_validity: false,
         cam: false,
         out: "out/embodied-sim".into(),
         lerobot_v3: false,
@@ -810,6 +815,9 @@ fn parse_args() -> Args {
                     it.next()
                         .unwrap_or_else(|| fail(&format!("{arg} 需要一个值：course@v1|paper@v1"))),
                 );
+            }
+            "--no-validity" => {
+                a.no_validity = true;
             }
             "--gate" => {
                 let v = it
@@ -1955,6 +1963,22 @@ fn main() {
         resolve_spec(&args)
     };
     let spec_hash = spec.spec_hash_hex();
+    // 场景准入门（FOUNDATION v2 法则一·第四支柱）：默认严格——未过三道门
+    // （互穿/支撑/可达）的 spec 不产出任何评测结果。过门报告（无论通过
+    // 与否）随 eval_report 落盘，跳过显式留痕。
+    let validity_report = spec.physical_validity_report(&Default::default());
+    if !args.no_validity && !validity_report.is_ok() {
+        for issue in &validity_report.issues {
+            println!("  ✗ 有效性门 [{:?}] {}: {}", issue.kind.as_str(), issue.who, issue.detail);
+        }
+        fail(&format!(
+            "场景准入门未通过（{} 条）：修正 spec（互穿/支撑/可达），或确需跳过时显式 --no-validity（会留痕）。",
+            validity_report.issues.len()
+        ));
+    }
+    if args.no_validity {
+        println!("  ⚠ 显式跳过场景有效性门（--no-validity）——评测结果将带未过门留痕。");
+    }
     // P1-B1：URDF 导入构型没有标定的解析 IK——smoke 策略 + 硬闸自动降
     // report（smoke 不解决问题；成功率如实报告，不该被 90% 闸拦住管线
     // 冒烟）。显式 --gate 仍尊重用户选择。
@@ -2556,6 +2580,13 @@ fn main() {
         .as_object_mut()
         .unwrap()
         .insert("scene_fp".into(), sfp_val);
+    // 有效性门报告（FOUNDATION v2 场景准入门；跳过时显式留痕）
+    let vp_val = serde_json::to_value(&validity_report).expect("ValidityReport serializes");
+    report.as_object_mut().unwrap().insert("validity".into(), vp_val);
+    report
+        .as_object_mut()
+        .unwrap()
+        .insert("validity_skipped".into(), serde_json::Value::Bool(args.no_validity));
     if let Some((_, summary)) = &phase_report {
         // 经字符串回读：f32 阈值按 ryu 最短表示落盘（0.09 而非 f64 展开的
         // 0.09000000357627869）——与 embodied_sim_baseline 同字段同形。

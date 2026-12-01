@@ -100,6 +100,23 @@ impl Default for ValidityParams {
     }
 }
 
+/// 组合捷径：对一份解析后的 spec 跑三道门（robot 基准位取 `RobotSpec::base`，
+/// 例外名单由调用方传入——spec schema v2 收编 `validity` 块之前为空）。
+impl crate::spec::SceneSpec {
+    pub fn physical_validity_report(&self, marks: &ValidityMarks) -> ValidityReport {
+        check_physical_validity(
+            &self.scene,
+            &self.task.params,
+            &ValidityParams {
+                robot_base: self.robot.base,
+                max_reach: None,
+                support_tol: SUPPORT_TOL,
+            },
+            marks,
+        )
+    }
+}
+
 /// 一个实体的盒（中心 + 半尺寸，Y-up 台面系）。
 #[derive(Debug, Clone)]
 struct BoxY {
@@ -306,7 +323,8 @@ pub fn check_physical_validity(
             who: "goal".into(),
             detail: format!("目标区域中心埋入实心 {} 内部——不可达", solid.name),
         });
-    } else if goal_center[1] <= 0.0 {
+    } else if goal_center[1] < 0.0 {
+        // y=0 恰是地面顶面（贴地作业合法）
         issues.push(ValidityIssue {
             kind: IssueKind::Unreachable,
             who: "goal".into(),
@@ -446,6 +464,56 @@ mod tests {
         );
         assert!(report.is_ok(), "{report:?}");
         assert!(report.exceptions.is_empty());
+    }
+
+    /// 审计（FOUNDATION §4 接线前置）：官方 spec 库每一份都要过三道门——
+    /// 库里有不过门的 spec，默认严格接线就会破坏既有采集路径。审计先行。
+    #[test]
+    fn official_spec_library_passes_the_gate() {
+        let dir = crate::spec::official_specs_dir();
+        let mut audited = 0usize;
+        let mut failures = Vec::new();
+        let mut entries: Vec<_> = std::fs::read_dir(&dir)
+            .expect("官方 spec 库目录")
+            .flatten()
+            .map(|e| e.path())
+            .filter(|p| p.extension().is_some_and(|e| e == "json"))
+            .collect();
+        entries.sort();
+        for path in entries {
+            let text = std::fs::read_to_string(&path).expect("spec 读取");
+            let spec = match crate::spec::SceneSpec::from_json_v2(&text) {
+                Ok(s) => s,
+                Err(e) => {
+                    failures.push(format!("{}: 解析失败 {e}", path.display()));
+                    continue;
+                }
+            };
+            audited += 1;
+            let report = spec.physical_validity_report(&ValidityMarks::default());
+            if !report.is_ok() {
+                failures.push(format!(
+                    "{}: {} 条",
+                    path.file_name().unwrap().to_string_lossy(),
+                    report.issues.len()
+                ));
+                for issue in &report.issues {
+                    failures.push(format!(
+                        "    [{:?}] {}: {}",
+                        issue.kind.as_str(),
+                        issue.who,
+                        issue.detail
+                    ));
+                }
+            }
+        }
+        assert!(audited > 0, "官方 spec 库为空？{}", dir.display());
+        assert!(
+            failures.is_empty(),
+            "官方 spec 库有 {} 份未过门：\n{}",
+            failures.len(),
+            failures.join("\n")
+        );
     }
 
     /// Range 抽签 prop 的扫掠盒参与互穿：抽签带伸进墙里 → Intersect。
