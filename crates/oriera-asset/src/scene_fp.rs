@@ -69,7 +69,9 @@ fn assert_finite(xs: &[f32], what: &str) -> Result<(), String> {
     if xs.iter().all(|x| x.is_finite()) {
         Ok(())
     } else {
-        Err(format!("scene_fp.{what}: 含非有限浮点（NaN/Inf），拒绝入指纹"))
+        Err(format!(
+            "scene_fp.{what}: 含非有限浮点（NaN/Inf），拒绝入指纹"
+        ))
     }
 }
 
@@ -133,7 +135,10 @@ impl LightingFp {
             Some(sky) => {
                 b.push(1);
                 for x in [
-                    sky.sun_dir, sky.horizon_tint, sky.zenith_tint, sky.ground_tint,
+                    sky.sun_dir,
+                    sky.horizon_tint,
+                    sky.zenith_tint,
+                    sky.ground_tint,
                 ] {
                     for v in x {
                         push_f32(&mut b, v);
@@ -251,7 +256,13 @@ impl SceneFpBuilder {
             canonical.extend_from_slice(name.as_bytes());
             canonical.extend_from_slice(&(bytes.len() as u64).to_le_bytes());
             canonical.extend_from_slice(&bytes);
-            sections.insert(name, SectionSummary { bytes: bytes.len(), fold: fold_hex(&bytes) });
+            sections.insert(
+                name,
+                SectionSummary {
+                    bytes: bytes.len(),
+                    fold: fold_hex(&bytes),
+                },
+            );
         };
 
         if let Some(hex) = &self.spec {
@@ -279,7 +290,10 @@ impl SceneFpBuilder {
         }
         if let Some(world) = &self.world {
             let mut bytes = Vec::new();
-            push_len_str(&mut bytes, &serde_json::to_string(world).expect("Value 序列化必成功"));
+            push_len_str(
+                &mut bytes,
+                &serde_json::to_string(world).expect("Value 序列化必成功"),
+            );
             put(&mut canonical, &mut sections, "world", bytes);
         }
 
@@ -401,8 +415,14 @@ mod tests {
             })
             .expect("non-default lighting")
             .assets(vec![
-                AssetRef { id: "scene.ply".into(), digest: Some("ab".repeat(32)) },
-                AssetRef { id: "wall_tex.png".into(), digest: None },
+                AssetRef {
+                    id: "scene.ply".into(),
+                    digest: Some("ab".repeat(32)),
+                },
+                AssetRef {
+                    id: "wall_tex.png".into(),
+                    digest: None,
+                },
             ])
             .expect("assets")
             .world(&json!({"room": {"bounds_um": [0, 0, 0, 6000, 2800, 5000], "doors": 2}}))
@@ -468,7 +488,12 @@ mod tests {
         let absent = mk(None);
         assert_ne!(with.sfp, other.sfp);
         assert_ne!(with.sfp, absent.sfp);
-        assert!(absent.assets.as_ref().expect("record").iter().all(|a| a.digest.is_none()));
+        assert!(absent
+            .assets
+            .as_ref()
+            .expect("record")
+            .iter()
+            .all(|a| a.digest.is_none()));
     }
 
     /// RFC 验收④：缺省 = 显式默认 ⇒ 同一指纹（lighting 节不现身）。
@@ -500,8 +525,14 @@ mod tests {
             .expect("world")
             // 同内容、反序喂入（assets 编码前按 id 排序，节次序固定）：
             .assets(vec![
-                AssetRef { id: "wall_tex.png".into(), digest: None },
-                AssetRef { id: "scene.ply".into(), digest: Some("ab".repeat(32)) },
+                AssetRef {
+                    id: "wall_tex.png".into(),
+                    digest: None,
+                },
+                AssetRef {
+                    id: "scene.ply".into(),
+                    digest: Some("ab".repeat(32)),
+                },
             ])
             .expect("assets")
             .lighting(full_lighting())
@@ -533,7 +564,11 @@ mod tests {
     /// 门（决议 1）：world 里的 NaN/Inf 被拒；空对象 ⇒ 节不现身。
     #[test]
     fn world_gate_empty_and_null_semantics() {
-        assert_eq!(json!({"x": f64::NAN}), json!({"x": null}), "json! 宏把 NaN/Inf 转 null（产生端约定见 canonical_world 文档）");
+        assert_eq!(
+            json!({"x": f64::NAN}),
+            json!({"x": null}),
+            "json! 宏把 NaN/Inf 转 null（产生端约定见 canonical_world 文档）"
+        );
         assert!(SceneFpBuilder::default().world(&json!({"x": null})).is_ok());
         let empty = SceneFpBuilder::default()
             .spec_hash("c90869dcf6a04875")
@@ -543,7 +578,10 @@ mod tests {
             .finish()
             .expect("finish");
         assert!(!empty.sections.contains_key("world"));
-        assert!(SceneFpBuilder::default().finish().is_err(), "空场景没有身份");
+        assert!(
+            SceneFpBuilder::default().finish().is_err(),
+            "空场景没有身份"
+        );
     }
 
     /// 折叠家族钉子：与具身 spec_hash 同款 mix 的回归钉（换哈希函数必须
