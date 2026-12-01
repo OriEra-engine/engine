@@ -706,6 +706,13 @@ def cmd_train(args: argparse.Namespace) -> None:
     import gsplat
 
     meta["gsplat"] = getattr(gsplat, "__version__", "?")
+    # assets 节输入（RFC 0006 决议 2：digest = 文件 SHA-256）：供 oriera.sfp/1
+    # 的 assets 节消费（oriera_asset::scene_fp::AssetRef）——场景指纹的
+    # 「换一颗 PLY 指纹就变」由这里供给数据。
+    import hashlib
+
+    ply_sha = hashlib.sha256(ply.read_bytes()).hexdigest()
+    meta["assets"] = [{"id": ply.name, "sha256": ply_sha, "bytes": ply.stat().st_size}]
     (out / "scene_meta.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
     log(
         f"训练完成:{meta['splats']} 个高斯 | {seconds / 60:.1f} 分钟 | 峰值显存 {meta['peak_vram_gb']} GB → {ply}"

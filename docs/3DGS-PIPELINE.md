@@ -72,7 +72,7 @@ python scripts/3dgs_pipeline.py --dataset ./office_3dgs/dataset --out ./office_3
 | `sfm_report.json` | 注册张数、稀疏点数、平均重投影误差、耗时 |
 | `dataset/` | COLMAP 工作区:`images/` + `sparse/`(去畸变后的 PINHOLE 相机) |
 | `scene.ply` | 训练结果,3DGS 通用布局(`x,y,z,nx,ny,nz,f_dc_0..2,f_rest_*,opacity,scale_0..2,rot_0..3`) |
-| `scene_meta.json` | 高斯数、验证 PSNR/SSIM 曲线、耗时、峰值显存 |
+| `scene_meta.json` | 高斯数、验证 PSNR/SSIM 曲线、耗时、峰值显存；`assets` 块 = `scene.ply` 的 SHA-256（RFC 0006 场景指纹的 assets 节输入） |
 | `preview_*.png` | 验证机位的「照片 \| 渲染」对照 |
 
 常用参数:
