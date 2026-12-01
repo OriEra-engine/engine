@@ -66,8 +66,11 @@ FOUNDATION 法则三把「场景指纹」定为 P0：**布局、物体位姿、�
 - opt-in：不上报 `scene_fp` 的运行照常工作；按 FOUNDATION，自称「测评」的运行应带 `scene_fp`（法则约束，非编译器强制）。
 - 缺 digest 的 assets 节弱化指纹强度但不变更协议（显式 `digest-absent` 标记）。
 
-## 开放问题 / Open Questions
+## 决议 / Resolutions（2026-12-01，BDFL 拍板，原四条开放问题就此裁决）
 
-1. `world` 节要不要最小 JSON Schema 门（拒 NaN / 重复键的校验器放 `oriera_asset::scene_fp` 还是各消费方）？倾向放原语侧，一次实现处处受门。
-2. 3DGS 资产的 digest 口径：文件 SHA-256 还是管线内规范字节？倾向文件 SHA-256（对齐 MANIFEST），GB 级文件的哈希成本待量。
-3. 编号说明：issue 系渲染 RFC（#209/#218）自用 0004/0005 号，与 `docs/rfcs/` 现有 0003/0004 冲突；本 RFC 取 `docs/rfcs/` 系下一个空位 0006。两套编号请在评论期一并定归一规则。
+1. **`world` 节的 Schema 门放原语侧**：`oriera_asset::scene_fp` 提供 `canonical_world(&serde_json::Value) -> Result<Vec<u8>, String>` 单一入口——一次实现处处受门（embodied 在 spec.rs 里为 subsys 侧无法携带 `deny_unknown_fields` 的结构做过一轮 unknown-key audit 的教训：分散校验必漂移）。递归拒绝非有限浮点；workspace serde_json 未开 `preserve_order` ⇒ `Map` 即 BTreeMap，key 排序默认成立。已知限制：重复 key 在 Value 层已被 last-wins 吞掉，v1 不做文本级重复键检测，写进模块文档。
+2. **3DGS 资产 digest = 文件 SHA-256**：本机实测 0.38 GiB/s（214 MiB → 553 ms），1 GB PLY ≈ 2.7 s，对比分钟~小时级的训练可忽略。与 worlds MANIFEST / 交付 bundle（#239）同一口径，离线可验。「管线规范字节」方案否决——它把管线版本绑进资产身份，管线升级会无谓翻转全部场景指纹。
+3. **编号归一**：RFC 编号以 `docs/rfcs/` 落盘为准；issue 标题中的编号是草稿号，落盘冲突时按当时空位重编并在 issue 回链。渲染线三篇（#216 路由包装层 / #209 渲染持久路径 / #218 窗口与交换链）落盘时改用 **0007 / 0008 / 0009**（按落盘顺序）；`docs/rfcs/` 现有 0001–0006 不动。
+4. **lighting 缺省锚 = `SceneEnv::DEFAULT` 既有常量**（gpu.rs：clear `[0.05, 0.08, 0.13, 1.0]`、light_dir `[-0.45, 0.55, -0.70]`、intensity `1.0`、sky `None`；注释即「与既有 CLEAR + SCENE_LIGHT_DIR 逐值一致」）。不发明新值——lighting 节的缺省状态就是该常量，金样测试直接钉住它。
+
+决议后状态：设计无未决项，实现按「落地步骤」三连 PR 推进；评论期（#250）对其余维度的补充意见仍欢迎至 2026-12-08。
