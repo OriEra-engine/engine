@@ -600,8 +600,8 @@ fn main() {
     let fps = oriera_agent::eval::fingerprint_set(&spec.robot, spec.spec_hash(), &hashes);
     // 场景指纹（RFC 0006）：相机采集走 embodied 侧渲染（无 SceneEnv）⇒
     // spec 单节；GPU 渲染路径经 SceneEnv::lighting_fp 带 lighting。
-    let scene_fp = oriera_asset::scene_fp::embodied_scene_fp(&spec_hash, None, Vec::new())
-        .expect("scene_fp");
+    let scene_fp =
+        oriera_asset::scene_fp::embodied_scene_fp(&spec_hash, None, Vec::new()).expect("scene_fp");
     oriera_agent::lerobot::LeRobotV21::write_receipt(
         &root,
         engine,

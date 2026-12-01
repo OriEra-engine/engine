@@ -2313,8 +2313,8 @@ fn main() {
     let fps = eval::fingerprint_set(&spec.robot, spec.spec_hash(), &r1.hashes);
     // 场景指纹（RFC 0006）：本路径无渲染（lighting 缺席）、无外部资产 ⇒
     // spec 单节；GPU 渲染路径经 SceneEnv::lighting_fp 带 lighting。
-    let scene_fp = oriera_asset::scene_fp::embodied_scene_fp(&spec_hash, None, Vec::new())
-        .expect("scene_fp");
+    let scene_fp =
+        oriera_asset::scene_fp::embodied_scene_fp(&spec_hash, None, Vec::new()).expect("scene_fp");
     LeRobotV21::write_receipt(
         &root,
         engine,
@@ -2490,7 +2490,10 @@ fn main() {
         .insert("fingerprints".into(), fp_val);
     // 场景指纹（RFC 0006）：全记录随报告落盘——指纹不可反推，复现靠它对齐。
     let sfp_val = serde_json::to_value(&scene_fp).expect("SceneFpRecord serializes");
-    report.as_object_mut().unwrap().insert("scene_fp".into(), sfp_val);
+    report
+        .as_object_mut()
+        .unwrap()
+        .insert("scene_fp".into(), sfp_val);
     if let Some((_, summary)) = &phase_report {
         // 经字符串回读：f32 阈值按 ryu 最短表示落盘（0.09 而非 f64 展开的
         // 0.09000000357627869）——与 embodied_sim_baseline 同字段同形。

@@ -1996,7 +1996,10 @@ mod tests {
     /// 缺省值都在这里显式失败。
     #[test]
     fn lighting_fp_default_matches_asset_anchor() {
-        assert_eq!(SceneEnv::DEFAULT.lighting_fp(), oriera_asset::scene_fp::LightingFp::DEFAULT);
+        assert_eq!(
+            SceneEnv::DEFAULT.lighting_fp(),
+            oriera_asset::scene_fp::LightingFp::DEFAULT
+        );
     }
 
     /// 非缺省 env 逐字段进指纹输入；天空块带 tag 搬运。

@@ -1557,12 +1557,18 @@ mod tests {
         .expect("receipt");
         let receipt = std::fs::read_to_string(root.join("meta/oriera_receipt.json")).unwrap();
         assert!(receipt.contains("\"spec_hash\":\"abc123\""), "{receipt}");
-        assert!(!receipt.contains("scene_fp"), "None ⇒ 字段省略（v1 字节不变）: {receipt}");
+        assert!(
+            !receipt.contains("scene_fp"),
+            "None ⇒ 字段省略（v1 字节不变）: {receipt}"
+        );
         assert!(root.join("meta/oriera_receipt.json").exists());
         let root2 = std::env::temp_dir().join(format!(
             "oriera-lerobot-test-sfp-{}-{}",
             std::process::id(),
-            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).expect("clock").as_nanos()
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .expect("clock")
+                .as_nanos()
         ));
         LeRobotV21::write_receipt(
             &root2,
