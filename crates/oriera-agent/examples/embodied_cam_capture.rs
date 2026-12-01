@@ -597,11 +597,73 @@ fn main() {
     let n = ds.write_dir(&root).unwrap();
     let engine = concat!("oriera-engine/", env!("CARGO_PKG_VERSION"));
     let hashes: Vec<u64> = episode_rows.iter().map(|(_, _, _, fp)| *fp).collect();
-    let fps = oriera_agent::eval::fingerprint_set(&spec.robot, spec.spec_hash(), &hashes);
+    let mut fps = oriera_agent::eval::fingerprint_set(&spec.robot, spec.spec_hash(), &hashes);
     // 场景指纹（RFC 0006）：相机采集走 embodied 侧渲染（无 SceneEnv）⇒
     // spec 单节；GPU 渲染路径经 SceneEnv::lighting_fp 带 lighting。
     let scene_fp =
         oriera_asset::scene_fp::embodied_scene_fp(&spec_hash, None, Vec::new()).expect("scene_fp");
+    // Episode 身份（RFC 0010 第 2 步）：契约从 spec 派生（同 collect）；
+    // metrics = camera-capture@v1（本例自检协议，无内容 hash）。
+    let um = |x: f32| (x as f64 * 1e6).round() as i64;
+    let tp = &spec.task.params;
+    let goal = match tp.goal {
+        oriera_agent::embodied_env::Placement::Range { x, y: _, z } => {
+            oriera_asset::episode::Goal::Region {
+                min_um: [um(x[0]), um(tp.goal_y_min), um(z[0])],
+                max_um: [um(x[1]), um(tp.goal_y_max), um(z[1])],
+            }
+        }
+        oriera_agent::embodied_env::Placement::Fixed(p) => oriera_asset::episode::Goal::Region {
+            min_um: [
+                um(p[0] - tp.goal_xz_tol),
+                um(tp.goal_y_min),
+                um(p[2] - tp.goal_xz_tol),
+            ],
+            max_um: [
+                um(p[0] + tp.goal_xz_tol),
+                um(tp.goal_y_max),
+                um(p[2] + tp.goal_xz_tol),
+            ],
+        },
+    };
+    let contract = oriera_asset::episode::EpisodeContract {
+        start: oriera_asset::episode::StartPose {
+            position_um: [
+                um(spec.robot.base[0]),
+                um(spec.robot.base[1]),
+                um(spec.robot.base[2]),
+            ],
+            // 台面基准机器人无朝向声明：恒等四元数 (w,x,y,z)。
+            orientation_qwxyz_bits: [0x3f80_0000, 0, 0, 0],
+        },
+        goal,
+        success: oriera_asset::episode::SuccessSpec {
+            task: format!("{}@{}", spec.task.id, "v1"),
+            params: serde_json::to_value(tp).expect("TaskParams serializes"),
+        },
+        max_steps: spec.max_steps,
+        perturbation: oriera_asset::episode::PerturbationSpec {
+            level: "spec".into(),
+            params: serde_json::to_value(&spec.randomization).expect("Randomization serializes"),
+        },
+    };
+    let metrics = oriera_asset::episode::MetricsRef {
+        protocol: "camera-capture@v1".into(),
+        success_criteria: "v1".into(),
+        protocol_hash: None,
+    };
+    let subject = format!(
+        "{:016x}",
+        oriera_subsys::rigid3d::robot_identity_hash(&spec.robot)
+    );
+    let episode_fps: Vec<oriera_asset::episode::EpisodeFpRecord> = hashes
+        .iter()
+        .map(|seed| {
+            oriera_asset::episode::episode_fp(&scene_fp.sfp, &contract, *seed, &subject, &metrics)
+                .expect("episode_fp")
+        })
+        .collect();
+    fps.episode_ids = Some(episode_fps.iter().map(|r| r.episode_id.clone()).collect());
     oriera_agent::lerobot::LeRobotV21::write_receipt(
         &root,
         engine,

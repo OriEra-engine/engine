@@ -2310,11 +2310,73 @@ fn main() {
     });
     let engine = concat!("oriera-engine/", env!("CARGO_PKG_VERSION"));
     // 三口径指纹集（state/v1/v2）在 receipt 之前算好——数据集自带完整身份。
-    let fps = eval::fingerprint_set(&spec.robot, spec.spec_hash(), &r1.hashes);
+    let mut fps = eval::fingerprint_set(&spec.robot, spec.spec_hash(), &r1.hashes);
     // 场景指纹（RFC 0006）：本路径无渲染（lighting 缺席）、无外部资产 ⇒
     // spec 单节；GPU 渲染路径经 SceneEnv::lighting_fp 带 lighting。
     let scene_fp =
         oriera_asset::scene_fp::embodied_scene_fp(&spec_hash, None, Vec::new()).expect("scene_fp");
+    // Episode 身份（RFC 0010 第 2 步，跨垂直第五视图）：契约从 spec 派生
+    // （起点=机器人基准位、目标=抽签区/成功容差区、扰动=spec 随机化档），
+    // subject = robot_identity_hash，seed = v1 锚（fingerprint_v1 即种子），
+    // metrics = EvalProtocol 引用。逐集各一份（种子不同 ⇒ 身份不同）。
+    let um = |x: f32| (x as f64 * 1e6).round() as i64;
+    let tp = &spec.task.params;
+    let goal = match tp.goal {
+        oriera_agent::embodied_env::Placement::Range { x, y: _, z } => {
+            oriera_asset::episode::Goal::Region {
+                min_um: [um(x[0]), um(tp.goal_y_min), um(z[0])],
+                max_um: [um(x[1]), um(tp.goal_y_max), um(z[1])],
+            }
+        }
+        oriera_agent::embodied_env::Placement::Fixed(p) => oriera_asset::episode::Goal::Region {
+            min_um: [
+                um(p[0] - tp.goal_xz_tol),
+                um(tp.goal_y_min),
+                um(p[2] - tp.goal_xz_tol),
+            ],
+            max_um: [
+                um(p[0] + tp.goal_xz_tol),
+                um(tp.goal_y_max),
+                um(p[2] + tp.goal_xz_tol),
+            ],
+        },
+    };
+    let contract = oriera_asset::episode::EpisodeContract {
+        start: oriera_asset::episode::StartPose {
+            position_um: [
+                um(spec.robot.base[0]),
+                um(spec.robot.base[1]),
+                um(spec.robot.base[2]),
+            ],
+            // 台面基准机器人无朝向声明：恒等四元数 (w,x,y,z)。
+            orientation_qwxyz_bits: [0x3f80_0000, 0, 0, 0],
+        },
+        goal,
+        success: oriera_asset::episode::SuccessSpec {
+            task: format!("{}@{}", spec.task.id, protocol.success_criteria),
+            params: serde_json::to_value(tp).expect("TaskParams serializes"),
+        },
+        max_steps: spec.max_steps,
+        perturbation: oriera_asset::episode::PerturbationSpec {
+            level: "spec".into(),
+            params: serde_json::to_value(&spec.randomization).expect("Randomization serializes"),
+        },
+    };
+    let metrics = oriera_asset::episode::MetricsRef {
+        protocol: protocol.id.clone(),
+        success_criteria: protocol.success_criteria.clone(),
+        protocol_hash: Some(protocol.protocol_hash_hex()),
+    };
+    let subject = format!("{:016x}", robot_identity_hash(&spec.robot));
+    let episode_fps: Vec<oriera_asset::episode::EpisodeFpRecord> = r1
+        .hashes
+        .iter()
+        .map(|seed| {
+            oriera_asset::episode::episode_fp(&scene_fp.sfp, &contract, *seed, &subject, &metrics)
+                .expect("episode_fp")
+        })
+        .collect();
+    fps.episode_ids = Some(episode_fps.iter().map(|r| r.episode_id.clone()).collect());
     LeRobotV21::write_receipt(
         &root,
         engine,
@@ -2511,6 +2573,19 @@ fn main() {
         fail(&format!(
             "eval_report.json 写入失败（{}）：{e}",
             report_path.display()
+        ))
+    });
+    // episode_fp.json（RFC 0010）：五节输入 + episode_id 的全记录——指纹
+    // 不可反推，复现实验靠它对齐。逐集一份，数组随 eval_report 落盘。
+    let efp_path = out.join("episode_fp.json");
+    std::fs::write(
+        &efp_path,
+        format!("{}\n", serde_json::to_string_pretty(&episode_fps).unwrap()),
+    )
+    .unwrap_or_else(|e| {
+        fail(&format!(
+            "episode_fp.json 写入失败（{}）：{e}",
+            efp_path.display()
         ))
     });
 
