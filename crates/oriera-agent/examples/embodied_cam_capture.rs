@@ -598,12 +598,17 @@ fn main() {
     let engine = concat!("oriera-engine/", env!("CARGO_PKG_VERSION"));
     let hashes: Vec<u64> = episode_rows.iter().map(|(_, _, _, fp)| *fp).collect();
     let fps = oriera_agent::eval::fingerprint_set(&spec.robot, spec.spec_hash(), &hashes);
+    // 场景指纹（RFC 0006）：相机采集走 embodied 侧渲染（无 SceneEnv）⇒
+    // spec 单节；GPU 渲染路径经 SceneEnv::lighting_fp 带 lighting。
+    let scene_fp =
+        oriera_asset::scene_fp::embodied_scene_fp(&spec_hash, None, Vec::new()).expect("scene_fp");
     oriera_agent::lerobot::LeRobotV21::write_receipt(
         &root,
         engine,
         "rigid3d+cam+spec-cameras",
         spec.dt,
         &spec_hash,
+        Some(scene_fp.sfp.as_str()),
         &hashes,
         episode_rows.iter().filter(|(_, ok, _, _)| *ok).count() as u32,
         &fps.fingerprint_scheme,

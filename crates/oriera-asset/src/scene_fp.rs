@@ -315,6 +315,23 @@ impl SceneFpBuilder {
     }
 }
 
+/// 具身评测的组合捷径（RFC 0006 落地步骤 2 的接线入口）：`spec` 节 = 指针，
+/// lighting/assets 有则现身。render 侧经 `SceneEnv::lighting_fp()` 得到
+/// `Option<LightingFp>` 传入（本 crate 不依赖 render，镜像在 render 侧）。
+/// 全记录必须随结果落盘（指纹不可反推）。
+pub fn embodied_scene_fp(
+    spec_hash_hex: &str,
+    lighting: Option<LightingFp>,
+    assets: Vec<AssetRef>,
+) -> Result<SceneFpRecord, String> {
+    let builder = SceneFpBuilder::default().spec_hash(spec_hash_hex)?;
+    let builder = match lighting {
+        Some(l) => builder.lighting(l)?,
+        None => builder,
+    };
+    builder.assets(assets)?.finish()
+}
+
 trait ExtendLen {
     fn extend_len(&mut self, n: u64);
 }
