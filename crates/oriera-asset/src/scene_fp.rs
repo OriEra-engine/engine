@@ -249,9 +249,9 @@ impl SceneFpBuilder {
         let mut sections = BTreeMap::new();
 
         let put = |canonical: &mut Vec<u8>,
-                       sections: &mut BTreeMap<&'static str, SectionSummary>,
-                       name: &'static str,
-                       bytes: Vec<u8>| {
+                   sections: &mut BTreeMap<&'static str, SectionSummary>,
+                   name: &'static str,
+                   bytes: Vec<u8>| {
             canonical.extend_from_slice(&(name.len() as u64).to_le_bytes());
             canonical.extend_from_slice(name.as_bytes());
             canonical.extend_from_slice(&(bytes.len() as u64).to_le_bytes());
