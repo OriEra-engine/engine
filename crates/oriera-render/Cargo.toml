@@ -12,6 +12,8 @@ path = "src/lib.rs"
 
 [dependencies]
 oriera-common.workspace = true
+# RFC 0006 落地步骤 2：SceneEnv → lighting 节镜像（L5→L4 向下，同 splat→asset 先例）。
+oriera-asset.workspace = true
 oriera-core.workspace = true
 oriera-ecs.workspace = true
 tracing.workspace = true

@@ -596,8 +596,9 @@ impl LeRobotV21 {
     }
 
     /// `meta/oriera_receipt.json` — the reproducibility claim: what
-    /// ran, with which backend/step, the spec's identity hash and
-    /// every episode's fingerprint. `scheme`/`v2_hashes` carry the
+    /// ran, with which backend/step, the spec's identity hash, the scene
+    /// fingerprint（`scene_fp`，RFC 0006；`None` ⇒ 字段省略，v1 路径字节不变）
+    /// and every episode's fingerprint. `scheme`/`v2_hashes` carry the
     /// M0b identity scheme（v1=身份三元组折叠；v2=state⊕identity⊕spec）；
     /// v2 为空数组时省略该字段（v1 采集路径字节不变）。
     #[allow(clippy::too_many_arguments)] // 回执字段平铺即文档；打包 struct 反而藏 shape
@@ -607,6 +608,7 @@ impl LeRobotV21 {
         backend: &str,
         dt: f32,
         spec_hash: &str,
+        scene_fp: Option<&str>,
         episode_hashes: &[u64],
         successes: u32,
         scheme: &str,
@@ -626,6 +628,10 @@ impl LeRobotV21 {
                 v2s.join(",")
             )
         };
+        let scene_fp_field = match scene_fp {
+            Some(s) => format!("\"scene_fp\":\"{}\",", s),
+            None => String::new(),
+        };
         // P0-4（20 角色审查 DE-1）：`episode_state_hashes` 一名两义——
         // receipt 里是 v1 身份折叠、eval_report 里是纯状态哈希，跨文件
         // 对账静默踩坑。规范名改 `episode_fingerprints_v1`；旧键保留为
@@ -637,6 +643,7 @@ impl LeRobotV21 {
                 "\"engine\":\"{}\",\"backend\":\"{}\",\"dt\":{:.8},",
                 "\"spec_hash\":\"{}\",",
                 "{}",
+                "{}",
                 "\"episode_fingerprints_v1\":[{}],",
                 "\"episode_state_hashes\":[{}],",
                 "\"episode_state_hashes_note\":\"legacy alias of episode_fingerprints_v1\",",
@@ -646,6 +653,7 @@ impl LeRobotV21 {
             backend,
             dt,
             spec_hash,
+            scene_fp_field,
             v2_field,
             hashes.join(","),
             hashes.join(","),
@@ -1540,6 +1548,7 @@ mod tests {
             "rigid3d",
             1.0 / 60.0,
             "abc123",
+            None,
             &[0xbeef],
             1,
             "v1",
@@ -1548,7 +1557,32 @@ mod tests {
         .expect("receipt");
         let receipt = std::fs::read_to_string(root.join("meta/oriera_receipt.json")).unwrap();
         assert!(receipt.contains("\"spec_hash\":\"abc123\""), "{receipt}");
+        assert!(!receipt.contains("scene_fp"), "None ⇒ 字段省略（v1 字节不变）: {receipt}");
         assert!(root.join("meta/oriera_receipt.json").exists());
+        let root2 = std::env::temp_dir().join(format!(
+            "oriera-lerobot-test-sfp-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).expect("clock").as_nanos()
+        ));
+        LeRobotV21::write_receipt(
+            &root2,
+            "test/0.1",
+            "rigid3d",
+            1.0 / 60.0,
+            "abc123",
+            Some("oriera.sfp/1:aedbb6c1e745c204"),
+            &[0xbeef],
+            1,
+            "v1",
+            &[],
+        )
+        .expect("receipt with scene_fp");
+        let receipt2 = std::fs::read_to_string(root2.join("meta/oriera_receipt.json")).unwrap();
+        assert!(
+            receipt2.contains("\"scene_fp\":\"oriera.sfp/1:aedbb6c1e745c204\","),
+            "{receipt2}"
+        );
+        let _ = std::fs::remove_dir_all(&root2);
         LeRobotV21::write_card(&root, "pick up the cube").expect("card");
         assert!(root.join("README.md").exists());
         let _ = std::fs::remove_dir_all(&root);

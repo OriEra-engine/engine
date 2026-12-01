@@ -438,6 +438,27 @@ pub struct SceneSky {
 }
 
 impl SceneEnv {
+    /// 场景指纹 lighting 节输入（RFC 0006 落地步骤 2）：逐字段镜像到
+    /// `oriera_asset::scene_fp::LightingFp`。等于 [`SceneEnv::DEFAULT`] 的
+    /// env 适配结果即 `LightingFp::DEFAULT` ⇒ lighting 节缺席（默认值出身份，
+    /// 金样测试把两侧缺省锚钉在一起）。
+    pub fn lighting_fp(&self) -> oriera_asset::scene_fp::LightingFp {
+        oriera_asset::scene_fp::LightingFp {
+            clear: self.clear,
+            light_dir: self.light_dir,
+            light_intensity: self.light_intensity,
+            sky: self.sky.map(|s| oriera_asset::scene_fp::SkyFp {
+                sun_dir: s.sun_dir,
+                horizon_tint: s.horizon_tint,
+                zenith_tint: s.zenith_tint,
+                ground_tint: s.ground_tint,
+                sun_radiance: s.sun_radiance,
+                sun_disc_deg: s.sun_disc_deg,
+                overcast: s.overcast,
+            }),
+        }
+    }
+
     /// 与既有 `CLEAR` + `SCENE_LIGHT_DIR` 逐值一致的默认环境。
     pub const DEFAULT: Self = Self {
         clear: [0.05, 0.08, 0.13, 1.0],
@@ -1969,6 +1990,29 @@ fn normalize_to_clip(positions: &[[f32; 3]]) -> Vec<[f32; 3]> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// 缺省锚同步钉（RFC 0006 决议 4）：`SceneEnv::DEFAULT` 的适配结果
+    /// 必须恒等于 asset 侧的 `LightingFp::DEFAULT`——两侧任何一侧单独改
+    /// 缺省值都在这里显式失败。
+    #[test]
+    fn lighting_fp_default_matches_asset_anchor() {
+        assert_eq!(SceneEnv::DEFAULT.lighting_fp(), oriera_asset::scene_fp::LightingFp::DEFAULT);
+    }
+
+    /// 非缺省 env 逐字段进指纹输入；天空块带 tag 搬运。
+    #[test]
+    fn lighting_fp_maps_non_default_fields() {
+        let env = SceneEnv {
+            clear: [0.1, 0.2, 0.3, 1.0],
+            light_dir: [-0.5, 0.5, -0.5],
+            light_intensity: 1.7,
+            sky: None,
+        };
+        let fp = env.lighting_fp();
+        assert_ne!(fp, oriera_asset::scene_fp::LightingFp::DEFAULT);
+        assert_eq!(fp.light_intensity, 1.7);
+        assert!(fp.sky.is_none());
+    }
 
     #[test]
     fn bake_lambert_follows_the_light() {
