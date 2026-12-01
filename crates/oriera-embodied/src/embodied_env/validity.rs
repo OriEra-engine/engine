@@ -103,6 +103,8 @@ impl Default for ValidityParams {
 
 /// 组合捷径：对一份解析后的 spec 跑三道门（robot 基准位取 `RobotSpec::base`，
 /// 例外名单由调用方传入——spec schema v2 收编 `validity` 块之前为空）。
+/// 仅在 `spec` feature 下编译（crate::spec 模块被该 feature 门控）。
+#[cfg(feature = "spec")]
 impl crate::spec::SceneSpec {
     pub fn physical_validity_report(&self, marks: &ValidityMarks) -> ValidityReport {
         check_physical_validity(
@@ -469,6 +471,7 @@ mod tests {
 
     /// 审计（FOUNDATION §4 接线前置）：官方 spec 库每一份都要过三道门——
     /// 库里有不过门的 spec，默认严格接线就会破坏既有采集路径。审计先行。
+    #[cfg(feature = "spec")]
     #[test]
     fn official_spec_library_passes_the_gate() {
         let dir = crate::spec::official_specs_dir();
