@@ -16,6 +16,7 @@
 use std::any::{Any, TypeId};
 use std::collections::HashMap;
 
+pub mod episode;
 pub mod glb;
 pub mod ply;
 pub mod scene_fp;

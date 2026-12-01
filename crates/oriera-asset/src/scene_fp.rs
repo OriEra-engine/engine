@@ -31,7 +31,7 @@ pub const SFP_VERSION: &str = "oriera.sfp/1";
 /// 折叠种子（ASCII "oriera"，与 `World::state_hash`、具身 spec_hash 同族）。
 const FOLD_SEED: u64 = 0x0000_6f72_6965_7261;
 
-fn mix(mut h: u64, x: u64) -> u64 {
+pub(crate) fn mix(mut h: u64, x: u64) -> u64 {
     h ^= x;
     h = h.wrapping_mul(0xff51_afd7_ed55_8ccd);
     h ^= h >> 29;
@@ -41,7 +41,7 @@ fn mix(mut h: u64, x: u64) -> u64 {
 }
 
 /// 与具身 `spec.rs::fold_json` 逐位同款（对同一字节序列给出同一 u64）。
-fn fold(bytes: &[u8]) -> u64 {
+pub(crate) fn fold(bytes: &[u8]) -> u64 {
     let mut h = FOLD_SEED;
     for chunk in bytes.chunks(8) {
         let mut buf = [0u8; 8];
@@ -52,11 +52,11 @@ fn fold(bytes: &[u8]) -> u64 {
     mix(h, tail)
 }
 
-fn fold_hex(bytes: &[u8]) -> String {
+pub(crate) fn fold_hex(bytes: &[u8]) -> String {
     format!("{:016x}", fold(bytes))
 }
 
-fn push_len_str(b: &mut Vec<u8>, s: &str) {
+pub(crate) fn push_len_str(b: &mut Vec<u8>, s: &str) {
     b.extend_from_slice(&(s.len() as u64).to_le_bytes());
     b.extend_from_slice(s.as_bytes());
 }
@@ -75,7 +75,7 @@ fn assert_finite(xs: &[f32], what: &str) -> Result<(), String> {
     }
 }
 
-fn assert_hex(s: &str, want: usize, what: &str) -> Result<(), String> {
+pub(crate) fn assert_hex(s: &str, want: usize, what: &str) -> Result<(), String> {
     if s.len() == want && s.chars().all(|c| c.is_ascii_hexdigit()) {
         Ok(())
     } else {
