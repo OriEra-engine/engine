@@ -1969,7 +1969,12 @@ fn main() {
     let validity_report = spec.physical_validity_report(&Default::default());
     if !args.no_validity && !validity_report.is_ok() {
         for issue in &validity_report.issues {
-            println!("  ✗ 有效性门 [{:?}] {}: {}", issue.kind.as_str(), issue.who, issue.detail);
+            println!(
+                "  ✗ 有效性门 [{:?}] {}: {}",
+                issue.kind.as_str(),
+                issue.who,
+                issue.detail
+            );
         }
         fail(&format!(
             "场景准入门未通过（{} 条）：修正 spec（互穿/支撑/可达），或确需跳过时显式 --no-validity（会留痕）。",
