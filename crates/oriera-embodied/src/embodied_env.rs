@@ -58,6 +58,12 @@ mod cameras;
 mod env;
 mod scene;
 mod tasks;
+mod validity;
+
+pub use validity::{
+    check_physical_validity, IssueKind, ValidityIssue, ValidityMarks, ValidityParams,
+    ValidityReport, SUPPORT_TOL,
+};
 
 pub use cameras::CameraFrame;
 #[cfg(feature = "cam")]
