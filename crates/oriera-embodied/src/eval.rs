@@ -718,6 +718,12 @@ pub struct FingerprintSet {
     /// Scheme-`v2` complete-identity values
     /// (state ⊕ robot identity ⊕ spec_hash).
     pub episode_fingerprints_v2: Vec<u64>,
+    /// Per-episode `oriera.episode/1` identity (RFC 0010, gap 2) — the
+    /// cross-vertical fifth view: scene(sfp) ⊕ contract ⊕ seed ⊕
+    /// subject ⊕ metrics. Caller-supplied (this crate never depends on
+    /// oriera-asset); `None` ⇒ 字段省略，legacy 字节不变。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub episode_ids: Option<Vec<String>>,
 }
 
 /// Derive the fingerprint block from v1 values + the robot that ran.
@@ -744,6 +750,7 @@ pub fn fingerprint_set(
         episode_state_hashes: states,
         episode_fingerprints_v1: v1.to_vec(),
         episode_fingerprints_v2: v2,
+        episode_ids: None,
     }
 }
 

@@ -547,6 +547,7 @@ mod tests {
             dt: 0.0,
             now: oriera_common::Timestamp(0),
             grants: oriera_common::Grants::EMPTY,
+            rng: None,
         }
     }
 
@@ -571,6 +572,7 @@ mod tests {
             dt: 0.0,
             now: oriera_common::Timestamp(0),
             grants: oriera_common::Grants::new(entries),
+            rng: None,
         }
     }
 

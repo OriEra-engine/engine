@@ -106,6 +106,9 @@
 //!       `failure_phase@v1`：eval_report 增 `failure_phases` 块 + 每集
 //!       `failure_phase`/`phase_signals`；不给则不折信号、报告逐字节不变。
 //!       判定规则 docs/LAB-GUIDE.md §2.2）
+//!       `--scene-graph`（`oriera.scene/1` 语义快照：每集 initial/final
+//!       两帧落 `<out>/scene_graph/`，整数微米 + 逐集摘要；派生物，
+//!       不进 dataset 摘要、不改轨迹。契约 docs/SEMANTIC-SCENE.md）
 //!       `--urdf-robot FILE` · `--urdf-gripper FILE` · `--mesh-base DIR`
 //!       `--mesh-package name=dir` · `--urdf-mount x,y,z` · `--urdf-mount-rpy r,p,y`
 //!       `--dump-robot-spec FILE` (P1-B1 URDF full-chain family)
@@ -119,6 +122,7 @@ use oriera_agent::eval::{
 };
 use oriera_agent::lerobot::LeRobotV21;
 use oriera_agent::manifest::{write_run_manifest_opts, ManifestExtra};
+use oriera_agent::scene_semantic::{fold_hex, Frame, SceneSnapshot};
 use oriera_agent::spec::SceneSpec;
 use oriera_subsys::rigid3d::robot_identity_hash;
 use oriera_subsys::RobotSpec;
@@ -482,6 +486,10 @@ struct Args {
     migrate: Option<String>,
     /// `--validate FILE`: 只校验 + 打印 spec_hash（不采集）。
     validate: Option<String>,
+    /// `--no-validity`（FOUNDATION v2 法则一·场景准入门）：跳过物理有效性
+    /// 三道门（互穿/支撑/可达）。默认严格——未过门的 spec 不产出评测结果；
+    /// 过门报告（无论通过与否）随 eval_report 落盘，跳过显式留痕。
+    no_validity: bool,
     /// `--protocol course@v1|paper@v1` (default course@v1).
     protocol: Option<String>,
     /// `--gate hard|report` (default: the protocol's own gate).
@@ -510,9 +518,13 @@ struct Args {
     /// `embodied_sim_baseline` 同款 `failure_phase@v1`）。不给 = 不折信号、
     /// 不出新键——默认路径的数据集/回执/eval_report 逐字节不变。
     failure_phases: bool,
+    /// `--scene-graph`：额外写语义场景快照（`<out>/scene_graph/`，
+    /// `oriera.scene/1`：每集 initial/final 两帧 + 整包摘要）。派生物，
+    /// 不进 dataset 摘要、不影响轨迹与指纹。
+    scene_graph: bool,
 }
 
-const USAGE: &str = "--task/--phrase/--spec/--set/--episodes/--seed0/--seed/--cam/--no-cam/--cameras-from-spec/--out/--runs-root/--lerobot-v3/--export/--migrate/--validate/--urdf/--urdf-robot/--urdf-gripper/--mesh-base/--mesh-package/--urdf-mount/--urdf-mount-rpy/--dump-robot-spec/--protocol/--gate/--verify-determinism/--fingerprints/--failure-phases/--sanitize/--force/--help（--help 看分节说明）";
+const USAGE: &str = "--task/--phrase/--spec/--set/--episodes/--seed0/--seed/--no-validity/--cam/--no-cam/--cameras-from-spec/--out/--runs-root/--lerobot-v3/--export/--migrate/--validate/--urdf/--urdf-robot/--urdf-gripper/--mesh-base/--mesh-package/--urdf-mount/--urdf-mount-rpy/--dump-robot-spec/--protocol/--gate/--verify-determinism/--fingerprints/--failure-phases/--scene-graph/--sanitize/--force/--help（--help 看分节说明）";
 
 /// `--export FMT[,FMT]` → whether npz was requested. `parquet` is
 /// refused with the converter route (no parquet crate in Rust — the
@@ -587,6 +599,9 @@ fn print_help() -> ! {
   --export npz                    额外写 numpy 裸数组（<out>/npz/；无 parquet 直写：
                                   python scripts/jsonl_to_lerobot_v21.py <out>/lerobot-v21/）
   --sanitize                      脱敏导出（manifest 不带 spec 全文，只留 spec_hash）
+  --scene-graph                   额外写语义场景快照 <out>/scene_graph/episode_XXXXXX.json
+                                  （oriera.scene/1：每集 initial/final 两帧 + 整包摘要；
+                                   派生物，不参与 dataset 摘要）
 
 确定性与金标
   --verify-determinism full|sample|off
@@ -610,7 +625,8 @@ fn print_help() -> ! {
   --help / -h                     打印本说明
 
 输出
-  <out>/lerobot-v21/  [+ <out>/lerobot-v30/] [+ <out>/npz/] + <out>/eval_report.json + run_manifest.json"
+  <out>/lerobot-v21/  [+ <out>/lerobot-v30/] [+ <out>/npz/] [+ <out>/scene_graph/]
+  + <out>/eval_report.json + run_manifest.json"
     );
     std::process::exit(0)
 }
@@ -622,6 +638,7 @@ fn parse_args() -> Args {
         sets: Vec::new(),
         episodes: None,
         seed0: 1000,
+        no_validity: false,
         cam: false,
         out: "out/embodied-sim".into(),
         lerobot_v3: false,
@@ -646,6 +663,7 @@ fn parse_args() -> Args {
         force: false,
         out_given: false,
         failure_phases: false,
+        scene_graph: false,
     };
     let mut it = std::env::args().skip(1);
     while let Some(arg) = it.next() {
@@ -798,6 +816,9 @@ fn parse_args() -> Args {
                         .unwrap_or_else(|| fail(&format!("{arg} 需要一个值：course@v1|paper@v1"))),
                 );
             }
+            "--no-validity" => {
+                a.no_validity = true;
+            }
             "--gate" => {
                 let v = it
                     .next()
@@ -836,6 +857,7 @@ fn parse_args() -> Args {
                 )
             }
             "--sanitize" => a.sanitize = true,
+            "--scene-graph" => a.scene_graph = true,
             "--force" => a.force = true,
             "--failure-phases" => a.failure_phases = true,
             "--out" => {
@@ -1357,6 +1379,59 @@ fn declare_camera_tracks(
     Ok(())
 }
 
+/// `--scene-graph` 的落盘目标：`<out>/scene_graph/` + 本跑 spec_hash。
+///
+/// 每集一份 `episode_XXXXXX.json`（`oriera.scene-pack/1`），内含 initial
+/// （reset 后）与 final（episode 结束）两帧，以及两帧摘要的整包摘要。
+/// 派生物：不进 LeRobot 树、不进 dataset 摘要、不影响轨迹。
+struct SceneGraphSink<'a> {
+    dir: &'a std::path::Path,
+    spec_hash: &'a str,
+}
+
+impl SceneGraphSink<'_> {
+    fn write(
+        &self,
+        ep: usize,
+        initial: &SceneSnapshot,
+        final_frame: &SceneSnapshot,
+    ) -> Result<(), String> {
+        std::fs::create_dir_all(self.dir)
+            .map_err(|e| format!("scene_graph 目录创建失败（{}）：{e}", self.dir.display()))?;
+        let frames = [
+            serde_json::to_value(initial).map_err(|e| format!("scene_graph 帧序列化失败：{e}"))?,
+            serde_json::to_value(final_frame)
+                .map_err(|e| format!("scene_graph 帧序列化失败：{e}"))?,
+        ];
+        let body = serde_json::json!({
+            "schema": "oriera.scene-pack/1",
+            "episode": ep,
+            "spec_hash": self.spec_hash,
+            "frames": frames,
+        });
+        let bytes =
+            serde_json::to_vec(&body).map_err(|e| format!("scene_graph 包序列化失败：{e}"))?;
+        let digest = fold_hex(&bytes);
+        let mut pack = body;
+        pack["digest"] = serde_json::Value::String(digest);
+        let path = self.dir.join(format!("episode_{ep:06}.json"));
+        std::fs::write(
+            &path,
+            serde_json::to_vec_pretty(&pack)
+                .map_err(|e| format!("scene_graph 包序列化失败：{e}"))?,
+        )
+        .map_err(|e| format!("scene_graph 写入失败（{}）：{e}", path.display()))
+    }
+}
+
+/// `--scene-graph` 的字节落盘上下文：目标 sink + 本集在数据集里的序号。
+/// 参数打包成一个（`run_episode_once` 的参数已经不少，别再多两个）。
+#[derive(Clone, Copy)]
+struct GraphCtx<'a, 'b> {
+    sink: &'a SceneGraphSink<'b>,
+    ep_index: usize,
+}
+
 /// One episode, exactly as the pre-M0b loop drove it: env.reset(seed),
 /// the policy (P1-B1: scripted analytic-IK phases or the settle+track
 /// smoke), dataset rows+frames, the degenerate check (spawn-in-goal
@@ -1374,8 +1449,12 @@ fn run_episode_once(
     idx: &ObsIdx,
     mut ds: Option<&mut LeRobotV21>,
     mut sig: Option<&mut PhaseSignals>,
+    graph: Option<GraphCtx<'_, '_>>,
 ) -> Result<EpisodeOutcome, String> {
     let mut obs = env.reset(seed);
+    // `--scene-graph`：reset 之后的第一帧（此时 RNG 已落位、物体在出生点）。
+    let graph_initial =
+        graph.map(|g| SceneSnapshot::from_env(env, g.sink.spec_hash, 0, Frame::Initial));
     if let Some(ds) = ds.as_deref_mut() {
         ds.start_episode(env.task.phrase());
     }
@@ -1434,6 +1513,11 @@ fn run_episode_once(
     if let Some(ds) = ds {
         ds.finish_episode();
     }
+    // `--scene-graph`：episode 结束态再取一帧；两帧一起落盘。
+    if let (Some(g), Some(init)) = (graph, graph_initial) {
+        let fin = SceneSnapshot::from_env(env, g.sink.spec_hash, step, Frame::Final);
+        g.sink.write(g.ep_index, &init, &fin)?;
+    }
     Ok(EpisodeOutcome::Done(EpisodeRow {
         seed,
         success: terminated,
@@ -1477,6 +1561,20 @@ fn collect(
         io.engine_commit = oriera_agent::manifest::git_provenance().0;
     }
     let task_phrase = env.task.phrase().to_string();
+    // `--scene-graph`：快照落在 <out>/scene_graph/（CollectIo.root 是
+    // <out>/lerobot-v21，父目录即 out）。只在真正落盘的跑里写——确定性
+    // 复核的第二跑（io=None）不产生任何文件。
+    let graph_spec_hash = spec.spec_hash_hex();
+    let graph_dir = if args.scene_graph {
+        io.as_ref()
+            .map(|i| i.root.parent().unwrap_or(i.root).join("scene_graph"))
+    } else {
+        None
+    };
+    let graph_sink = graph_dir.as_deref().map(|dir| SceneGraphSink {
+        dir,
+        spec_hash: &graph_spec_hash,
+    });
     let mut total_steps = 0u64;
     // P2 `--failure-phases`：保留集的失败相位信号（抽签序，与 rows 对齐）。
     // 不给开关时两者恒为空/None——默认路径不建信号槽、不开干跑 env。
@@ -1515,7 +1613,7 @@ fn collect(
                     // 属于该集，人话拒绝而不是静默错配。
                     let dry = dry_env.get_or_insert_with(|| make_env(spec, false));
                     let mut s = PhaseSignals::start([0.0; 3]);
-                    match run_episode_once(dry, seed, &strat, &idx, None, Some(&mut s))? {
+                    match run_episode_once(dry, seed, &strat, &idx, None, Some(&mut s), None)? {
                         EpisodeOutcome::Done(re)
                             if (re.steps, re.success, re.fingerprint_v1)
                                 == (row.steps, row.success, row.fingerprint_v1) =>
@@ -1533,7 +1631,17 @@ fn collect(
             }
         }
         let mut sig = fold.then(|| PhaseSignals::start([0.0; 3]));
-        let out = run_episode_once(&mut env, seed, &strat, &idx, Some(&mut ds), sig.as_mut())?;
+        let ep_index = ds.episodes.len();
+        let graph_ctx = graph_sink.as_ref().map(|sink| GraphCtx { sink, ep_index });
+        let out = run_episode_once(
+            &mut env,
+            seed,
+            &strat,
+            &idx,
+            Some(&mut ds),
+            sig.as_mut(),
+            graph_ctx,
+        )?;
         if let EpisodeOutcome::Done(row) = &out {
             total_steps += row.steps;
             if let Some(s) = sig.take() {
@@ -1855,6 +1963,27 @@ fn main() {
         resolve_spec(&args)
     };
     let spec_hash = spec.spec_hash_hex();
+    // 场景准入门（FOUNDATION v2 法则一·第四支柱）：默认严格——未过三道门
+    // （互穿/支撑/可达）的 spec 不产出任何评测结果。过门报告（无论通过
+    // 与否）随 eval_report 落盘，跳过显式留痕。
+    let validity_report = spec.physical_validity_report(&Default::default());
+    if !args.no_validity && !validity_report.is_ok() {
+        for issue in &validity_report.issues {
+            println!(
+                "  ✗ 有效性门 [{:?}] {}: {}",
+                issue.kind.as_str(),
+                issue.who,
+                issue.detail
+            );
+        }
+        fail(&format!(
+            "场景准入门未通过（{} 条）：修正 spec（互穿/支撑/可达），或确需跳过时显式 --no-validity（会留痕）。",
+            validity_report.issues.len()
+        ));
+    }
+    if args.no_validity {
+        println!("  ⚠ 显式跳过场景有效性门（--no-validity）——评测结果将带未过门留痕。");
+    }
     // P1-B1：URDF 导入构型没有标定的解析 IK——smoke 策略 + 硬闸自动降
     // report（smoke 不解决问题；成功率如实报告，不该被 90% 闸拦住管线
     // 冒烟）。显式 --gate 仍尊重用户选择。
@@ -2069,7 +2198,7 @@ fn main() {
             let mut env = make_env(&spec, false);
             let strat = Policy::for_env(&env, smoke).unwrap_or_else(|e| fail(&e));
             let idx = ObsIdx::from_layout(env.obs_layout());
-            let re = match run_episode_once(&mut env, seed0, &strat, &idx, None, None)
+            let re = match run_episode_once(&mut env, seed0, &strat, &idx, None, None, None)
                 .unwrap_or_else(|e| fail(&format!("sample 复核失败：{e}")))
             {
                 EpisodeOutcome::Done(row) => row,
@@ -2210,13 +2339,80 @@ fn main() {
     });
     let engine = concat!("oriera-engine/", env!("CARGO_PKG_VERSION"));
     // 三口径指纹集（state/v1/v2）在 receipt 之前算好——数据集自带完整身份。
-    let fps = eval::fingerprint_set(&spec.robot, spec.spec_hash(), &r1.hashes);
+    let mut fps = eval::fingerprint_set(&spec.robot, spec.spec_hash(), &r1.hashes);
+    // 场景指纹（RFC 0006）：本路径无渲染（lighting 缺席）、无外部资产 ⇒
+    // spec 单节；GPU 渲染路径经 SceneEnv::lighting_fp 带 lighting。
+    let scene_fp =
+        oriera_asset::scene_fp::embodied_scene_fp(&spec_hash, None, Vec::new()).expect("scene_fp");
+    // Episode 身份（RFC 0010 第 2 步，跨垂直第五视图）：契约从 spec 派生
+    // （起点=机器人基准位、目标=抽签区/成功容差区、扰动=spec 随机化档），
+    // subject = robot_identity_hash，seed = v1 锚（fingerprint_v1 即种子），
+    // metrics = EvalProtocol 引用。逐集各一份（种子不同 ⇒ 身份不同）。
+    let um = |x: f32| (x as f64 * 1e6).round() as i64;
+    let tp = &spec.task.params;
+    let goal = match tp.goal {
+        oriera_agent::embodied_env::Placement::Range { x, y: _, z } => {
+            oriera_asset::episode::Goal::Region {
+                min_um: [um(x[0]), um(tp.goal_y_min), um(z[0])],
+                max_um: [um(x[1]), um(tp.goal_y_max), um(z[1])],
+            }
+        }
+        oriera_agent::embodied_env::Placement::Fixed(p) => oriera_asset::episode::Goal::Region {
+            min_um: [
+                um(p[0] - tp.goal_xz_tol),
+                um(tp.goal_y_min),
+                um(p[2] - tp.goal_xz_tol),
+            ],
+            max_um: [
+                um(p[0] + tp.goal_xz_tol),
+                um(tp.goal_y_max),
+                um(p[2] + tp.goal_xz_tol),
+            ],
+        },
+    };
+    let contract = oriera_asset::episode::EpisodeContract {
+        start: oriera_asset::episode::StartPose {
+            position_um: [
+                um(spec.robot.base[0]),
+                um(spec.robot.base[1]),
+                um(spec.robot.base[2]),
+            ],
+            // 台面基准机器人无朝向声明：恒等四元数 (w,x,y,z)。
+            orientation_qwxyz_bits: [0x3f80_0000, 0, 0, 0],
+        },
+        goal,
+        success: oriera_asset::episode::SuccessSpec {
+            task: format!("{}@{}", spec.task.id, protocol.success_criteria),
+            params: serde_json::to_value(tp).expect("TaskParams serializes"),
+        },
+        max_steps: spec.max_steps,
+        perturbation: oriera_asset::episode::PerturbationSpec {
+            level: "spec".into(),
+            params: serde_json::to_value(&spec.randomization).expect("Randomization serializes"),
+        },
+    };
+    let metrics = oriera_asset::episode::MetricsRef {
+        protocol: protocol.id.clone(),
+        success_criteria: protocol.success_criteria.clone(),
+        protocol_hash: Some(protocol.protocol_hash_hex()),
+    };
+    let subject = format!("{:016x}", robot_identity_hash(&spec.robot));
+    let episode_fps: Vec<oriera_asset::episode::EpisodeFpRecord> = r1
+        .hashes
+        .iter()
+        .map(|seed| {
+            oriera_asset::episode::episode_fp(&scene_fp.sfp, &contract, *seed, &subject, &metrics)
+                .expect("episode_fp")
+        })
+        .collect();
+    fps.episode_ids = Some(episode_fps.iter().map(|r| r.episode_id.clone()).collect());
     LeRobotV21::write_receipt(
         &root,
         engine,
         feat,
         spec.dt,
         &spec_hash,
+        Some(scene_fp.sfp.as_str()),
         &r1.hashes,
         successes as u32,
         &fps.fingerprint_scheme,
@@ -2267,6 +2463,7 @@ fn main() {
             feat,
             spec.dt,
             &spec_hash,
+            Some(scene_fp.sfp.as_str()),
             &r1.hashes,
             successes as u32,
             &fps.fingerprint_scheme,
@@ -2302,6 +2499,7 @@ fn main() {
             feat,
             spec.dt,
             &spec_hash,
+            Some(scene_fp.sfp.as_str()),
             &r1.hashes,
             successes as u32,
             &fps.fingerprint_scheme,
@@ -2381,6 +2579,22 @@ fn main() {
         .as_object_mut()
         .unwrap()
         .insert("fingerprints".into(), fp_val);
+    // 场景指纹（RFC 0006）：全记录随报告落盘——指纹不可反推，复现靠它对齐。
+    let sfp_val = serde_json::to_value(&scene_fp).expect("SceneFpRecord serializes");
+    report
+        .as_object_mut()
+        .unwrap()
+        .insert("scene_fp".into(), sfp_val);
+    // 有效性门报告（FOUNDATION v2 场景准入门；跳过时显式留痕）
+    let vp_val = serde_json::to_value(&validity_report).expect("ValidityReport serializes");
+    report
+        .as_object_mut()
+        .unwrap()
+        .insert("validity".into(), vp_val);
+    report.as_object_mut().unwrap().insert(
+        "validity_skipped".into(),
+        serde_json::Value::Bool(args.no_validity),
+    );
     if let Some((_, summary)) = &phase_report {
         // 经字符串回读：f32 阈值按 ryu 最短表示落盘（0.09 而非 f64 展开的
         // 0.09000000357627869）——与 embodied_sim_baseline 同字段同形。
@@ -2398,6 +2612,19 @@ fn main() {
         fail(&format!(
             "eval_report.json 写入失败（{}）：{e}",
             report_path.display()
+        ))
+    });
+    // episode_fp.json（RFC 0010）：五节输入 + episode_id 的全记录——指纹
+    // 不可反推，复现实验靠它对齐。逐集一份，数组随 eval_report 落盘。
+    let efp_path = out.join("episode_fp.json");
+    std::fs::write(
+        &efp_path,
+        format!("{}\n", serde_json::to_string_pretty(&episode_fps).unwrap()),
+    )
+    .unwrap_or_else(|e| {
+        fail(&format!(
+            "episode_fp.json 写入失败（{}）：{e}",
+            efp_path.display()
         ))
     });
 
