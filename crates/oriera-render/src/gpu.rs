@@ -109,7 +109,7 @@ fn fs(in: VSOut) -> @location(0) vec4f {
 "#;
 
 /// PBR 片元:快照路径(`vs`)与持久路径(`gpu::persist` 的 `vs_inst`)共用
-/// 同一份源码,避免改着色器时只改一边(RFC 0004 风险 5)。必须是展开为
+/// 同一份源码,避免改着色器时只改一边(RFC 0007 风险 5)。必须是展开为
 /// 字面量的宏——`concat!` 不接受常量。
 macro_rules! pbr_fragment {
     () => {
@@ -156,7 +156,7 @@ fn fs(in: VSOut) -> @location(0) vec4f {
     };
 }
 
-/// 持久渲染路径(RFC 0004 步 1a):资源跨帧复用 + 实例化 + 显式回读。
+/// 持久渲染路径(RFC 0007 步 1a):资源跨帧复用 + 实例化 + 显式回读。
 /// 声明在 `pbr_fragment!` 之后——两条路径共用同一份片元着色器源码。
 pub mod persist;
 
@@ -343,7 +343,7 @@ pub struct HeadlessRenderer {
     /// 天空背景管线(全屏三角形,深度只读)。
     sky_pipeline: wgpu::RenderPipeline,
     adapter_info: String,
-    /// 持久渲染路径的管线、常驻缓冲与资源创建计数(RFC 0004 步 1a)。
+    /// 持久渲染路径的管线、常驻缓冲与资源创建计数(RFC 0007 步 1a)。
     persist: persist::PersistState,
 }
 
