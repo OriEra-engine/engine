@@ -57,6 +57,20 @@ jobs:
         run: node --test examples/11-ai-cafe/engine/skin.test.mjs
       - name: myth café GLB mirror cross-language golden (node, no browser)
         run: node --test examples/17-myth-cafe/engine/gltf.test.mjs
+      # 以下 5 个测试文件此前存在但不进 CI（架构评审实测的覆盖洞）。全部
+      # 纯 node、零浏览器、零 cargo，本机实测 ~1s，故并进本腿常驻：15 号
+      # 具身台的 kernel 契约（29 项，含 wasm 装载/双跑逐位/FK 自洽）与
+      # URDF 网格（11 项）此前长期没有常驻红灯。
+      - name: Demo 05 skin mirror golden
+        run: node --test examples/05-gltf-model/engine/skin.test.mjs
+      - name: Demo 11 café glTF mirror golden
+        run: node --test examples/11-ai-cafe/engine/gltf.test.mjs
+      - name: Demo 12 memory-atlas save format
+        run: node --test examples/12-memory-atlas/save-format.test.mjs
+      - name: Demo 15 embodied sim kernel contract (wasm load, double-run bit-exact, FK)
+        run: node --test examples/15-embodied-sim/engine/kernel.test.mjs
+      - name: Demo 15 embodied sim URDF mesh golden
+        run: node --test examples/15-embodied-sim/engine/urdf_mesh.test.mjs
       # #84：语义相关的随机只能走 `Scheduler::with_rng` / `FrameCtx::rng`。
       # 直调系统随机会让 run-ledger 的回放静默失效，而世界哈希看不出原因。
       - name: No direct system RNG in engine crates (#84)
