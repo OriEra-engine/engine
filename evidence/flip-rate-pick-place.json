@@ -1,0 +1,405 @@
+{
+  "schema": "oriera.flip-rate/1",
+  "task": "pick_place",
+  "episodes": 12,
+  "seed0": 1000,
+  "reference": "identity",
+  "alert_flip_rate": 0.08333333333333333,
+  "cells": [
+    {
+      "name": "identity",
+      "source": "target/release/examples/embodied_sim_collect --perturb-ulp (0, 0, 0)",
+      "perturb_ulp": [
+        0,
+        0,
+        0
+      ],
+      "spec_hash": "c90869dcf6a04875",
+      "episodes": 12,
+      "successes": 11,
+      "success_rate": 0.9166666666666666,
+      "success_once_rate": 0.9166666666666666,
+      "success_at_end_rate": 0.9166666666666666,
+      "per_episode": [
+        {
+          "seed": 1000,
+          "success": true,
+          "steps": 344,
+          "reward_sum": 16.888
+        },
+        {
+          "seed": 66538,
+          "success": true,
+          "steps": 73,
+          "reward_sum": 4.7
+        },
+        {
+          "seed": 66539,
+          "success": true,
+          "steps": 340,
+          "reward_sum": 15.682
+        },
+        {
+          "seed": 66540,
+          "success": true,
+          "steps": 345,
+          "reward_sum": 18.395
+        },
+        {
+          "seed": 66541,
+          "success": false,
+          "steps": 700,
+          "reward_sum": -407.325
+        },
+        {
+          "seed": 66542,
+          "success": true,
+          "steps": 342,
+          "reward_sum": 15.621
+        },
+        {
+          "seed": 66543,
+          "success": true,
+          "steps": 348,
+          "reward_sum": 15.547
+        },
+        {
+          "seed": 66544,
+          "success": true,
+          "steps": 338,
+          "reward_sum": 8.492
+        },
+        {
+          "seed": 66545,
+          "success": true,
+          "steps": 340,
+          "reward_sum": 18.023
+        },
+        {
+          "seed": 66546,
+          "success": true,
+          "steps": 342,
+          "reward_sum": 8.255
+        },
+        {
+          "seed": 66547,
+          "success": true,
+          "steps": 341,
+          "reward_sum": 18.323
+        },
+        {
+          "seed": 66548,
+          "success": true,
+          "steps": 343,
+          "reward_sum": 15.754
+        }
+      ],
+      "binary": "target/release/examples/embodied_sim_collect"
+    },
+    {
+      "name": "ulp+1",
+      "source": "target/release/examples/embodied_sim_collect --perturb-ulp (1, 1, 1)",
+      "perturb_ulp": [
+        1,
+        1,
+        1
+      ],
+      "spec_hash": "c90869dcf6a04875",
+      "episodes": 12,
+      "successes": 11,
+      "success_rate": 0.9166666666666666,
+      "success_once_rate": 0.9166666666666666,
+      "success_at_end_rate": 0.9166666666666666,
+      "per_episode": [
+        {
+          "seed": 1000,
+          "success": true,
+          "steps": 344,
+          "reward_sum": 16.889
+        },
+        {
+          "seed": 66538,
+          "success": true,
+          "steps": 73,
+          "reward_sum": 4.7
+        },
+        {
+          "seed": 66539,
+          "success": true,
+          "steps": 340,
+          "reward_sum": 15.606
+        },
+        {
+          "seed": 66540,
+          "success": true,
+          "steps": 344,
+          "reward_sum": 17.655
+        },
+        {
+          "seed": 66541,
+          "success": false,
+          "steps": 700,
+          "reward_sum": -277.588
+        },
+        {
+          "seed": 66542,
+          "success": true,
+          "steps": 342,
+          "reward_sum": 15.586
+        },
+        {
+          "seed": 66543,
+          "success": true,
+          "steps": 347,
+          "reward_sum": 11.209
+        },
+        {
+          "seed": 66544,
+          "success": true,
+          "steps": 338,
+          "reward_sum": 14.822
+        },
+        {
+          "seed": 66545,
+          "success": true,
+          "steps": 342,
+          "reward_sum": 18.335
+        },
+        {
+          "seed": 66546,
+          "success": true,
+          "steps": 342,
+          "reward_sum": 8.814
+        },
+        {
+          "seed": 66547,
+          "success": true,
+          "steps": 342,
+          "reward_sum": 19.312
+        },
+        {
+          "seed": 66548,
+          "success": true,
+          "steps": 343,
+          "reward_sum": 15.731
+        }
+      ],
+      "binary": "target/release/examples/embodied_sim_collect"
+    },
+    {
+      "name": "ulp-1",
+      "source": "target/release/examples/embodied_sim_collect --perturb-ulp (-1, -1, -1)",
+      "perturb_ulp": [
+        -1,
+        -1,
+        -1
+      ],
+      "spec_hash": "c90869dcf6a04875",
+      "episodes": 12,
+      "successes": 10,
+      "success_rate": 0.8333333333333334,
+      "success_once_rate": 0.8333333333333334,
+      "success_at_end_rate": 0.8333333333333334,
+      "per_episode": [
+        {
+          "seed": 1000,
+          "success": true,
+          "steps": 344,
+          "reward_sum": 16.906
+        },
+        {
+          "seed": 66538,
+          "success": true,
+          "steps": 73,
+          "reward_sum": 4.7
+        },
+        {
+          "seed": 66539,
+          "success": true,
+          "steps": 341,
+          "reward_sum": 15.604
+        },
+        {
+          "seed": 66540,
+          "success": true,
+          "steps": 343,
+          "reward_sum": 17.144
+        },
+        {
+          "seed": 66541,
+          "success": false,
+          "steps": 700,
+          "reward_sum": -286.38
+        },
+        {
+          "seed": 66542,
+          "success": true,
+          "steps": 342,
+          "reward_sum": 15.596
+        },
+        {
+          "seed": 66543,
+          "success": true,
+          "steps": 348,
+          "reward_sum": 15.532
+        },
+        {
+          "seed": 66544,
+          "success": true,
+          "steps": 338,
+          "reward_sum": 14.872
+        },
+        {
+          "seed": 66545,
+          "success": true,
+          "steps": 342,
+          "reward_sum": 16.012
+        },
+        {
+          "seed": 66546,
+          "success": false,
+          "steps": 700,
+          "reward_sum": -61.305
+        },
+        {
+          "seed": 66547,
+          "success": true,
+          "steps": 342,
+          "reward_sum": 19.377
+        },
+        {
+          "seed": 66548,
+          "success": true,
+          "steps": 343,
+          "reward_sum": 15.765
+        }
+      ],
+      "binary": "target/release/examples/embodied_sim_collect"
+    },
+    {
+      "name": "wasm",
+      "source": "node examples/15-embodied-sim/tools/dump_episode_trace.mjs --glue /tmp/wasm66546/glue",
+      "perturb_ulp": null,
+      "spec_hash": null,
+      "episodes": 12,
+      "successes": 10,
+      "success_rate": 0.8333333333333334,
+      "success_once_rate": null,
+      "success_at_end_rate": null,
+      "per_episode": [
+        {
+          "seed": 1000,
+          "success": true,
+          "steps": 344,
+          "reward_sum": 16.9094
+        },
+        {
+          "seed": 66538,
+          "success": true,
+          "steps": 73,
+          "reward_sum": 4.6996
+        },
+        {
+          "seed": 66539,
+          "success": true,
+          "steps": 341,
+          "reward_sum": 15.5964
+        },
+        {
+          "seed": 66540,
+          "success": true,
+          "steps": 345,
+          "reward_sum": 18.3889
+        },
+        {
+          "seed": 66541,
+          "success": false,
+          "steps": 700,
+          "reward_sum": -102.113
+        },
+        {
+          "seed": 66542,
+          "success": true,
+          "steps": 342,
+          "reward_sum": 15.59
+        },
+        {
+          "seed": 66543,
+          "success": true,
+          "steps": 349,
+          "reward_sum": 15.5034
+        },
+        {
+          "seed": 66544,
+          "success": true,
+          "steps": 338,
+          "reward_sum": 14.8779
+        },
+        {
+          "seed": 66545,
+          "success": true,
+          "steps": 343,
+          "reward_sum": 16.0163
+        },
+        {
+          "seed": 66546,
+          "success": false,
+          "steps": 700,
+          "reward_sum": -83.52
+        },
+        {
+          "seed": 66547,
+          "success": true,
+          "steps": 341,
+          "reward_sum": 18.2939
+        },
+        {
+          "seed": 66548,
+          "success": true,
+          "steps": 343,
+          "reward_sum": 15.7181
+        }
+      ]
+    }
+  ],
+  "pairwise": [
+    {
+      "a": "identity",
+      "b": "ulp+1",
+      "shared_episodes": 12,
+      "only_in_a": [],
+      "only_in_b": [],
+      "flips": [],
+      "flip_rate": 0.0,
+      "agreement": 1.0
+    },
+    {
+      "a": "identity",
+      "b": "ulp-1",
+      "shared_episodes": 12,
+      "only_in_a": [],
+      "only_in_b": [],
+      "flips": [
+        66546
+      ],
+      "flip_rate": 0.08333333333333333,
+      "agreement": 0.9166666666666666
+    },
+    {
+      "a": "identity",
+      "b": "wasm",
+      "shared_episodes": 12,
+      "only_in_a": [],
+      "only_in_b": [],
+      "flips": [
+        66546
+      ],
+      "flip_rate": 0.08333333333333333,
+      "agreement": 0.9166666666666666
+    }
+  ],
+  "flip_rate_max": 0.08333333333333333,
+  "over_alert": false,
+  "note": "flip_rate 只描述『判据离边界多近』，不描述物理对错；跨目标格只比两边都有的 seed。SSD-1 G-04 的硬阈值 = 1/12，本轮 report-only。",
+  "reproduce": "./target/release/examples/embodied_sim_collect ...（脚本自动跑 12 集 × 3 扰动）\npython3 scripts/measure_flip_rate.py --out evidence/flip-rate-pick-place.json --wasm-glue out/wasm/glue"
+}

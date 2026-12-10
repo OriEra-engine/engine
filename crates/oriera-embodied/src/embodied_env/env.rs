@@ -19,6 +19,7 @@ use super::cameras::{link_radius, quat_rotate, stamp_fixtures_under, stamp_prop,
 #[cfg(feature = "cam")]
 use super::scene::CamAttach;
 use super::scene::{CameraSpec, Lcg, SceneGraph};
+use super::tasks::TaskClass;
 use super::tasks::{
     make_task, task_entry, PickPlaceTask, StepState, Task, TaskEntry, TaskKind, TaskParams,
 };
@@ -242,6 +243,25 @@ impl Default for PhysicsPerturbation {
     }
 }
 
+/// 沿 IEEE-754 位模式挪 `k` 个 ulp（`k` 可正可负；0 = 原值）。
+///
+/// 只给**测量**用（`flip_rate` 的「reset 处 ±1 ulp」扰动）：float 的
+/// 相邻可表示值就是位模式 ±1，符号位为 1 时位模式增大反而数值变小，
+/// 这里按 IEEE-754 的实际含义处理，不做「数学上 nextafter」的完备实现
+/// （NaN/±0 不做特殊照顾——初始摆放不会是这些值）。
+pub(crate) fn nudge_ulp(p: [f32; 3], k: [i32; 3]) -> [f32; 3] {
+    let step = |x: f32, k: i32| -> f32 {
+        if k == 0 {
+            return x;
+        }
+        let bits = x.to_bits();
+        let negative = bits >> 31 == 1;
+        let magnitude_step = if negative { -k } else { k };
+        f32::from_bits((bits as i64 + magnitude_step as i64) as u32)
+    };
+    [step(p[0], k[0]), step(p[1], k[1]), step(p[2], k[2])]
+}
+
 impl PhysicsPerturbation {
     /// 是否仍为恒等（恒等时 reset 不写 receipt、不改任何参数）。
     pub fn is_identity(&self) -> bool {
@@ -314,6 +334,11 @@ pub struct TableTopEnv {
     pub prop_friction_range: [f32; 2],
     /// 确定性扰动（诊断用；默认恒等）。见 [`PhysicsPerturbation`]。
     pub perturbation: PhysicsPerturbation,
+    /// **初始状态的 ±1 ulp 扰动**（measurement 用，SSD-1 DT-2 / `flip_rate`）：
+    /// 每个分量是「往哪个方向挪几个 ulp」，`[0, 0, 0]` = 恒等（默认）。
+    /// 施加在 reset 把物体摆进世界的那一步，之后一切照常——用于回答
+    /// 「结局对初始状态的 1 ulp 有多敏感」，不改任何判据。
+    pub reset_ulp: [i32; 3],
     /// 动力学一致性残差探针（report-only）。`None` = 不接线（默认）。
     /// 接线后只累计 [`ProbeStats`]，**不改变**任何控制流/success/指纹。
     pub residual_probe: Option<ResidualProbe>,
@@ -422,6 +447,7 @@ impl TableTopEnv {
             prop_density_range: [240.0, 640.0],
             prop_friction_range: [0.5, 1.1],
             perturbation: PhysicsPerturbation::default(),
+            reset_ulp: [0, 0, 0],
             residual_probe: None,
             probe_thresholds: ProbeThresholds::default(),
             probe_stats: ProbeStats::default(),
@@ -496,6 +522,18 @@ impl TableTopEnv {
     /// The active task's registry id (`pick_place@v1`).
     pub fn task_id(&self) -> &'static str {
         self.active_task_id()
+    }
+
+    /// 判据语义类别（SSD-1 SS-1）——`place` / `reach` / `pass-through`。
+    /// 只读标注：报告与 trace 用它决定「这个 success 该怎么算数」，
+    /// 不参与任何控制流。
+    pub fn task_class(&self) -> TaskClass {
+        self.task_impl.class()
+    }
+
+    /// 判据语义版本（`v1` 区域 / `v2` 松爪+静止）。
+    pub fn success_criteria(&self) -> &'static str {
+        self.task_impl.success_criteria()
     }
 
     /// The active task's natural-language instruction.
@@ -1060,10 +1098,14 @@ impl EmbodiedEnv for TableTopEnv {
         self.prop_ents.clear();
         for (i, prop) in self.scene.props.iter().enumerate() {
             let e = self.world.spawn();
+            let mut pos = placements.props[i];
+            if i == 0 && self.reset_ulp != [0, 0, 0] {
+                pos = nudge_ulp(pos, self.reset_ulp);
+            }
             self.world.insert(
                 e,
                 Pose3 {
-                    pos: placements.props[i],
+                    pos,
                     ..Default::default()
                 },
             );
@@ -1316,6 +1358,24 @@ impl TableTopEnv {
     /// Whether the gripper currently holds the cube.
     pub fn holding(&self) -> bool {
         self.was_holding
+    }
+
+    /// Gripper *command* (the joint target, not the measured opening) — the
+    /// exact scalar `StepState::gripper` that `@v2`'s `released_and_resting`
+    /// compares against `release_below`. Read-only telemetry for the offline
+    /// success re-computation (`scripts/recompute_success.py`).
+    pub fn gripper_target(&self) -> f32 {
+        self.world
+            .get::<JointTargets>(self.arm)
+            .map(|t| t.gripper)
+            .unwrap_or(0.0)
+    }
+
+    /// The `@v2` still counter as the env sees it (consecutive ticks with
+    /// centre speed < `rest_speed`, one moving tick resets to 0). Exposed so
+    /// the offline re-computation can be checked against the live counter.
+    pub fn obj_still_steps(&self) -> u32 {
+        self.obj_still_steps
     }
 
     /// Position of `scene.props[1]` (the stack base) — introspection for

@@ -1,0 +1,22 @@
+{
+  "schema": "oriera.known-flips/1",
+  "note": "边界样本台账（SSD-1 G-05）：同一个 spec 在两种浮点求值路径下结局不同的集。每条都必须能指回一份可复现的证据；条目数上限 floor(N/12)（N = 该 spec 的协议集数），超了说明不是边界样本而是判据/实现有问题。",
+  "spec_hash": "c90869dcf6a04875",
+  "episodes": 12,
+  "max_entries": 1,
+  "entries": [
+    {
+      "seed": 66546,
+      "spec_hash": "c90869dcf6a04875",
+      "kind": "cross-target",
+      "pairs": ["native", "wasm"],
+      "native": { "success": true, "steps": 342 },
+      "wasm": { "success": false, "steps": 700 },
+      "evidence": "docs/DETERMINISM.md",
+      "machine_readable": "evidence/determinism-seed-66546.json",
+      "reviewed": "2026-12-10",
+      "why": "落地 tick 341 的 d_obj_goal = 0.084458，余量 5.54 mm（3.6 × r_obj 的宽判据），单步下落 11.05 mm，满足判据只 1 个 tick——接触段的 f32 累加顺序一变就翻面。",
+      "probe": "crates/oriera-embodied/specs/tabletop-4dof-pick.json + seed 66546"
+    }
+  ]
+}

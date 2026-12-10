@@ -69,3 +69,18 @@
 | `embodied-slow` | PR 触发时按 matrix 条件跳过 | main 上它是唯一既有的失败腿，PR 上不跑 |
 | `embodied-fingerprints-matrix` | 同上 | 跨机浮点/长跑，留夜间或手动 |
 | `lerobot-loader` | 同上 | 依赖可选运行时 |
+
+---
+
+## 门禁登记 · SSD-1 §6 的 G-02/G-03/G-05/G-08（report-only，2026-12-10）
+
+| 项 | 内容 |
+|---|---|
+| 来源 | `docs/STANDARD-SUCCESS-AND-DETERMINISM.md` §6 表；本轮以 report-only 上线（标准允许的最小上线形态：先观察基线，连续 3 次越过警戒线才升级为必备门） |
+| 实现 | `scripts/ssd_gates.py`，阈值写死在脚本顶部常量（`SPEC_HASH_BASELINE`、`FLOAT_TOL`、`known-flips` 条目上限 `floor(N/12)`）——**改阈值等于改标准，要单独一条提交** |
+| CI | `.github/workflows/ci.yml` 的 `ssd-gates` 作业，`continue-on-error: true`；同作业顺带跑非终止 12 集 trace + 离线重算判据 + `flip_rate`，读数作为 artifact `ssd-gates` 上传 |
+| 不红保证 | 作业级 `continue-on-error`，即使四道门全 FAIL 也只染黄该作业，不改变 workflow 结论；`--strict` 只在本机手动用 |
+| 断言（按标准原话） | G-02 容差入 contract（0.09 → 0.0901 后 `spec_hash` 必须变）；G-03 `--trace` 旁路无副作用（`lerobot-v21/` 逐字节 + 指纹相同）；G-05 边界样本台账（字段/路径/条目上限）；G-08 成功率口径（`success_rate` == 逐集布尔均值，1e-12） |
+| 本机首跑 | 4/4 PASS，合计 1.06 s：G-02 `c90869dcf6a04875` → `6d80558ed86c01ef`；G-03 11 个数据集文件逐字节相同且指纹相同；G-05 1 条（上限 1）；G-08 `0.916667 == 均值 0.916667`。原始读数 `evidence/ssd-gates-baseline.json` |
+| 已知误报面 | G-02 用 1 集采集读 banner 里的 `spec_hash`（`--validate` 不认 `--set`，见下）；G-03 只比 `lerobot-v21/` 与 `fingerprints`，不比 `run_manifest`（含耗时）；G-05 只校验台账自身，不与 G-04 实测的翻转集交叉核对（那是 DT-2 硬门的事） |
+| 待办 | ① `--validate FILE --set a.b=v` 目前静默忽略 `--set`（G-02 因此改走一次真实采集），修好后 G-02 可降到毫秒级；② G-04 的跨目标对拍仍在本机手动跑，等 `flip_rate` 在 CI 上稳定几次后再决定是否把 wasm 腿接进来 |

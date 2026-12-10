@@ -914,3 +914,58 @@ jobs:
             out/fp-matrix/run_manifest.json
             out/fp-matrix/lerobot-v21/meta/oriera_receipt.json
           if-no-files-found: warn
+
+  # SSD-1 §6 的四道门（G-02/G-03/G-05/G-08）。本轮 **report-only** 上线：
+  # `continue-on-error` 写死在这——门只出指标，永不让 main 变红（标准 §6：
+  # 连续 3 次越过警戒线才升级为必备门，升级要单独一条提交）。
+  # 阈值全部写死在 scripts/ssd_gates.py 顶部常量里（改阈值 = 改标准）。
+  # 顺带跑一遍「非终止 12 集 → 离线重算判据」：让 success_once / success_at_end
+  # 与 v1/v2 两个口径在 PR 上可见，并把读数作为 artifact 上传。
+  ssd-gates:
+    if: inputs.matrix_only != true
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.100.1
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ssd-gates
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install numpy (离线重算的 f32 复现用)
+        run: python -m pip install numpy
+      - name: Build collect (release — 四道门跑 1–2 集，release 更快)
+        run: >
+          cargo build --release -p oriera-agent --example embodied_sim_collect
+          --features rigid3d,cam,spec,urdf
+      - name: G-02 / G-03 / G-05 / G-08（report-only）
+        run: |
+          mkdir -p out
+          python3 scripts/ssd_gates.py --json out/ssd-gates.json | tee out/ssd-gates.log
+      - name: 非终止 12 集 trace → 离线重算双口径（不重跑仿真）
+        run: |
+          ./target/release/examples/embodied_sim_collect --task pick_place \
+            --episodes 12 --seed0 1000 --out out/ssd-noterm \
+            --trace out/ssd-noterm/trace.jsonl \
+            --set task.params.terminate_on_success=false --gate report
+          python3 scripts/recompute_success.py \
+            --trace out/ssd-noterm/trace.jsonl --markdown \
+            --json out/ssd-recompute.json
+      - name: flip_rate（native × identity/±1ulp，report-only）
+        run: |
+          python3 scripts/measure_flip_rate.py --out out/flip-rate.json \
+            --workdir out/flip-rate
+      - name: Upload SSD-1 读数
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ssd-gates
+          path: |
+            out/ssd-gates.json
+            out/ssd-gates.log
+            out/ssd-recompute.json
+            out/flip-rate.json
+          if-no-files-found: warn

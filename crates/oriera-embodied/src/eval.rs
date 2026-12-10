@@ -25,6 +25,7 @@
 //! let result = evaluate(&p, |seed, _draw| {
 //!     Ok(EpisodeOutcome::Done(EpisodeRow {
 //!         seed, success: true, steps: 120, reward_sum: 3.0,
+//!         success_once: true, success_at_end: true,
 //!         fingerprint_v1: 42, rand: "{}".into(),
 //!     }))
 //! }).unwrap();
@@ -256,6 +257,14 @@ pub enum GateVerdict {
 pub struct EpisodeRow {
     pub seed: u64,
     pub success: bool,
+    /// 判据在**任一** tick 成立过（SSD-1 SS-8 的 `success_once`）。
+    /// 老回执没有这一位（`serde(default)` 读成与 `success` 相同）。
+    #[serde(default)]
+    pub success_once: bool,
+    /// 判据在**末帧**仍成立（`success_at_end`）。`terminate_on_success = true`
+    /// 时它与 `success_once` 按定义相等；分开只在「跑满 max_steps」时有意义。
+    #[serde(default)]
+    pub success_at_end: bool,
     pub steps: u64,
     pub reward_sum: f32,
     /// Scheme-**v1** episode fingerprint (the `episode_state_hashes`
@@ -794,6 +803,8 @@ mod tests {
         EpisodeOutcome::Done(EpisodeRow {
             seed,
             success,
+            success_once: success,
+            success_at_end: success,
             steps: 100,
             reward_sum: 1.0,
             fingerprint_v1: seed,
