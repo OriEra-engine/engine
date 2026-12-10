@@ -72,6 +72,17 @@ check_toolchain_pin() {
   echo "channel=${want}，workflows 全部一致"
 }
 
+# python 依赖锁与 pyproject.toml 必须同步：训练脚本能不能在干净机器上装起来，
+# 取决于 uv.lock 是不是在这一版 pyproject 上解的。没装 uv 就跳过（不是失败，
+# 但会打印原因）——本地没有 uv 的人只跑 Rust 腿也能用。
+check_python_lock() {
+  if ! command -v uv >/dev/null 2>&1; then
+    echo "跳过：本机没有 uv（CI 的 python-lock 腿仍会校验）"
+    return 0
+  fi
+  uv lock --check
+}
+
 FAILED=()
 STEP_LOG="$(mktemp -t oriera-preflight)"
 trap 'rm -f "$STEP_LOG"' EXIT
@@ -93,6 +104,9 @@ step() {
 
 # ── 0. 工具链 pin：仓库文件与 workflows 必须同版 ───────────────────────
 step "rust toolchain pin consistency" check_toolchain_pin
+
+# ── 0b. python 依赖锁：pyproject.toml ↔ uv.lock ────────────────────────
+step "python dependency lock (uv lock --check)" check_python_lock
 
 # ── 1. 格式：CI 每条腿第一步都是 `cargo fmt --all --check` ─────────────
 step "fmt (workspace)" cargo fmt --all --check
