@@ -1257,6 +1257,10 @@ fn run_episode_once(
         EpisodeOutcome::Done(EpisodeRow {
             seed,
             success: once,
+            // baseline 只做单口径统计（`SuccessView` 已有 once/at_end 两列），
+            // 报告层不拆双列：这里按同一次运行的读数如实填。
+            success_once: once,
+            success_at_end: view.at_end,
             steps: step,
             reward_sum,
             fingerprint_v1: fp,

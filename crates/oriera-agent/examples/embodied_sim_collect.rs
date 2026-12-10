@@ -539,6 +539,10 @@ struct Args {
     density_scale: f32,
     friction_delta: f32,
     dt_scale: f32,
+    /// `--perturb-ulp x,y,z`：**初始状态的 ±1 ulp 扰动**（flip_rate 的「reset
+    /// 处扰动」半边，SSD-1 DT-2）。每分量是「挪几个 ulp」，缺省 `0,0,0` = 恒等
+    /// ——默认路径一位不动。只作用于 props[0] 的初始摆放，判据一个字节不改。
+    perturb_ulp: [i32; 3],
 }
 
 const USAGE: &str = "--task/--phrase/--spec/--set/--episodes/--seed0/--seed/--no-validity/--cam/--no-cam/--cameras-from-spec/--out/--runs-root/--lerobot-v3/--export/--migrate/--validate/--urdf/--urdf-robot/--urdf-gripper/--mesh-base/--mesh-package/--urdf-mount/--urdf-mount-rpy/--dump-robot-spec/--protocol/--gate/--verify-determinism/--fingerprints/--failure-phases/--scene-graph/--probe/--excite/--mass-scale/--density-scale/--friction-delta/--dt-scale/--sanitize/--force/--help（--help 看分节说明）";
@@ -688,6 +692,7 @@ fn parse_args() -> Args {
         density_scale: 1.0,
         friction_delta: 0.0,
         dt_scale: 1.0,
+        perturb_ulp: [0, 0, 0],
     };
     let mut it = std::env::args().skip(1);
     while let Some(arg) = it.next() {
@@ -909,6 +914,23 @@ fn parse_args() -> Args {
                     .and_then(|v| v.parse().ok())
                     .unwrap_or_else(|| fail("--dt-scale 需要一个数（如 1.02）"))
             }
+            "--perturb-ulp" => {
+                let v = it
+                    .next()
+                    .unwrap_or_else(|| fail("--perturb-ulp 需要 x,y,z（如 1,0,0 或 -1,0,0）"));
+                let parts: Vec<i32> = v
+                    .split(',')
+                    .map(|p| {
+                        p.trim()
+                            .parse()
+                            .unwrap_or_else(|_| fail("--perturb-ulp 的三个分量都要是整数"))
+                    })
+                    .collect();
+                if parts.len() != 3 {
+                    fail("--perturb-ulp 需要恰好三个整数（x,y,z）");
+                }
+                a.perturb_ulp = [parts[0], parts[1], parts[2]];
+            }
             "--failure-phases" => a.failure_phases = true,
             "--trace" => {
                 a.trace = Some(
@@ -979,10 +1001,24 @@ fn fail(msg: &str) -> ! {
     std::process::exit(1)
 }
 
+/// 一集的结局摘要（`RunResult` 层）。成功的两种口径都留在这里：`success`
+/// 是历史字段（= `terminated`，`terminate_on_success=true` 时与 `once` 同义），
+/// `success_once` / `success_at_end` 是 SSD-1 SS-8 的双口径。确定性复核比的是
+/// 整个结构，所以三列也一起被逐位复核。
+#[derive(Clone, Debug, PartialEq)]
+struct EpisodeMini {
+    seed: u64,
+    success: bool,
+    success_once: bool,
+    success_at_end: bool,
+    steps: u64,
+    reward_sum: f32,
+}
+
 struct RunResult {
     ds: LeRobotV21,
-    /// (seed, success, steps, reward_sum) per episode.
-    rows: Vec<(u64, bool, u64, f32)>,
+    /// Per-episode outcome summary (see [`EpisodeMini`]).
+    rows: Vec<EpisodeMini>,
     hashes: Vec<u64>,
     /// Per-episode randomization receipts (draws differ per episode).
     rand_receipts: Vec<String>,
@@ -1414,6 +1450,7 @@ fn make_env(
 fn make_env_with_cameras(spec: &SceneSpec, args: &Args) -> Result<TableTopEnv, String> {
     #[cfg_attr(not(feature = "cam"), allow(unused_mut))]
     let mut env = spec.to_env();
+    env.reset_ulp = args.perturb_ulp;
     #[cfg(feature = "cam")]
     if args.cam && args.cameras_from_spec {
         if spec.scene.cameras.is_empty() {
@@ -1577,7 +1614,11 @@ impl TraceSink {
             concat!(
                 "{{\"ep\":{},\"seed\":{},\"step\":{},\"obs\":{:?},\"action\":{},",
                 "\"reward\":{:?},\"terminated\":{},\"cube\":{:?},\"ee\":{:?},\"goal\":{:?},",
-                "\"holding\":{},\"d_obj_goal\":{:?},\"d_ee_obj\":{:?}}}"
+                "\"holding\":{},\"d_obj_goal\":{:?},\"d_ee_obj\":{:?},",
+                // `@v2` 判据的两个输入（命令侧夹爪、静止计数）+ 目标：离线重算
+                // 判据必须拿得到 env 真正比较的那两个量，而 obs 里只有**测得**
+                // 的 gripper.pos。只加键、不改已有键，不影响数据集与指纹。
+                "\"grip\":{:?},\"still\":{},\"goal_tol\":{:?}}}"
             ),
             self.ep,
             rec.seed,
@@ -1592,6 +1633,9 @@ impl TraceSink {
             env.holding(),
             dist(cube, goal),
             dist(ee, cube),
+            env.gripper_target(),
+            env.obj_still_steps(),
+            env.task_params.goal_xz_tol,
         )
         .map_err(|e| format!("--trace 写失败：{e}"))
     }
@@ -1647,6 +1691,11 @@ fn run_episode_once(
     let mut step = 0u64;
     let mut terminated = false;
     let mut reward_sum = 0.0f32;
+    // 双口径（SSD-1 SS-8）：`once` = 任一 tick 判据成立，`at_end` = 末帧仍成立。
+    // v1 判据在成功即终止，因此两者按定义相等；`@v2` + `terminate_on_success=false`
+    // 才会分开——那时真正的对照来自离线重算（scripts/recompute_success.py）。
+    let mut success_once = false;
+    let mut success_at_end = false;
     let max_steps = env.spec().max_steps;
     while step < max_steps && !terminated {
         let action = strat.action(&obs, idx, step);
@@ -1667,6 +1716,8 @@ fn run_episode_once(
         obs = out.obs;
         reward_sum += out.reward;
         terminated = out.terminated;
+        success_once |= out.success;
+        success_at_end = out.success;
         if let Some(t) = trace.as_deref_mut() {
             // 行 = 「动作 step 执行之后」的状态，与 wasm 侧工具同形（step 从 0 起）。
             t.row(
@@ -1718,6 +1769,8 @@ fn run_episode_once(
     Ok(EpisodeOutcome::Done(EpisodeRow {
         seed,
         success: terminated,
+        success_once,
+        success_at_end,
         steps: step,
         reward_sum,
         fingerprint_v1: fp,
@@ -1798,6 +1851,31 @@ fn collect(
         (Some(path), true) => Some(TraceSink::new(path)?),
         _ => None,
     };
+    // `<trace>.meta.json`：让离线重算（scripts/recompute_success.py）不必猜
+    // ——判据类别/版本、容差、rest_* 全在 spec 里，这里把「这一跑到底用的哪套
+    // 参数」固定下来。与 trace 同生命周期（只在采集跑写）。
+    if let (Some(path), Some(_)) = (&args.trace, trace.as_ref()) {
+        let meta = serde_json::json!({
+            "schema": "oriera.trace-meta/1",
+            "engine": concat!("oriera-engine/", env!("CARGO_PKG_VERSION")),
+            "spec_hash": spec.spec_hash_hex(),
+            "task_id": env.task_id(),
+            "task_class": env.task_class().as_str(),
+            "success_criteria": env.success_criteria(),
+            "dt": env.dt,
+            "max_steps": env.spec().max_steps,
+            "terminate_on_success": env.task_params.terminate_on_success,
+            "task_params": env.task_params,
+            "reset_ulp": args.perturb_ulp,
+            "obs_dim": env.reset(0).len(),
+        });
+        std::fs::write(
+            format!("{path}.meta.json"),
+            serde_json::to_string_pretty(&meta)
+                .map_err(|e| format!("trace meta 序列化失败：{e}"))?,
+        )
+        .map_err(|e| format!("trace meta 写失败：{e}"))?;
+    }
     // P2 `--failure-phases`：保留集的失败相位信号（抽签序，与 rows 对齐）。
     // 不给开关时两者恒为空/None——默认路径不建信号槽、不开干跑 env。
     let fold = args.failure_phases;
@@ -1912,7 +1990,14 @@ fn collect(
         rows: result
             .rows
             .iter()
-            .map(|r| (r.seed, r.success, r.steps, r.reward_sum))
+            .map(|r| EpisodeMini {
+                seed: r.seed,
+                success: r.success,
+                success_once: r.success_once,
+                success_at_end: r.success_at_end,
+                steps: r.steps,
+                reward_sum: r.reward_sum,
+            })
             .collect(),
         hashes: result.rows.iter().map(|r| r.fingerprint_v1).collect(),
         rand_receipts: result.rows.iter().map(|r| r.rand.clone()).collect(),
@@ -2432,7 +2517,7 @@ fn main() {
             println!("  ✓ 确定性复核（full）：双跑逐位一致");
         }
         Verify::Sample => {
-            let seed0 = r1.rows.first().expect("at least one episode").0;
+            let seed0 = r1.rows.first().expect("at least one episode").seed;
             let mut env = make_env(&spec, false);
             let strat = Policy::for_env(&env, smoke).unwrap_or_else(|e| fail(&e));
             let idx = ObsIdx::from_layout(env.obs_layout());
@@ -2451,7 +2536,13 @@ fn main() {
                     re.reward_sum,
                     re.fingerprint_v1
                 ),
-                (orig.0, orig.2, orig.1, orig.3, r1.hashes[0]),
+                (
+                    orig.seed,
+                    orig.steps,
+                    orig.success,
+                    orig.reward_sum,
+                    r1.hashes[0]
+                ),
                 "sample 复核：首集逐位不一致"
             );
             println!("  ✓ 确定性复核（sample）：首集 seed {seed0} 重跑逐位一致");
@@ -2462,7 +2553,7 @@ fn main() {
     }
     let secs = t0.elapsed().as_secs_f64();
 
-    let successes = r1.rows.iter().filter(|(_, ok, _, _)| *ok).count();
+    let successes = r1.rows.iter().filter(|r| r.success).count();
     let episodes = protocol.episodes as usize;
     println!(
         "  ✓ 采集 {} 集 · {} transitions · 成功 {} 集（{}%） · 吞吐 {:.0} steps/s（单跑 {:.1}s）",
@@ -2481,11 +2572,13 @@ fn main() {
             .rows
             .iter()
             .zip(r1.hashes.iter().zip(r1.rand_receipts.iter()))
-            .map(|((seed, ok, steps, ret), (fp, rand))| EpisodeRow {
-                seed: *seed,
-                success: *ok,
-                steps: *steps,
-                reward_sum: *ret,
+            .map(|(row, (fp, rand))| EpisodeRow {
+                seed: row.seed,
+                success: row.success,
+                success_once: row.success_once,
+                success_at_end: row.success_at_end,
+                steps: row.steps,
+                reward_sum: row.reward_sum,
                 fingerprint_v1: *fp,
                 rand: rand.clone(),
             })
@@ -2780,6 +2873,12 @@ fn main() {
             v
         })
         .collect();
+    // SSD-1 SS-1：判据类别从注册表现算（纯标注，不进指纹）。
+    let task_class = oriera_agent::embodied_env::make_task(&spec.task.id, spec.task.params)
+        .map(|t| t.class().as_str())
+        .unwrap_or("unknown");
+    let successes_once = result.rows.iter().filter(|r| r.success_once).count();
+    let successes_at_end = result.rows.iter().filter(|r| r.success_at_end).count();
     let report = serde_json::json!({
         "task": task.phrase(),
         "task_id": spec.task.id,
@@ -2804,6 +2903,20 @@ fn main() {
         "episodes": episodes,
         "successes": successes,
         "success_rate": successes as f64 / episodes.max(1) as f64,
+        // SSD-1 SS-1 / SS-8：判据类别 + 双口径。`terminate_on_success = true`
+        // 时两者按定义相等（成功即终止），分开只在跑满 max_steps 时有意义；
+        // 真正的「同一份 trace 两种判据」对照走 scripts/recompute_success.py。
+        "task_class": task_class,
+        "success_criteria": protocol.success_criteria,
+        "terminate_on_success": spec.task.params.terminate_on_success,
+        // SSD-1 SS-8 / G-08：n=1 的单集成功率不是成功率估计，必须在报告里
+        // 写明；n>1 不加这个键（历史报告逐字节不变）。
+        "success_rate_note": (episodes == 1)
+            .then_some("n=1：单集成功率不构成成功率估计，只报样本结果"),
+        "successes_once": successes_once,
+        "successes_at_end": successes_at_end,
+        "success_once_rate": successes_once as f64 / episodes.max(1) as f64,
+        "success_at_end_rate": successes_at_end as f64 / episodes.max(1) as f64,
         "wilson95": [lo, hi],
         "throughput_steps_per_s": r1.total_steps as f64 / secs.max(1e-9),
         "verify_determinism": match args.verify { Verify::Full => "full", Verify::Sample => "sample", Verify::Off => "off" },
