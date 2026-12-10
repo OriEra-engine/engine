@@ -518,6 +518,10 @@ struct Args {
     /// `embodied_sim_baseline` 同款 `failure_phase@v1`）。不给 = 不折信号、
     /// 不出新键——默认路径的数据集/回执/eval_report 逐字节不变。
     failure_phases: bool,
+    /// `--trace FILE`：逐 step 落一行 JSONL（obs / action / reward /
+    /// terminated / cube / ee / goal / holding），调查跨目标分歧用
+    /// （docs/DETERMINISM.md）。默认关；开着只多写文件，不改轨迹。
+    trace: Option<String>,
     /// `--scene-graph`：额外写语义场景快照（`<out>/scene_graph/`，
     /// `oriera.scene/1`：每集 initial/final 两帧 + 整包摘要）。派生物，
     /// 不进 dataset 摘要、不影响轨迹与指纹。
@@ -676,6 +680,7 @@ fn parse_args() -> Args {
         force: false,
         out_given: false,
         failure_phases: false,
+        trace: None,
         scene_graph: false,
         probe: false,
         excite: false,
@@ -905,6 +910,12 @@ fn parse_args() -> Args {
                     .unwrap_or_else(|| fail("--dt-scale 需要一个数（如 1.02）"))
             }
             "--failure-phases" => a.failure_phases = true,
+            "--trace" => {
+                a.trace = Some(
+                    it.next()
+                        .unwrap_or_else(|| fail("--trace 需要一个文件路径（如 out/trace.jsonl）")),
+                );
+            }
             "--out" => {
                 a.out = it
                     .next()
@@ -1512,6 +1523,80 @@ struct GraphCtx<'a, 'b> {
     ep_index: usize,
 }
 
+/// `--trace FILE` 的落盘器：逐 step 一行 JSONL。
+///
+/// 为什么用 `{:?}` 写 f32：Rust 的 Debug 对 f32 输出**最短往返**表示，
+/// 解析回 f32 逐位还原——跨目标对拍必须做到这一点，否则"差 1e-9"
+/// 可能只是十进制截断的假象（实测踩过：naive 用 %.6 会造出 3.8e-9 的假差）。
+///
+/// 只读 env 的公开 getter（cube_pos / ee_pos / goal / holding），
+/// 不碰物理，不改变轨迹；`d_obj_goal` / `d_ee_obj` 按 env 里同一公式
+/// （三点平方和开方）现算，纯报告用。
+struct TraceSink {
+    out: std::io::BufWriter<std::fs::File>,
+    ep: u32,
+}
+
+/// 一行轨迹里除「env 侧快照」之外的内容（快照由 `TraceSink::row` 现取）。
+struct StepRec<'a> {
+    seed: u64,
+    step: i64,
+    obs: &'a [f32],
+    action: Option<&'a [f32]>,
+    reward: f32,
+    terminated: bool,
+}
+
+impl TraceSink {
+    fn new(path: &str) -> Result<Self, String> {
+        let f = std::fs::File::create(path).map_err(|e| format!("--trace 打不开 {path}：{e}"))?;
+        Ok(Self {
+            out: std::io::BufWriter::new(f),
+            ep: 0,
+        })
+    }
+
+    fn next_episode(&mut self) {
+        self.ep += 1;
+    }
+
+    /// `step = -1` 的 reset 行；其余行都是「动作 k 执行之后」的状态。
+    fn row(&mut self, env: &TableTopEnv, rec: StepRec<'_>) -> Result<(), String> {
+        let cube = env.cube_pos();
+        let ee = env.ee_pos();
+        let goal = env.goal();
+        let dist = |a: [f32; 3], b: [f32; 3]| {
+            ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2)).sqrt()
+        };
+        let act = match rec.action {
+            Some(a) => format!("{a:?}"),
+            None => "null".to_string(),
+        };
+        writeln!(
+            self.out,
+            concat!(
+                "{{\"ep\":{},\"seed\":{},\"step\":{},\"obs\":{:?},\"action\":{},",
+                "\"reward\":{:?},\"terminated\":{},\"cube\":{:?},\"ee\":{:?},\"goal\":{:?},",
+                "\"holding\":{},\"d_obj_goal\":{:?},\"d_ee_obj\":{:?}}}"
+            ),
+            self.ep,
+            rec.seed,
+            rec.step,
+            rec.obs,
+            act,
+            rec.reward,
+            rec.terminated,
+            cube,
+            ee,
+            goal,
+            env.holding(),
+            dist(cube, goal),
+            dist(ee, cube),
+        )
+        .map_err(|e| format!("--trace 写失败：{e}"))
+    }
+}
+
 /// One episode, exactly as the pre-M0b loop drove it: env.reset(seed),
 /// the policy (P1-B1: scripted analytic-IK phases or the settle+track
 /// smoke), dataset rows+frames, the degenerate check (spawn-in-goal
@@ -1522,6 +1607,10 @@ struct GraphCtx<'a, 'b> {
 /// 目标 / holding，全是 `&self` getter）逐 tick 折叠失败相位信号，与
 /// `embodied_sim_baseline` 同口径（reset 后定 obj0，每次 `step` 后 observe）；
 /// `None`（默认路径）一条额外调用都不做——轨迹、数据集、指纹逐位不动。
+// 8 个参数：四个位置参数（env/seed/strat/idx）+ 四个互斥的可选旁路
+// （数据集 / 失败相位 / 场景快照 / 逐 step 轨迹）。打包成结构体只会把这四个
+// `None` 从调用点搬到构造处，读起来更长——旁路彼此独立，params 自然。
+#[allow(clippy::too_many_arguments)]
 fn run_episode_once(
     env: &mut TableTopEnv,
     seed: u64,
@@ -1530,8 +1619,22 @@ fn run_episode_once(
     mut ds: Option<&mut LeRobotV21>,
     mut sig: Option<&mut PhaseSignals>,
     graph: Option<GraphCtx<'_, '_>>,
+    mut trace: Option<&mut TraceSink>,
 ) -> Result<EpisodeOutcome, String> {
     let mut obs = env.reset(seed);
+    if let Some(t) = trace.as_deref_mut() {
+        t.row(
+            env,
+            StepRec {
+                seed,
+                step: -1,
+                obs: &obs,
+                action: None,
+                reward: 0.0,
+                terminated: false,
+            },
+        )?;
+    }
     // `--scene-graph`：reset 之后的第一帧（此时 RNG 已落位、物体在出生点）。
     let graph_initial =
         graph.map(|g| SceneSnapshot::from_env(env, g.sink.spec_hash, 0, Frame::Initial));
@@ -1564,6 +1667,20 @@ fn run_episode_once(
         obs = out.obs;
         reward_sum += out.reward;
         terminated = out.terminated;
+        if let Some(t) = trace.as_deref_mut() {
+            // 行 = 「动作 step 执行之后」的状态，与 wasm 侧工具同形（step 从 0 起）。
+            t.row(
+                env,
+                StepRec {
+                    seed,
+                    step: step as i64,
+                    obs: &obs,
+                    action: Some(&action),
+                    reward: out.reward,
+                    terminated,
+                },
+            )?;
+        }
         step += 1;
     }
     // Degenerate filter: a spawn landing in the goal zone ends on
@@ -1676,6 +1793,11 @@ fn collect(
         spec_hash: &graph_spec_hash,
     });
     let mut total_steps = 0u64;
+    // `--trace FILE`：只在真正采集的路径上落（复核的第二跑 io=None，不写文件）。
+    let mut trace = match (&args.trace, io.is_some()) {
+        (Some(path), true) => Some(TraceSink::new(path)?),
+        _ => None,
+    };
     // P2 `--failure-phases`：保留集的失败相位信号（抽签序，与 rows 对齐）。
     // 不给开关时两者恒为空/None——默认路径不建信号槽、不开干跑 env。
     let fold = args.failure_phases;
@@ -1721,7 +1843,7 @@ fn collect(
                     // 属于该集，人话拒绝而不是静默错配。
                     let dry = dry_env.get_or_insert_with(|| make_env(spec, false));
                     let mut s = PhaseSignals::start([0.0; 3]);
-                    match run_episode_once(dry, seed, &strat, &idx, None, Some(&mut s), None)? {
+                    match run_episode_once(dry, seed, &strat, &idx, None, Some(&mut s), None, None)? {
                         EpisodeOutcome::Done(re)
                             if (re.steps, re.success, re.fingerprint_v1)
                                 == (row.steps, row.success, row.fingerprint_v1) =>
@@ -1741,6 +1863,9 @@ fn collect(
         let mut sig = fold.then(|| PhaseSignals::start([0.0; 3]));
         let ep_index = ds.episodes.len();
         let graph_ctx = graph_sink.as_ref().map(|sink| GraphCtx { sink, ep_index });
+        if let Some(t) = trace.as_mut() {
+            t.next_episode();
+        }
         let out = run_episode_once(
             &mut env,
             seed,
@@ -1749,6 +1874,7 @@ fn collect(
             Some(&mut ds),
             sig.as_mut(),
             graph_ctx,
+            trace.as_mut(),
         )?;
         if let EpisodeOutcome::Done(row) = &out {
             total_steps += row.steps;
@@ -2310,7 +2436,7 @@ fn main() {
             let mut env = make_env(&spec, false);
             let strat = Policy::for_env(&env, smoke).unwrap_or_else(|e| fail(&e));
             let idx = ObsIdx::from_layout(env.obs_layout());
-            let re = match run_episode_once(&mut env, seed0, &strat, &idx, None, None, None)
+            let re = match run_episode_once(&mut env, seed0, &strat, &idx, None, None, None, None)
                 .unwrap_or_else(|e| fail(&format!("sample 复核失败：{e}")))
             {
                 EpisodeOutcome::Done(row) => row,
