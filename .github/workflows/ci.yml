@@ -150,7 +150,7 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@1.100.1
         with:
           components: clippy, rustfmt
       - uses: Swatinem/rust-cache@v2
@@ -177,7 +177,7 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@1.100.1
       - uses: Swatinem/rust-cache@v2
         with:
           key: frame-budget
@@ -201,6 +201,24 @@ jobs:
             frame-budget.txt
             frame-budget.json
 
+  # python 依赖锁：pyproject.toml 改了但 uv.lock 没重锁 → 红。
+  # 训练/开发口径是 3.12，发布口径是 3.11（pypi-release 的打包矩阵），
+  # 两者不同不是笔误，见 docs/REPRODUCIBILITY.md。
+  # 这一步只校验声明与锁一致、且锁能解出 3.12 的依赖闭包，不装 torch。
+  python-lock:
+    if: inputs.matrix_only != true
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+      - name: "uv.lock 与 pyproject.toml 同步"
+        run: uv lock --check
+      - name: "锁能在 3.12 上解出训练闭包（dry-run，不落盘）"
+        run: uv sync --frozen --python 3.12 --dry-run
+
   # 推理回放包（#156，docs/AUDITABILITY.md）：同构建双跑必须逐字节相等
   # （包内不得混入时间/主机/耗时）→ 零依赖验证器全量复核 → 两处篡改必红。
   # 验证器纯 stdlib，不装 pip 包。
@@ -210,7 +228,7 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@1.100.1
       - uses: Swatinem/rust-cache@v2
         with:
           key: replay-bundle
@@ -283,7 +301,7 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@1.100.1
       - uses: Swatinem/rust-cache@v2
         with:
           key: run-ledger
@@ -349,7 +367,7 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@1.100.1
         with:
           components: clippy
       - uses: Swatinem/rust-cache@v2
@@ -380,7 +398,7 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@1.100.1
       - uses: Swatinem/rust-cache@v2
         with:
           key: studio-e2e
@@ -422,7 +440,7 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@1.100.1
         with:
           targets: wasm32-unknown-unknown
       - uses: Swatinem/rust-cache@v2
@@ -454,7 +472,7 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@1.100.1
       - uses: Swatinem/rust-cache@v2
         with:
           key: data-pipeline
@@ -651,7 +669,7 @@ jobs:
       LEROBOT_VERSION: ${{ inputs.lerobot_version || '0.7.0' }}
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@1.100.1
       - uses: Swatinem/rust-cache@v2
         with:
           key: lerobot-loader
@@ -696,7 +714,7 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@1.100.1
       - uses: Swatinem/rust-cache@v2
         with:
           key: embodied-slow
@@ -711,7 +729,7 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@1.100.1
       - uses: Swatinem/rust-cache@v2
       - name: ECS benchmarks (report-only)
         run: cargo bench -p oriera-ecs
@@ -724,7 +742,7 @@ jobs:
         target: [wasm32-unknown-unknown, wasm32-wasip1, aarch64-linux-android, aarch64-apple-ios]
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@1.100.1
         with:
           targets: ${{ matrix.target }}
       - uses: Swatinem/rust-cache@v2
@@ -748,7 +766,7 @@ jobs:
           node-version: '22'
       - name: Browser capability fallback tests
         run: node --test platforms/web/src/probe.test.mjs
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@1.100.1
         with:
           targets: wasm32-unknown-unknown
       - uses: Swatinem/rust-cache@v2
@@ -776,7 +794,7 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@1.100.1
       - uses: Swatinem/rust-cache@v2
       - name: Golden collection (12 episodes, default preset)
         run: >

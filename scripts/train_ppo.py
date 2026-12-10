@@ -72,6 +72,9 @@ def main():
     ap.add_argument("--dr", action="store_true", help="域随机化三旋钮（kp/mass/obs_noise）")
     ap.add_argument("--eval-every", type=int, default=20_000)
     ap.add_argument("--out", type=Path, default=None)
+    ap.add_argument("--runs-root", default=None, help="run manifest 落盘根目录（默认 runs/）")
+    ap.add_argument("--parent-run", default=None, help="由哪次 run 派生")
+    ap.add_argument("--no-manifest", action="store_true", help="不写 run manifest")
     args = ap.parse_args()
     args.out = args.out or (OUT_DEFAULT / f"{args.task}{'-dr' if args.dr else ''}-{args.steps}")
 
@@ -102,6 +105,49 @@ def main():
               f"succ={row['success_rate']:.0%} wall={row['wall_s']}s", flush=True)
 
     env.close()
+
+    if not args.no_manifest:
+        # PPO 是 on-policy：没有固定数据集，dataset 一栏记的是"环境规格"的摘要
+        # （task/dr/eval seed 区间），episodes=0 是事实而不是缺失。
+        try:
+            import os
+            import sys
+
+            sys.path.insert(0, str(Path(__file__).resolve().parent))
+            import run_manifest as rm
+
+            spec = {
+                "task": args.task,
+                "dr": bool(args.dr),
+                "eval_seeds": [EVAL_SEED0, EVAL_SEED0 + EVAL_EPISODES - 1],
+                "eval_episodes": EVAL_EPISODES,
+            }
+            repo = rm.repo_root()
+            where = rm.write_manifest(
+                runs_root=args.runs_root or os.environ.get("ORIERA_RUNS_ROOT", "runs"),
+                repo=repo,
+                dataset={
+                    "name": f"sim-env:{args.task}{'-dr' if args.dr else ''}",
+                    "core_digest": rm.config_hash(spec),
+                    "episodes": 0,
+                    "path": None,
+                },
+                seed=7,  # main() 里 PPO(..., seed=7) 是硬编码的
+                config={"steps": args.steps, "eval_every": args.eval_every, **spec},
+                metrics={
+                    "final_success_rate": curve[-1]["success_rate"],
+                    "final_mean_return": curve[-1]["mean_return"],
+                    "checkpoints": len(curve),
+                    "wall_s": round(time.time() - t0, 1),
+                },
+                weights=args.out / "ppo_model.zip",
+                parent_run=args.parent_run,
+                tag=f"ppo-{args.task}",
+            )
+            print(f"manifest：{where}")
+        except Exception as exc:  # noqa: BLE001 — 留档失败不该让训练白跑
+            print(f"[manifest] 跳过（不影响训练结果）：{exc}")
+
     print(f"done → {args.out} (wall {time.time() - t0:.0f}s)")
 
 

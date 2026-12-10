@@ -29,6 +29,11 @@ Thumbs.db
 # Build artifacts
 out/
 build/
+# 训练运行档案（scripts/run_manifest.py 写的 runs/<run_id>/）。
+# 是产出不是源码：里面有权重文件与一份份 manifest，体积会一直涨。
+# runs/README.md 与 schema 说明要提交——契约进仓库，产物不进。
+runs/*
+!runs/README.md
 *.log
 .git-msg
 *.py.bak

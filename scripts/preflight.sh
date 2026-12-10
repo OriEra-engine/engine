@@ -29,7 +29,7 @@ for arg in "$@"; do
       exit 0
       ;;
     *)
-      echo "未知参数：$arg（只接受 --full / --smoke）" >&2
+      echo "未知参数：${arg}（只接受 --full / --smoke）" >&2
       exit 2
       ;;
   esac
@@ -47,6 +47,41 @@ for cand in "${PYTHON:-}" "$PWD/../.venv-train/bin/python" "../.venv-train/bin/p
   fi
 done
 PY="${PY:-python3}"
+
+# rust-toolchain.toml 与 workflows 的 pin 必须同版：只钉仓库文件、不钉 CI，
+# 等于没钉（CI 用 action 装自己那版，本地用文件那版，指纹差异会被当成代码问题）。
+check_toolchain_pin() {
+  local want bad
+  want=$(sed -n 's/^channel *= *"\(.*\)"/\1/p' rust-toolchain.toml)
+  if [ -z "$want" ]; then
+    echo "rust-toolchain.toml 里读不到 channel"
+    return 1
+  fi
+  case "$want" in
+    stable | beta | nightly)
+      echo "channel=$want 是滚动频道，跨提交无法复现——请钉具体版本号"
+      return 1
+      ;;
+  esac
+  bad=$(grep -rho 'rust-toolchain@[A-Za-z0-9._-]*' .github/workflows/*.yml \
+    | sed 's/rust-toolchain@//' | sort -u | grep -vx "$want" || true)
+  if [ -n "$bad" ]; then
+    echo "workflows 钉的版本与 rust-toolchain.toml（${want}）不一致：$(echo "$bad" | tr '\n' ' ')"
+    return 1
+  fi
+  echo "channel=${want}，workflows 全部一致"
+}
+
+# python 依赖锁与 pyproject.toml 必须同步：训练脚本能不能在干净机器上装起来，
+# 取决于 uv.lock 是不是在这一版 pyproject 上解的。没装 uv 就跳过（不是失败，
+# 但会打印原因）——本地没有 uv 的人只跑 Rust 腿也能用。
+check_python_lock() {
+  if ! command -v uv >/dev/null 2>&1; then
+    echo "跳过：本机没有 uv（CI 的 python-lock 腿仍会校验）"
+    return 0
+  fi
+  uv lock --check
+}
 
 FAILED=()
 STEP_LOG="$(mktemp -t oriera-preflight)"
@@ -66,6 +101,16 @@ step() {
     FAILED+=("$name")
   fi
 }
+
+# ── 0. 工具链 pin：仓库文件与 workflows 必须同版 ───────────────────────
+step "rust toolchain pin consistency" check_toolchain_pin
+
+# ── 0b. python 依赖锁：pyproject.toml ↔ uv.lock ────────────────────────
+step "python dependency lock (uv lock --check)" check_python_lock
+
+# ── 0c. run ledger 往返：写两份 manifest → 都过 → 篡改 1 字节 → 必须红 ──
+step "run ledger round-trip (manifest + verify)" \
+  "$PY" scripts/verify_run.py --selftest
 
 # ── 1. 格式：CI 每条腿第一步都是 `cargo fmt --all --check` ─────────────
 step "fmt (workspace)" cargo fmt --all --check
