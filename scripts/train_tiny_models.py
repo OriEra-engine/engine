@@ -99,6 +99,9 @@ def main() -> int:
     ap.add_argument("--device", default="mps", choices=["mps", "cpu"])
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--json", default="")
+    ap.add_argument("--runs-root", default=None, help="run manifest 落盘根目录（默认 runs/）")
+    ap.add_argument("--parent-run", default=None, help="由哪次 run 派生")
+    ap.add_argument("--no-manifest", action="store_true", help="不写 run manifest")
     args = ap.parse_args()
 
     torch.manual_seed(args.seed)
@@ -172,6 +175,52 @@ def main() -> int:
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
         print(f"报告：{p}")
+
+    if not args.no_manifest:
+        # 权重在这里**落成文件**（torch.save），因为 manifest 的 weights.sha256 要能
+        # 被 verify_run.py 重算——只记一个内存里的哈希，事后没人能复核。
+        try:
+            import os
+            import sys
+
+            sys.path.insert(0, str(Path(__file__).resolve().parent))
+            import run_manifest as rm
+
+            repo = rm.repo_root()
+            runs_root = args.runs_root or os.environ.get("ORIERA_RUNS_ROOT", "runs")
+            root_abs = (Path(runs_root) if Path(runs_root).is_absolute() else repo / runs_root)
+            stash = root_abs / "_weights"
+            stash.mkdir(parents=True, exist_ok=True)
+            wpath = stash / f"{args.model}-{time.strftime('%Y%m%dT%H%M%SZ', time.gmtime())}-{os.getpid()}.pt"
+            torch.save(model.state_dict(), wpath)
+
+            where = rm.write_manifest(
+                runs_root=runs_root,
+                repo=repo,
+                dataset=rm.dataset_info(root, name=f"sim-jsonl:{root.name}"),
+                seed=args.seed,
+                config={
+                    "model": args.model,
+                    "epochs": args.epochs,
+                    "batch": args.batch,
+                    "hidden": args.hidden,
+                    "depth": args.depth,
+                    "lr": args.lr,
+                    "device": args.device,
+                },
+                metrics={
+                    "params": params,
+                    "holdout_mse": report["holdout_mse"],
+                    "weight_sha256_16": report["weight_sha256_16"],
+                    "wall_s": report["wall_s"],
+                },
+                weights=wpath,
+                parent_run=args.parent_run,
+                tag=args.model,
+            )
+            print(f"manifest：{where}")
+        except Exception as exc:  # noqa: BLE001 — 留档失败不该让训练白跑
+            print(f"[manifest] 跳过（不影响训练结果）：{exc}")
     return 0
 
 

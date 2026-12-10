@@ -98,3 +98,54 @@ UV_PROJECT_ENVIRONMENT=/tmp/uvlock-verify uv sync --frozen --python 3.12
 `uv lock --check` 会红：它拿 `pyproject.toml` 重新解一次，与现有 `uv.lock` 比对。
 这条检查在两个地方跑——`ci.yml` 的 `python-lock` 腿，以及 `scripts/preflight.sh`。
 重锁命令：`uv lock`（有代理的机器 `HTTPS_PROXY=... uv lock`）。
+
+---
+
+## 3. 运行档案：`runs/<run_id>/manifest.json`
+
+前两条保证"环境是同一个"，第三条保证"**这一次运行**能被复核"。
+
+`scripts/run_manifest.py` 在每次训练结束时写一份 schema v1 档案（提交 / 工具链 /
+python 锁 / 数据集摘要 / seed / 超参哈希 / 命令 / 指标 / 权重摘要 / 父运行），
+`scripts/verify_run.py` 不信档案里的摘要、全部重算，对不上 exit 1。字段口径、算法
+与三个训练脚本的接法见 **`runs/README.md`**（那是契约，随仓库提交；`runs/` 下的
+内容是产出，被忽略）。
+
+### 验收记录（2026-12-10，本机）
+
+同一份数据（`/tmp/probe-band3/lerobot-v21`，300 集、`core_digest 3013b5b2…`）
+同参数连跑两次残差探针（300 epoch / seed 0 / cpu）：
+
+| 字段 | 运行 A | 运行 B | 判读 |
+| --- | --- | --- | --- |
+| `run_id` | `v1-…033139Z-41ed` | `v1-…033239Z-192d` | 必然不同 |
+| `created_at` | `03:31:39Z` | `03:32:39Z` | 必然不同 |
+| `git.commit` / `dirty` | `41cbc5c` / `true` | 同 A | 一致（`dirty=true` 是真的：跑这两次时 C3 的改动还没提交） |
+| `build.rustc` / `cargo` | `1.100.1` | `1.100.1` | 一致（工具链已钉） |
+| `build.os` / `arch` | `darwin` / `arm64` | 同 A | 一致（`os` 取 `platform.system()` 小写，不是 `macos`） |
+| `python.version` / `lock_sha256` | `3.13.18` / `e0f6161d…` | 同 A | 一致 |
+| `dataset.core_digest` / `episodes` | `3013b5b2…` / 300 | 同 A | 一致 |
+| `seed` / `config_hash` | `0` / `sha256:013301f7…` | 同 A | 一致 |
+| `weights.sha256` / `bytes` | `0adf865f…` / 91116 | 同 A | **一致：同一 seed 出同一份权重** |
+| `metrics.wall_s` | 57.23 | 57.56 | 唯一"可解释差异"：墙钟 |
+| `command` / `weights.path` | `…/A/…` | `…/B/…` | 仅输出目录不同（为不覆盖 A） |
+
+差异只有四类，每一类都有原因：id、时间、输出路径、墙钟。权重摘要逐位相同，
+说明这条链路是真的可复现，而不是"看起来差不多"。
+
+`dirty=true` 不是瑕疵而是这条字段该有的样子：两次运行都发生在 C3 还没提交的树上，
+档案如实记了"这份权重对应的代码状态里还有未提交改动"——照 `git.commit` 去 checkout
+重跑必然对不上，事后看到这一位就不会白找原因。提交完再跑，这一位会变成 `false`。
+
+`verify_run.py` 对两份档案均通过（`2/2 通过`，exit 0）；把 B 的权重文件第
+5000 字节翻转 1 位后：
+
+```
+FAIL  runs/v1-20261210T033239Z-192d/manifest.json
+      - weights.sha256 不符：档案 0adf865fd390… / 实算 66261783abcb…
+1/2 通过            (exit 1)
+```
+
+还原该字节后重新校验恢复 `2/2 通过`。这条也正是 `preflight.sh` 里
+"run ledger round-trip" 步骤每次提交前自动跑的往返（`verify_run.py --selftest`，
+几毫秒，不跑真训练）。
