@@ -22,6 +22,12 @@ use super::scene::{CameraSpec, Lcg, SceneGraph};
 use super::tasks::{
     make_task, task_entry, PickPlaceTask, StepState, Task, TaskEntry, TaskKind, TaskParams,
 };
+// 第四道检查（report-only）：残差探针的类型只在这层被接线，逻辑全在
+// `validity.rs`（纯函数）。
+use super::validity::{
+    ProbeStats, ProbeThresholds, ResidualProbe, PROBE_BALLISTIC_DH, PROBE_HEIGHT_IDX,
+    PROBE_HOLDING_IDX, PROBE_TABLE_MIN_H,
+};
 #[cfg(feature = "cam")]
 use oriera_subsys::camera::{
     capture_png, encode_depth_png, encode_png, render_pinhole, render_top_down, CameraView,
@@ -205,6 +211,68 @@ pub fn action_layout(robot: &RobotSpec) -> ObsLayout {
 /// resting state.
 pub const SETTLE_TICKS: u64 = 45;
 
+/// 确定性物理扰动（D3 扰动注入的载体）。
+///
+/// 与 [`TableTopEnv::randomize`] 的 DR 不同：DR 是**随机抽签**且记 receipt，
+/// 这里给的是**固定的、可复现的偏移**，用于回答一个诊断问题——"探针能不能
+/// 把这条被扰动的 rollout 和标称 rollout 分开"。默认全是恒等值，因此对既有
+/// 路径逐位无影响（1.0 乘法 / 0.0 加法在 f32 上是精确恒等）。
+///
+/// 三个轴对应 [`ResidualProbe`] 最不该忽略的三件事：质量、摩擦、积分步长。
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct PhysicsPerturbation {
+    /// 臂 link 质量统一缩放（`robot.mass_scale *= mass_scale`）。
+    pub mass_scale: f32,
+    /// 任务物体摩擦系数加性偏移（结果截断到 ≥0）。
+    pub friction_delta: f32,
+    /// 控制步长缩放（`dt *= dt_scale`）：积分步长逼近抖动。
+    pub dt_scale: f32,
+    /// 模型物体密度缩放（`density *= density_scale`）。
+    pub density_scale: f32,
+}
+
+impl Default for PhysicsPerturbation {
+    fn default() -> Self {
+        Self {
+            mass_scale: 1.0,
+            friction_delta: 0.0,
+            dt_scale: 1.0,
+            density_scale: 1.0,
+        }
+    }
+}
+
+impl PhysicsPerturbation {
+    /// 是否仍为恒等（恒等时 reset 不写 receipt、不改任何参数）。
+    pub fn is_identity(&self) -> bool {
+        self.mass_scale == 1.0
+            && self.friction_delta == 0.0
+            && self.dt_scale == 1.0
+            && self.density_scale == 1.0
+    }
+
+    /// receipt 里的一行附注（`""` = 恒等）。
+    pub fn note(&self) -> String {
+        if self.is_identity() {
+            return String::new();
+        }
+        let mut s = String::from(" perturb=");
+        if self.mass_scale != 1.0 {
+            s.push_str(&format!("mass_x{:.3} ", self.mass_scale));
+        }
+        if self.density_scale != 1.0 {
+            s.push_str(&format!("density_x{:.3} ", self.density_scale));
+        }
+        if self.friction_delta != 0.0 {
+            s.push_str(&format!("dfric={:+.3} ", self.friction_delta));
+        }
+        if self.dt_scale != 1.0 {
+            s.push_str(&format!("dt_x{:.4} ", self.dt_scale));
+        }
+        s.trim_end().to_string()
+    }
+}
+
 /// Table-top manipulation environment for the OriEra arm.
 ///
 /// Observation (21 dims at the 4-DoF preset; see [`ObsLayout`]): joint
@@ -244,6 +312,17 @@ pub struct TableTopEnv {
     pub prop_density_range: [f32; 2],
     /// Prop friction DR range (absolute), drawn for props[0].
     pub prop_friction_range: [f32; 2],
+    /// 确定性扰动（诊断用；默认恒等）。见 [`PhysicsPerturbation`]。
+    pub perturbation: PhysicsPerturbation,
+    /// 动力学一致性残差探针（report-only）。`None` = 不接线（默认）。
+    /// 接线后只累计 [`ProbeStats`]，**不改变**任何控制流/success/指纹。
+    pub residual_probe: Option<ResidualProbe>,
+    /// 探针阈值（默认取训练侧冻结值）。
+    pub probe_thresholds: ProbeThresholds,
+    /// 本集探针累计（reset 清零）。
+    pub probe_stats: ProbeStats,
+    /// 名义步长（`dt` 是每集生效值，被 `perturbation.dt_scale` 缩放）。
+    pub dt_nominal: f32,
     /// Solver knobs handed to L6 (part of the fingerprint).
     pub physics: PhysicsParams,
     /// Where the task goal is (world frame; from the task's draws).
@@ -270,6 +349,8 @@ pub struct TableTopEnv {
     obj_start: [f32; 3],
     tick: u64,
     rand_note: String,
+    /// 上一步的观测（探针打分要 `obs_t`；不接线时恒为空）。
+    prev_obs: Vec<f32>,
     /// The (possibly randomized) robot this episode runs with —
     /// nominal `robot` is never mutated.
     robot_working: RobotSpec,
@@ -340,6 +421,11 @@ impl TableTopEnv {
             obs_noise: 0.0,
             prop_density_range: [240.0, 640.0],
             prop_friction_range: [0.5, 1.1],
+            perturbation: PhysicsPerturbation::default(),
+            residual_probe: None,
+            probe_thresholds: ProbeThresholds::default(),
+            probe_stats: ProbeStats::default(),
+            dt_nominal: dt,
             physics: PhysicsParams::default(),
             goal: [0.0; 3],
             world: World::new(),
@@ -363,6 +449,7 @@ impl TableTopEnv {
             obj_start: [0.0; 3],
             tick: 0,
             rand_note: String::new(),
+            prev_obs: Vec::new(),
             robot_working: RobotSpec::from(&ArmDescription::default()),
             task_impl: Box::new(PickPlaceTask::new(TaskParams::default())),
             layout,
@@ -921,6 +1008,18 @@ impl EmbodiedEnv for TableTopEnv {
             robot.mass_scale *= g;
             dr_note.push_str(&format!(" mass_x{g:.3}"));
         }
+        // ── 确定性扰动（诊断用；恒等时整段是 no-op）──────────────
+        // 施加顺序：DR 之后。两个轴都乘/加在同一个量上，因此
+        // "DR + 扰动" 可叠加，而"只有扰动"就是 DR 关掉的情形。
+        let p = self.perturbation;
+        if !p.is_identity() {
+            robot.mass_scale *= p.mass_scale;
+            dr_note.push_str(&p.note());
+        }
+        let friction = (friction + p.friction_delta).max(0.0);
+        let density = density * p.density_scale;
+        self.dt = self.dt_nominal * p.dt_scale;
+        self.probe_stats = ProbeStats::default();
         self.robot_working = robot;
         // Receipt v2: obs-noise profile appended so downstream consumers
         // can distinguish channel semantics (v2 = noise on all float
@@ -1006,7 +1105,10 @@ impl EmbodiedEnv for TableTopEnv {
             self.tick += 1;
         }
         self.prev_obj_pos = self.cube_pos();
-        self.observe()
+        let obs0 = self.observe();
+        // 探针的 `obs_t` 基线（不接线时也留一份，成本只有 21 个 f32）。
+        self.prev_obs = obs0.clone();
+        obs0
     }
 
     fn step(&mut self, action: &[f32]) -> StepOutcome {
@@ -1145,8 +1247,45 @@ impl EmbodiedEnv for TableTopEnv {
         let terminated = success && self.task_params.terminate_on_success;
         let truncated = !terminated && self.steps >= self.max_steps;
 
+        let obs_now = self.observe();
+        // ── 第四道检查（report-only）────────────────────────────
+        // 只读：拿这条真实转移 `(prev_obs, action, obs_now)` 打分并累计。
+        // 不碰 reward / success / terminated / 指纹，也不 reject 动作。
+        if self.prev_obs.len() == obs_now.len() && self.residual_probe.is_some() {
+            // 先过声明域：模式切换 / 弹道不计分（观测不含接触力与物体
+            // 速度/姿态，那两类转移在原理上不可由 obs 决定）。
+            let flip = match (
+                self.prev_obs.get(PROBE_HOLDING_IDX),
+                obs_now.get(PROBE_HOLDING_IDX),
+            ) {
+                (Some(a), Some(b)) => (a - b).abs() > 0.5,
+                _ => false,
+            };
+            let (h_prev, h_now) = (
+                self.prev_obs.get(PROBE_HEIGHT_IDX).copied().unwrap_or(1.0),
+                obs_now.get(PROBE_HEIGHT_IDX).copied().unwrap_or(1.0),
+            );
+            let ballistic = (h_prev - h_now).abs() > PROBE_BALLISTIC_DH
+                || h_prev.min(h_now) < PROBE_TABLE_MIN_H;
+            if flip {
+                self.probe_stats.mode_switch += 1;
+            } else if ballistic {
+                self.probe_stats.ballistic += 1;
+            } else {
+                let score = self
+                    .residual_probe
+                    .as_ref()
+                    .and_then(|p| p.score(&self.prev_obs, action, &obs_now));
+                if let Some(sc) = score {
+                    let step_no = self.steps.saturating_sub(1);
+                    self.probe_stats.push(step_no, sc, &self.probe_thresholds);
+                }
+            }
+        }
+        self.prev_obs = obs_now.clone();
+
         StepOutcome {
-            obs: self.observe(),
+            obs: obs_now,
             reward,
             terminated,
             truncated,
@@ -1284,6 +1423,87 @@ mod tests {
             0.2,
             if step.is_multiple_of(40) { 0.0 } else { 1.0 },
         ]
+    }
+
+    // ── 第四道检查（report-only）的接线纪律 ──────────────────────
+
+    /// 探针接线后**不得**改变任何控制流：同一 seed 同样动作，
+    /// 关/开探针两次 rollout 的每步 obs、reward、success、terminated
+    /// 与最终指纹必须逐位相同；探针只多出 `probe_stats`。
+    #[test]
+    fn residual_probe_is_report_only() {
+        let mut plain = env_with_task(TaskKind::PickPlace);
+        let mut probed = env_with_task(TaskKind::PickPlace);
+        probed.residual_probe = Some(
+            ResidualProbe::parse(crate::embodied_env::RESIDUAL_PROBE_BLOB).expect("内嵌探针可解析"),
+        );
+        let mut o1 = plain.reset(7);
+        let mut o2 = probed.reset(7);
+        assert_eq!(o1, o2, "reset 的观测不该被探针影响");
+        for step in 0..60u64 {
+            let a = wiggle_policy(step);
+            let r1 = plain.step(&a);
+            let r2 = probed.step(&a);
+            assert_eq!(r1.obs, r2.obs, "step {step}: obs 变了");
+            assert_eq!(r1.reward, r2.reward, "step {step}: reward 变了");
+            assert_eq!(r1.success, r2.success, "step {step}: success 变了");
+            assert_eq!(r1.terminated, r2.terminated, "step {step}: terminated 变了");
+            assert_eq!(r1.truncated, r2.truncated, "step {step}: truncated 变了");
+            o1 = r1.obs;
+            o2 = r2.obs;
+        }
+        assert_eq!(plain.fingerprint(), probed.fingerprint(), "指纹必须一致");
+        assert_eq!(probed.probe_stats.scored, 60, "每步一条读数");
+        assert_eq!(plain.probe_stats.scored, 0, "不接线 ⇒ 不评分");
+        assert!(probed.probe_stats.mean_rms() > 0.0);
+    }
+
+    /// 恒等扰动是精确 no-op：默认 `PhysicsPerturbation` 下 12 步的观测
+    /// 与不显式设置扰动时逐位相同（1.0 乘 / 0.0 加在 f32 上是恒等）。
+    #[test]
+    fn identity_perturbation_changes_nothing() {
+        let mut a = env_with_task(TaskKind::PickPlace);
+        let mut b = env_with_task(TaskKind::PickPlace);
+        b.perturbation = PhysicsPerturbation::default();
+        let oa = a.reset(3);
+        let ob = b.reset(3);
+        assert_eq!(oa, ob);
+        for step in 0..12u64 {
+            let act = wiggle_policy(step);
+            assert_eq!(a.step(&act).obs, b.step(&act).obs);
+        }
+        assert_eq!(a.fingerprint(), b.fingerprint());
+        assert_eq!(a.dt, b.dt);
+    }
+
+    /// 扰动真的会改轨迹（否则 D3 的分离度无从谈起）：质量 ×1.05 与
+    /// 步长 ×1.02 都必须改变 rollout 的观测序列。
+    #[test]
+    fn perturbations_move_the_rollout() {
+        let mut base = env_with_task(TaskKind::PickPlace);
+        let _ = base.reset(11);
+        let mut m = env_with_task(TaskKind::PickPlace);
+        m.perturbation.mass_scale = 1.05;
+        let _ = m.reset(11);
+        let mut d = env_with_task(TaskKind::PickPlace);
+        d.perturbation.dt_scale = 1.02;
+        let _ = d.reset(11);
+        assert!((d.dt - base.dt * 1.02).abs() < 1e-9, "dt 应被缩放");
+
+        let mut diff_mass = false;
+        let mut diff_dt = false;
+        for step in 0..40u64 {
+            let act = wiggle_policy(step);
+            let ob = base.step(&act).obs;
+            if m.step(&act).obs != ob {
+                diff_mass = true;
+            }
+            if d.step(&act).obs != ob {
+                diff_dt = true;
+            }
+        }
+        assert!(diff_mass, "质量扰动没有改变轨迹");
+        assert!(diff_dt, "步长扰动没有改变轨迹");
     }
 
     fn env_with_task(task: TaskKind) -> TableTopEnv {
