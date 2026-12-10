@@ -1,0 +1,99 @@
+{
+  "schema": "oriera.ssd-gates/1",
+  "mode": "report-only",
+  "bin": "/Users/mac/Developer/oriera/engine/target/release/examples/embodied_sim_collect",
+  "gates": [
+    {
+      "id": "G-02",
+      "name": "容差入 contract",
+      "status": "pass",
+      "metrics": {
+        "baseline": "c90869dcf6a04875",
+        "tweaked": "6d80558ed86c01ef"
+      },
+      "checks": {
+        "baseline_is_the_documented_hash": true,
+        "tweaked_changes_hash": true
+      },
+      "detail": "goal_xz_tol 0.09 → 0.0901：c90869dcf6a04875 → 6d80558ed86c01ef"
+    },
+    {
+      "id": "G-03",
+      "name": "trace 旁路无副作用",
+      "status": "pass",
+      "metrics": {
+        "files_compared": 11,
+        "differing_files": [],
+        "fingerprints": {
+          "episode_fingerprints_v1": [
+            15329646383568674947
+          ],
+          "episode_fingerprints_v2": [
+            1505768655413986566
+          ],
+          "episode_ids": [
+            "oriera.episode/1:1f70c7674ce39b11"
+          ],
+          "episode_state_hashes": [
+            383662521617531684
+          ],
+          "fingerprint_scheme": "v2"
+        }
+      },
+      "checks": {
+        "dataset_bytes_identical": true,
+        "fingerprints_identical": true,
+        "trace_written": true,
+        "trace_meta_written": true
+      },
+      "detail": "11 个数据集文件逐字节相同，指纹相同"
+    },
+    {
+      "id": "G-05",
+      "name": "边界样本台账",
+      "status": "pass",
+      "metrics": {
+        "entries": 1,
+        "cap": 1,
+        "seeds": [
+          66546
+        ],
+        "missing_fields_index": [],
+        "missing_paths": []
+      },
+      "checks": {
+        "entries_with_required_fields": true,
+        "evidence_paths_exist": true,
+        "within_cap": true
+      },
+      "detail": "1 条（上限 1），字段与证据路径齐全"
+    },
+    {
+      "id": "G-08",
+      "name": "成功率口径",
+      "status": "pass",
+      "metrics": {
+        "episodes": 12,
+        "success_rate": 0.9166666666666666,
+        "mean_of_booleans": 0.9166666666666666,
+        "success_once_rate": 0.9166666666666666,
+        "success_at_end_rate": 0.9166666666666666,
+        "terminate_on_success": true,
+        "success_criteria": "v1"
+      },
+      "checks": {
+        "has_runs": true,
+        "rate_matches_mean": true,
+        "reports_sample_size": true,
+        "n1_is_labelled": true
+      },
+      "detail": "12 集：success_rate=0.916667 == 逐集均值 0.916667"
+    }
+  ],
+  "summary": {
+    "total": 4,
+    "pass": 4,
+    "fail": 0,
+    "failed_ids": []
+  }
+}
