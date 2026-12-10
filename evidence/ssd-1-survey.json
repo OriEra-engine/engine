@@ -1,0 +1,439 @@
+{
+ "schema": "oriera.ssd-1-survey/1",
+ "generated": "2026-12-10",
+ "doc": "docs/STANDARD-SUCCESS-AND-DETERMINISM.md",
+ "items": [
+  {
+   "key": "gymnasium",
+   "status": "found",
+   "claim": "Gymnasium API 层区分 terminated（MDP 终端：成功或失败）与 truncated（外部截断，典型为时限）；CartPole 本体只产出越界 terminated，时限截断交给 TimeLimit 包装器；判据均为瞬时布尔条件，无静止/速度条件、无滞回。",
+   "group": "benchmarks",
+   "source": "https://github.com/Farama-Foundation/Gymnasium/blob/87e6a07ddda432501f58c50c830cd0c6bb68f19b/gymnasium/core.py#L81-L108",
+   "ref": "87e6a07ddda432501f58c50c830cd0c6bb68f19b",
+   "quote": "    def step(\n        self, action: ActType\n    ) -> tuple[ObsType, SupportsFloat, bool, bool, dict[str, Any]]:\n        \"\"\"Run one timestep of the environment's dynamics using the agent actions.\n\n        When the end of an episode is reached (``terminated or truncated``), it is necessary to call :meth:`reset` to\n        reset this environment's state for the next episode.\n        ...\n            terminated (bool): Whether the agent reaches the terminal state (as defined under the MDP of the task)\n                which can be positive or negative. An example is reaching the goal state or moving into the lava from\n                the Sutton and Barto Gridworld. If true, the user needs to call :meth:`reset`.\n            truncated (bool): Whether the truncation condition outside the scope of the MDP is satisfied.\n                Typically, this is a timelimit, but could also be used to indicate an agent physically going out of bounds.\n                Can be used to end the episode prematurely before a terminal state is reached.\n                If true, the user needs to call :meth:`reset`.\"\"\"\n---\n        # Angle at which to fail the episode\n        self.theta_threshold_radians = 12 * 2…",
+   "constants": {
+    "x_threshold": "2.4",
+    "theta_threshold_radians": "12 * 2 * math.pi / 360",
+    "tau": "0.02"
+   },
+   "has_stationary_condition": false,
+   "has_hysteresis": false,
+   "file": "gymnasium/core.py L81-L108; gymnasium/envs/classic_control/cartpole.py L136-L138, L200-L205, L227-L228; gymnasium/utils/env_checker.py L204-L262, L286-L292"
+  },
+  {
+   "key": "metaworld",
+   "status": "found",
+   "claim": "Meta-World v3 的成功是 info 中的距离阈值布尔量（物体到目标半径内），step 永不因成功终止；判据为瞬时距离/位置合取，无静止条件、无滞回。",
+   "group": "benchmarks",
+   "source": "https://github.com/Farama-Foundation/Metaworld/blob/f64d245e75fdb4387a70bcf4ae520e8ec2afca93/metaworld/sawyer_xyz_env.py#L630-L642",
+   "ref": "f64d245e75fdb4387a70bcf4ae520e8ec2afca93",
+   "quote": "        reward, info = self.evaluate_state(self._last_stable_obs, action)\n        # step will never return a terminate==True if there is a success\n        # but we can return truncate=True if the current path length == max path length\n        truncate = False\n        if self.curr_path_length == self.max_path_length:\n            truncate = True\n        return (\n            np.array(self._last_stable_obs, dtype=np.float64),\n            reward,\n            False,\n            truncate,\n            info,\n        )\n---\n    TARGET_RADIUS: float = 0.07\n\n        grasp_success = float(\n            tcp_to_obj < 0.02\n            and (tcp_open > 0)\n            and (obj[2] - 0.01 > self.obj_init_pos[2])\n        )\n        success = float(obj_to_target <= 0.07)\n        near_object = float(tcp_to_obj <= 0.03)\n---\n        success = float(obj_to_target <= 0.07)\n        near_object = float(tcp_to_obj <= 0.03)\n        assert self.obj_init_pos is not None\n        grasp_success = float(\n            self.touching_main_object\n            and (tcp_open > 0)\n            and (obj[2] - 0.02 > self.obj_init_pos[2])\n        )\n\n            _TARGET_RADIUS: float = 0.05\n            ...\n            if obj_to_target …",
+   "constants": {
+    "peg_insertion_side: TARGET_RADIUS": "0.07",
+    "peg_insertion_side: success obj_to_target <=": "0.07",
+    "peg_insertion_side: near_object tcp_to_obj <=": "0.03",
+    "peg_insertion_side: grasp tcp_to_obj <": "0.02",
+    "pick_place: success obj_to_target <=": "0.07",
+    "pick_place: _TARGET_RADIUS": "0.05",
+    "assembly: aligned radius <": "0.02",
+    "assembly: lifted wrench_center[2] >": "0.02"
+   },
+   "has_stationary_condition": false,
+   "has_hysteresis": false,
+   "file": "metaworld/sawyer_xyz_env.py L630-L642; metaworld/envs/sawyer_peg_insertion_side_v3.py L17, L111-L116; metaworld/envs/sawyer_pick_place_v3.py L96-L104, L255, L284-L285; metaworld/envs/sawyer_assembly_peg_v3.py L160-L181"
+  },
+  {
+   "key": "robosuite",
+   "status": "found",
+   "claim": "robosuite 成功判据均为瞬时物体高度/接触/入 bin 布尔判定，无静止/速度条件，无滞回。",
+   "group": "benchmarks",
+   "source": "https://github.com/StanfordVL/robosuite/blob/5ce6643f3092639d08f7b0f90ed1c6a84f50552c/robosuite/environments/manipulation/lift.py#L433-L444",
+   "ref": "5ce6643f3092639d08f7b0f90ed1c6a84f50552c",
+   "quote": "    def _check_success(self):\n        \"\"\"\n        Check if cube has been lifted.\n\n        Returns:\n            bool: True if cube has been lifted\n        \"\"\"\n        cube_height = self.sim.data.body_xpos[self.cube_body_id][2]\n        table_height = self.model.mujoco_arena.table_offset[2]\n\n        # cube is higher than the table top above a margin\n        return cube_height > table_height + 0.04\n---\n    def _check_success(self):\n        \"\"\"\n        Check if all objects have been successfully placed in their corresponding bins.\n        ...\n        \"\"\"\n        for i, obj in enumerate(self.objects):\n            obj_str = obj.name\n            obj_pos = self.sim.data.body_xpos[self.obj_body_id[obj_str]]\n            dist = min(\n                [\n                    np.linalg.norm(self.sim.data.site_xpos[self.robots[0].eef_site_id[arm]] - obj_pos)\n                    for arm in self.robots[0].arms\n                ]\n            )\n            r_reach = 1 - np.tanh(10.0 * dist)\n            self.objects_in_bins[i] = int((not self.not_in_bin(obj_pos, i)) and r_reach < 0.6)\n\n        # returns True if a single object is in the correct bin\n        if self.single_object_mode in {1, 2}:\n            …",
+   "constants": {
+    "lift: height margin": "0.04",
+    "pick_place: r_reach <": "0.6",
+    "pick_place: tanh slope": "10.0",
+    "stack: lifted height margin": "0.04",
+    "stack: r_stack success value": "2.0"
+   },
+   "has_stationary_condition": false,
+   "has_hysteresis": false,
+   "file": "robosuite/environments/manipulation/lift.py L433-L444; robosuite/environments/manipulation/pick_place.py L737-L758; robosuite/environments/manipulation/stack.py L295-L310, L485-L491; robosuite/models/arenas/table_arena.py 全文"
+  },
+  {
+   "key": "maniskill",
+   "status": "found",
+   "claim": "ManiSkill pick_cube 是七个取证对象中唯一在成功判据里内置静止/速度条件的：success = 到位 & 静止；抓取另基于接触力与接触角。无滞回。",
+   "group": "benchmarks",
+   "source": "https://github.com/haosulab/ManiSkill/blob/62ff3a5896b4d5b4cf0ac4c8d79afe600c9404a3/mani_skill/envs/tasks/tabletop/pick_cube.py#L147-L159",
+   "ref": "62ff3a5896b4d5b4cf0ac4c8d79afe600c9404a3",
+   "quote": "    goal_thresh = 0.025\n    cube_spawn_half_size = 0.05\n    ...\n        self.max_goal_height = cfg[\"max_goal_height\"]\n\n    def evaluate(self):\n        is_obj_placed = (\n            torch.linalg.norm(self.goal_site.pose.p - self.cube.pose.p, axis=1)\n            <= self.goal_thresh\n        )\n        is_grasped = self.agent.is_grasping(self.cube)\n        is_robot_static = self.agent.is_static(0.2)\n        return {\n            \"success\": is_obj_placed & is_robot_static,\n            \"is_obj_placed\": is_obj_placed,\n            \"is_robot_static\": is_robot_static,\n            \"is_grasped\": is_grasped,\n        }\n---\n        \"goal_thresh\": 0.025,\n        ...\n        \"max_goal_height\": 0.3,\n---\n    def is_grasping(self, object: Actor, min_force=0.5, max_angle=85):\n        ...\n        lflag = torch.logical_and(\n            lforce >= min_force, torch.rad2deg(langle) <= max_angle\n        )\n        rflag = torch.logical_and(\n            rforce >= min_force, torch.rad2deg(rangle) <= max_angle\n        )\n        return torch.logical_and(lflag, rflag)\n\n    def is_static(self, threshold: float = 0.2):\n        qvel = self.robot.get_qvel()[..., :-2]\n        return torch.max(torch.abs(qvel), 1)[0] <= thr…",
+   "constants": {
+    "goal_thresh": "0.025",
+    "max_goal_height": "0.3",
+    "is_static threshold": "0.2",
+    "is_grasping min_force (N)": "0.5",
+    "is_grasping max_angle (deg)": "85"
+   },
+   "has_stationary_condition": true,
+   "has_hysteresis": false,
+   "file": "mani_skill/envs/tasks/tabletop/pick_cube.py L45-L59, L147-L159; mani_skill/envs/tasks/tabletop/pick_cube_cfgs.py L9-L12; mani_skill/agents/robots/panda/panda.py L225-L257"
+  },
+  {
+   "key": "rlbench",
+   "status": "found",
+   "claim": "RLBench 成功为注册条件的合取布尔量，检测走接近传感器；无静止/速度条件，任务内无滞回。",
+   "group": "benchmarks",
+   "source": "https://github.com/stepjam/RLBench/blob/02720bba4c73fe02eb75df946b8791b806028a9d/rlbench/backend/task.py#L287-L300",
+   "ref": "02720bba4c73fe02eb75df946b8791b806028a9d",
+   "quote": "    def success(self) -> Tuple[bool, bool]:\n        \"\"\"If the task is currently successful.\n\n        :return: Tuple containing 2 bools: first specifies if the task is currently successful,\n            second specifies if the task should terminate (either from success or from broken constraints).\n        \"\"\"\n        all_fails_met = np.all(\n            [cond.condition_met()[0] for cond in self._fail_conditions])\n        if len(self._fail_conditions) > 0 and all_fails_met:\n            return False, True\n        all_met = np.all(\n            [cond.condition_met()[0] for cond in self._success_conditions])\n        should_terminate = all_met\n        return all_met, should_terminate\n---\n        self.success_detector = ProximitySensor('pick_and_lift_success')\n\n        cond_set = ConditionSet([\n            GraspedCondition(self.robot.gripper, self.target_block),\n            DetectedCondition(self.target_block, self.success_detector)\n        ])\n        self.register_success_conditions([cond_set])\n---\n        success_detector = ProximitySensor(\n            'stack_blocks_success')\n        self.register_success_conditions([DetectedSeveralCondition(\n            self.target_blocks, success_detecto…",
+   "constants": {
+    "FollowCondition delta_limit (非本两任务使用)": "0.01"
+   },
+   "has_stationary_condition": false,
+   "has_hysteresis": false,
+   "file": "rlbench/backend/task.py L287-L300; rlbench/tasks/pick_and_lift.py L21-L27; rlbench/tasks/stack_blocks.py L44-L50; rlbench/backend/conditions.py L43-L74, L105-L139"
+  },
+  {
+   "key": "isaaclab",
+   "status": "found",
+   "claim": "Isaac Lab 在管理器层把 time_out 类条件归为 truncated、其余归为 terminated；内置判据以位置/朝向/接触/时限为主，仓库内未找到 settle（稳定/静止）类终止实现。",
+   "group": "benchmarks",
+   "source": "https://github.com/isaac-sim/IsaacLab/blob/ebbb847ebb994c16281332e8ed08c1a09ef43ed2/source/isaaclab/isaaclab/managers/termination_manager.py#L152-L179",
+   "ref": "ebbb847ebb994c16281332e8ed08c1a09ef43ed2",
+   "quote": "    def compute(self) -> torch.Tensor:\n        \"\"\"Computes the termination signal as union of individual terms.\n\n        This function calls each termination term managed by the class and performs a logical OR operation\n        to compute the net termination signal.\n        ...\n        \"\"\"\n        # reset computation\n        self._truncated_buf[:] = False\n        self._terminated_buf[:] = False\n        # iterate over all the termination terms\n        for i, term_cfg in enumerate(self._term_cfgs):\n            value = term_cfg.func(self._env, **term_cfg.params)\n            # store timeout signal separately\n            if term_cfg.time_out:\n                self._truncated_buf |= value\n            else:\n                self._terminated_buf |= value\n            # add to episode dones\n            self._term_dones[:, i] = value\n        ...\n        # return combined termination signal\n        return self._truncated_buf | self._terminated_buf\n---\ndef time_out(env: ManagerBasedRLEnv) -> torch.Tensor:\n    \"\"\"Terminate the episode when the episode length exceeds the maximum episode length.\"\"\"\n    return env.episode_length_buf >= env.max_episode_length\n---\n        # -- check terminations\n      …",
+   "has_stationary_condition": false,
+   "has_hysteresis": false,
+   "file": "source/isaaclab/isaaclab/managers/termination_manager.py L152-L179; source/isaaclab/isaaclab/envs/mdp/terminations.py L32-L34; source/isaaclab/isaaclab/envs/manager_based_rl_env.py L239-L250, L275"
+  },
+  {
+   "key": "lerobot",
+   "status": "found",
+   "claim": "LeRobot 评测脚本的“success rate”实为各集奖励均值（每集聚合，不按成功集数计数）；环境侧可选分类器逐步过阈判成功，无静止条件、无滞回。",
+   "group": "benchmarks",
+   "source": "https://github.com/huggingface/lerobot/blob/7317d6a0d3891c3d338e7287a504b279045e3846/src/lerobot/rl/eval_policy.py#L39-L53",
+   "ref": "7317d6a0d3891c3d338e7287a504b279045e3846",
+   "quote": "def eval_policy(env, policy, n_episodes):\n    sum_reward_episode = []\n    for _ in range(n_episodes):\n        obs, _ = env.reset()\n        episode_reward = 0.0\n        while True:\n            action = transition_to_policy_action(policy_output_to_transition(policy.select_action(obs)))\n            obs, reward, terminated, truncated, _ = env.step(action)\n            episode_reward += reward\n            if terminated or truncated:\n                break\n        sum_reward_episode.append(episode_reward)\n\n    logging.info(f\"Success after 20 steps {sum_reward_episode}\")\n    logging.info(f\"success rate {sum(sum_reward_episode) / len(sum_reward_episode)}\")\n---\n    success_threshold: float = 0.5\n    success_reward: float = 1.0\n    terminate_on_success: bool = True\n\n        # Run reward classifier\n        ...\n        with torch.inference_mode():\n            success = self.reward_classifier.predict_reward(images, threshold=self.success_threshold)\n        ...\n        if math.isclose(success, 1, abs_tol=1e-2):\n            reward = self.success_reward\n            if self.terminate_on_success:\n                terminated = True",
+   "constants": {
+    "success_threshold": "0.5",
+    "success_reward": "1.0",
+    "terminate_on_success": "True",
+    "isclose abs_tol": "1e-2"
+   },
+   "has_stationary_condition": false,
+   "has_hysteresis": false,
+   "file": "src/lerobot/rl/eval_policy.py L39-L53; src/lerobot/processor/hil_processor.py L598-L602, L643, L651-L654"
+  },
+  {
+   "key": "rapier-cargo-feature",
+   "status": "found",
+   "claim": "The enhanced-determinism feature wires in simba's libm_force (force the libm transcendental implementation) and parry's enhanced-determinism feature. It does NOT pull in `pixels`; `serde-serialize` is a separate independent feature (lines 69-75), not enabled by enhanced-determinism. Same definition in rapier3d-f64 (L70), rapier2d (L78), rapier2d-f64 (L72).",
+   "group": "engines",
+   "source": "https://github.com/dimforge/rapier/blob/475caa3ff4646fd9a796b67d14116256f4962bc7/crates/rapier3d/Cargo.toml#L76",
+   "ref": "475caa3ff4646fd9a796b67d14116256f4962bc7 (branch master, 2026-12-10)",
+   "quote": "enhanced-determinism = [\"simba/libm_force\", \"parry3d/enhanced-determinism\"]",
+   "guarantee_scope": "not-claimed"
+  },
+  {
+   "key": "rapier-doc-local-determinism",
+   "status": "found",
+   "claim": "Default guarantee is local (same machine / same Rapier version / same Rust compiler repeat). Cross-computer bitwise is NOT promised by default.",
+   "group": "engines",
+   "source": "https://github.com/dimforge/rapier/blob/475caa3ff4646fd9a796b67d14116256f4962bc7/website/docs/user_guides/templates/determinism.mdx#L12-L15",
+   "ref": "475caa3ff4646fd9a796b67d14116256f4962bc7 (branch master, 2026-12-10)",
+   "quote": "By default, Rapier is **locally deterministic**, meaning that running the exact same simulation (with the **same initial conditions**) twice with the same machine, using the same version of Rapier, and the same version of the Rust compiler, will result in the exact same simulation results. However, doing this on two different computers may result in completely different results.",
+   "guarantee_scope": "same-binary"
+  },
+  {
+   "key": "rapier-doc-cross-platform",
+   "status": "found",
+   "claim": "Rapier explicitly claims a cross-platform deterministic mode (different OS/processors, exact same results), conditioned on: enhanced-determinism enabled, IEEE 754-2008 compliant targets, and transcendentals sourced from nalgebra ComplexField/RealField traits (not 0.4.sin()). enhanced-determinism cannot be combined with simd8.",
+   "group": "engines",
+   "source": "https://github.com/dimforge/rapier/blob/475caa3ff4646fd9a796b67d14116256f4962bc7/website/docs/user_guides/templates/determinism.mdx#L23-L34",
+   "ref": "475caa3ff4646fd9a796b67d14116256f4962bc7 (branch master, 2026-12-10)",
+   "quote": "It is possible to make Rapier **cross-platform deterministic**, meaning that running a simulation with two different computers (including different OS and/or different processors) will result in the exact same results. ... - The `enhanced-determinism` feature of Rapier is enabled. ... - The target platforms must strictly comply to the IEEE 754-2008 floating-points standard. This ensures that floating-point computations behave the same on all platforms. This include most modern mainstream processors as well as WASM targets.",
+   "guarantee_scope": "cross-platform"
+  },
+  {
+   "key": "rapier-doc-wasm",
+   "status": "found",
+   "claim": "The WASM/JS bindings are stated to be fully cross-platform deterministic across browsers/OS/processors.",
+   "group": "engines",
+   "source": "https://github.com/dimforge/rapier/blob/475caa3ff4646fd9a796b67d14116256f4962bc7/website/docs/user_guides/templates/determinism.mdx#L73-L77",
+   "ref": "475caa3ff4646fd9a796b67d14116256f4962bc7 (branch master, 2026-12-10)",
+   "quote": "The WASM/Typescript/JavaScript version of Rapier is fully cross-platform deterministic. This means that running the same simulation (with the **same initial conditions**) using the same version of Rapier, on two different machines (even with different browsers, operating systems, and processors, will give the exact same results.",
+   "guarantee_scope": "cross-platform"
+  },
+  {
+   "key": "rapier-librs-cfg",
+   "status": "found",
+   "claim": "lib.rs header repeats the IEEE 754-2008 cross-machine determinism claim; a compile_error enforces that simd8 and enhanced-determinism are mutually exclusive because simd8 breaks cross-platform determinism.",
+   "group": "engines",
+   "source": "https://github.com/dimforge/rapier/blob/475caa3ff4646fd9a796b67d14116256f4962bc7/src/lib.rs#L19-L22",
+   "ref": "475caa3ff4646fd9a796b67d14116256f4962bc7 (branch master, 2026-12-10)",
+   "quote": "- The ability to run a perfectly deterministic simulation on different machine, as long as they are compliant with the IEEE 754-2008 floating point standard. ... #[cfg(all(feature = \"simd8\", feature = \"enhanced-determinism\"))] core::compile_error!(\"8-lanes SIMD cannot be enabled when the `enhanced-determinism` feature is also enabled because it breaks cross-platform determinism.\");",
+   "guarantee_scope": "not-claimed"
+  },
+  {
+   "key": "simba-libm-force",
+   "status": "found",
+   "claim": "libm_force swaps the wide SIMD polynomial transcendentals for per-lane libm implementations (sin/cos/sin_cos/etc.), which is the mechanism that removes platform-dependent transcendental results. Cargo.toml maps the optional `libm` crate (package libm 0.2.15) behind this feature.",
+   "group": "engines",
+   "source": "https://github.com/dimforge/simba/blob/16a77ffd653f5842028c53681460e20386428966/src/simd/wide_simd_impl.rs#L1002-L1028",
+   "ref": "16a77ffd653f5842028c53681460e20386428966 (branch master, 2026-12-10)",
+   "quote": "libm_force = { package = \"libm\", version = \"0.2.15\", optional = true }  // Cargo.toml L37\n// sin/cos/sin_cos keep wide's SIMD polynomial by default ... and go per-lane through libm under `libm_force`. ... #[cfg(feature = \"libm_force\")] fn simd_sin(self) -> Self { self.map_lanes(<$f32 as ComplexField>::sin) }",
+   "guarantee_scope": "not-claimed"
+  },
+  {
+   "key": "parry-enhanced-determinism",
+   "status": "found",
+   "claim": "parry's enhanced-determinism additionally pulls simba/libm_force, indexmap (deterministic iteration order), and glamx libm + scalar-math backends.",
+   "group": "engines",
+   "source": "https://github.com/dimforge/parry/blob/b3c3584ce9be9bf6edb821fd7548b817087131ff/crates/parry3d/Cargo.toml#L49",
+   "ref": "b3c3584ce9be9bf6edb821fd7548b817087131ff (branch master, 2026-12-10)",
+   "quote": "enhanced-determinism = [\"simba/libm_force\", \"indexmap\", \"glamx/libm\", \"glamx/scalar-math\"]",
+   "guarantee_scope": "not-claimed"
+  },
+  {
+   "key": "box2d-readme",
+   "status": "found",
+   "claim": "Box2D README lists the bare feature label 'Cross platform determinism' (README.md L50). Neither the README nor the source states the premise (same binary / same machine / same architecture) or any conditions for this claim; there is no dedicated determinism chapter in the repo, so the cross-platform label cannot be elevated to a documented T3 bitwise guarantee. Default scalar type is single-precision float; double precision is an opt-in large-world mode (include/box2d/config.h L17-18: BOX2D_DOUBLE_PRECISION).",
+   "group": "engines",
+   "source": "https://github.com/erincatto/box2d/blob/1b7aa84014e40caeb90cd80523d08f1473a2ebbc/README.md#L50",
+   "ref": "1b7aa84014e40caeb90cd80523d08f1473a2ebbc (branch main, 2026-12-10)",
+   "quote": "- Cross platform determinism",
+   "guarantee_scope": "not-claimed"
+  },
+  {
+   "key": "box2d-contact-order",
+   "status": "found",
+   "claim": "Source-level determinism concern documented here is contact/island order reproducibility across thread counts and run-to-run; it does not state cross-platform bitwise equivalence.",
+   "group": "engines",
+   "source": "https://github.com/erincatto/box2d/blob/1b7aa84014e40caeb90cd80523d08f1473a2ebbc/src/contact.c#L19-L22",
+   "ref": "1b7aa84014e40caeb90cd80523d08f1473a2ebbc (branch main, 2026-12-10)",
+   "quote": "// Contacts and determinism\n// A deterministic simulation requires contacts to exist in the same order in b2Island no matter the thread count.\n// The order must reproduce from run to run. This is necessary because the Gauss-Seidel constraint solver is order dependent.",
+   "guarantee_scope": "same-binary"
+  },
+  {
+   "key": "physx-enhanced-determinism-chapter",
+   "status": "found",
+   "claim": "PhysX guarantees identical results between runs only for the exact same scene/order, same time-stepping, same PhysX release, on the same platform; thread count does not affect results. eENABLE_ENHANCED_DETERMINISM makes an island's result independent of other islands, at a performance cost. The stated premise is same-platform; no cross-platform bitwise claim.",
+   "group": "engines",
+   "source": "https://github.com/NVIDIAGameWorks/PhysX/blob/a2c0428acab643e60618c681b501e86f7fd558cc/physx/documentation/PhysXGuide/Manual/RigidBodyDynamics.html#L625-L628",
+   "ref": "a2c0428acab643e60618c681b501e86f7fd558cc (branch 4.1, 2026-12-10)",
+   "quote": "PhysX provides limited deterministic simulation. Specifically, the results of the simulation will be identical between runs if simulating the exact same scene (same actors inserted in the same order) using the same time-stepping scheme and same PhysX release running on the same platform. The simulation behavior is not influenced by the number of worker threads that are used. ... PxSceneFlag::eENABLE_ENHANCED_DETERMINISM, which provides additional levels of determinism. Specifically, provided the application inserts the actors in a deterministic order, with this flag raised, the simulation of an island will be identical regardless of any other islands in the scene. However, this mode sacrifices some performance to ensure this additional determinism.",
+   "guarantee_scope": "cross-machine"
+  },
+  {
+   "key": "physx-limited-determinism-cross-platform",
+   "status": "found",
+   "claim": "Explicitly NOT cross-platform bitwise: results can vary between platforms (hardware math precision, compiler instruction reordering), and can also differ across compilers or optimized/unoptimized builds on the same platform. Determinism is expected only on a given platform with identical sequence/scene/consistent timestep.",
+   "group": "engines",
+   "source": "https://github.com/NVIDIAGameWorks/PhysX/blob/a2c0428acab643e60618c681b501e86f7fd558cc/physx/documentation/PhysXGuide/Manual/BestPractices.html#L557",
+   "ref": "a2c0428acab643e60618c681b501e86f7fd558cc (branch 4.1, 2026-12-10)",
+   "quote": "The PhysX SDK can be described as offering limited determinism. Results can vary between platforms due to differences in hardware maths precision and differences in how the compiler reoders instructions during optimization. This means that behavior can be different between different platforms, different compilers operating on the same platform or between optimized and unoptimized builds using the same compiler on the same platform. However, on a given platform, given the exact same sequence of events operating on the exact scene using a consistent time-stepping scheme, PhysX is expected to produce deterministic results.",
+   "guarantee_scope": "not-claimed"
+  },
+  {
+   "key": "physx5-callback-nondeterminism",
+   "status": "found",
+   "claim": "In the current 5.x docs the only determinism-related API note is this callback caution: time-dependent callback return values introduce nondeterminism. The 5.x published site has no dedicated 'Determinism'/'Cross-Platform Determinism' chapter; tried pages: /physx/latest/, docs/GPURigidBodies.html, docs/MigrationTo51.html, and the search index (11.6 MB) which contains this single 'determinism' token.",
+   "group": "engines",
+   "source": "https://nvidia-omniverse.github.io/PhysX/physx/latest/_api_build/classPxSimulationFilterCallback.html",
+   "ref": "NVIDIA-Omniverse/PhysX main HEAD f87feb8a733d81fe168e427656bdcc11be104187; docs page fetched 2026-12-10",
+   "quote": "Return values which depend on when the callback is called during the frame will introduce nondeterminism into the simulation.",
+   "guarantee_scope": "not-claimed"
+  },
+  {
+   "key": "mujoco-reproducibility",
+   "status": "found",
+   "claim": "MuJoCo claims deterministic/reproducible pipeline (saved+reloaded state -> identical next state), but exact reproducibility is bounded to a single version and the same architecture; trajectories are likely to differ across MuJoCo versions or different operating systems. Cross-architecture / cross-OS bitwise equivalence is NOT claimed.",
+   "group": "engines",
+   "source": "https://github.com/google-deepmind/mujoco/blob/0fd1b03cd49a43a7fa7e03daad771981ce75cca8/doc/computation/index.rst#L2476-L2490",
+   "ref": "0fd1b03cd49a43a7fa7e03daad771981ce75cca8 (branch main, 2026-12-10); mirrored at mujoco.readthedocs.io/en/latest/computation/index.html",
+   "quote": "MuJoCo's simulation pipeline is entirely deterministic and reproducible -- if a state in a trajectory is saved and reloaded and :ref:`mj_step` called again, the resulting next state will be identical. ... - Exact reproducibility is only guaranteed within a **single version**, on the **same architecture**. Small numerical differences are quite common between versioned releases, for example due to code optimizations. This means that when saving an initial state and an open-loop control sequence, the resulting rolled-out trajectory will be identical within the same version, but will likely be different between MuJoCo versions or different operating systems.",
+   "guarantee_scope": "cross-machine"
+  },
+  {
+   "key": "wasm-ieee754",
+   "status": "found",
+   "claim": "Wasm floats use the IEEE 754 binary formats; arithmetic follows IEEE 754 with round-to-nearest ties-to-even; non-default directed rounding attributes are not supported; non-stop mode, FP exceptions not observable; no observable difference between quiet and signaling NaNs.",
+   "group": "engines",
+   "source": "https://webassembly.github.io/spec/core/exec/numerics.html#aux-ieee",
+   "ref": "WebAssembly 3.0, dated 2026-12-08 (page title 'Numerics — WebAssembly 3.0 (2026-12-08)')",
+   "quote": "Floating-point values are represented in the respective binary format defined by IEEE 754 (Section 3.4): ... Floating-point arithmetic follows the IEEE 754 standard, with the following qualifications: All operators use round-to-nearest ties-to-even, except where otherwise specified. ... Rounding always is round-to-nearest ties-to-even, in correspondence with IEEE 754 (Section 4.3.1).",
+   "guarantee_scope": "not-claimed"
+  },
+  {
+   "key": "wasm-fma-and-contraction",
+   "status": "found",
+   "claim": "The core spec defines an explicit `fma` operator (IEEE 754 fusedMultiplyAdd, single rounding). FMA contraction of a separate mul+add is NOT specified for regular non-relaxed ops; only the relaxed multiply-add (frelaxed_madd) may fuse or stay unfused, and the deterministic profile mandates the unfused behavior.",
+   "group": "engines",
+   "source": "https://webassembly.github.io/spec/core/exec/numerics.html#op-fma",
+   "ref": "WebAssembly 3.0, dated 2026-12-08",
+   "quote": "The function fma is the same as fusedMultiplyAdd defined by IEEE 754 (Section 5.4.1). It computes (z1 · z2) + z3 as if with unbounded range and precision, rounding only once for the final result. ... Relaxed multiply-add allows for fused or unfused results, which leads to implementation-dependent rounding behaviour. In the deterministic profile, the unfused behaviour is used.",
+   "guarantee_scope": "not-claimed"
+  },
+  {
+   "key": "wasm-nan-bitpattern",
+   "status": "found",
+   "claim": "The spec does NOT fix NaN bit patterns: NaN payload propagation is permitted but not required; non-canonical output payload is chosen non-deterministically (only the MSB is 1, remaining bits unspecified). This is a built-in source of non-bitwise-determinism at the spec level.",
+   "group": "engines",
+   "source": "https://webassembly.github.io/spec/core/exec/numerics.html#aux-nans",
+   "ref": "WebAssembly 3.0, dated 2026-12-08",
+   "quote": "Following the recommendation that operators propagate NaN payloads from their operands is permitted but not required. ... When the result of a floating-point operator ... is a NaN, then its sign is non-deterministic and the payload is computed as follows: If the payload of all NaN inputs to the operator is canonical ..., then the payload of the output is canonical as well. Otherwise the payload is picked non-deterministically among all arithmetic NaNs; that is, its most significant bit is 1 and all others are unspecified.",
+   "guarantee_scope": "not-claimed"
+  },
+  {
+   "key": "rust-codegen-target-feature",
+   "status": "found",
+   "claim": "rustc exposes LLVM target features through -C target-feature=+<feature>/-<feature>; the page defers the per-target feature list (including FMA-class features) to `rustc --print target-features`. The codegen-options page itself does not define fma semantics. On the host toolchain, target features include `aggressive-fma` and Arm FP8 fma features; no x86 `fma` semantics are documented on this page.",
+   "group": "engines",
+   "source": "https://doc.rust-lang.org/rustc/codegen-options/index.html#target-feature",
+   "ref": "Rust 1.100.1 (20ddd0171 2026-11-25), doc.rust-lang.org/rustc/codegen-options",
+   "quote": "target-feature: Individual targets will support different features; this flag lets you control enabling or disabling a feature. Each feature should be prefixed with a + to enable it or - to disable it. ... To see the valid options and an example of use, run rustc --print target-features. Using this flag is unsafe and might result in undefined runtime behavior.",
+   "guarantee_scope": "not-claimed"
+  },
+  {
+   "key": "rust-f32-mul-add",
+   "status": "found",
+   "claim": "f32::mul_add is a guaranteed fused multiply-add: IEEE 754 fusedMultiplyAdd semantics, one rounding, result guaranteed to be the rounded infinite-precision result. (Contrast with regular `*` and `+`, which are separate rounded operations.)",
+   "group": "engines",
+   "source": "https://doc.rust-lang.org/std/primitive.f32.html#method.mul_add",
+   "ref": "Rust 1.100.1 (20ddd0171 2026-11-25), doc.rust-lang.org/std/primitive.f32.html",
+   "quote": "Fused multiply-add. Computes (self * a) + b with only one rounding error, yielding a more accurate result than an unfused multiply-add. ... § Precision — The result of this operation is guaranteed to be the rounded infinite-precision result. It is specified by IEEE 754 as fusedMultiplyAdd and guaranteed not to change.",
+   "guarantee_scope": "not-claimed"
+  },
+  {
+   "key": "llvm-fastmath-contract-reassoc",
+   "status": "found",
+   "claim": "LLVM separates two unsafe rewrites: `contract` permits FMA contraction of a mul followed by an add but does NOT enable reassociation; `reassoc` permits algebraically equivalent reassociation, which may dramatically change FP results. `fast` is shorthand for all fast-math flags. Without these flags, the regular FP operations keep their normal (non-contracted, non-reassociated) semantics.",
+   "group": "engines",
+   "source": "https://llvm.org/docs/LangRef.html#fastmath",
+   "ref": "LLVM LangRef, llvm.org/docs/LangRef.html, fetched 2026-12-10",
+   "quote": "contract: Allow floating-point contraction (e.g., fusing a multiply followed by an addition into a fused multiply-and-add). This does not enable reassociation to form arbitrary contractions. For example, (a*b) + (c*d) + e can not be transformed into (a*b) + ((c*d) + e) to create two fma operations. ... reassoc: Allow algebraically equivalent transformations for floating-point instructions such as reassociation transformations. This may dramatically change results in floating-point.",
+   "guarantee_scope": "not-claimed"
+  },
+  {
+   "key": "rust-unstable-fast-math-flag",
+   "status": "not-found",
+   "claim": "Could not locate a published rustc `-Z fast-math` unstable flag. FMA contraction / reassociation in Rust are governed by the LLVM fast-math flags above and target features; do not assume a dedicated rustc fast-math switch exists.",
+   "group": "engines",
+   "source": "https://doc.rust-lang.org/rustc/unstable-options.html",
+   "ref": "Rust 1.100.1 stable (20ddd0171 2026-11-25)",
+   "quote": "not-found: the unstable-options page returns 404 in stable/beta/nightly rustdoc builds (4385-byte Not Found stub); local stable rustc rejects `-Z` as nightly-only. No `-Z fast-math` option was located in published rustc documentation.",
+   "guarantee_scope": "not-claimed"
+  },
+  {
+   "key": "mlperf-inference",
+   "status": "found",
+   "claim": "MLPerf Inference rules restrict the allowed non-determinism sources (FP operation order, random input traversal, rounding) and require fixed seeds + a deterministic mt19937 RNG, but do NOT require bitwise-identical outputs. Admission to publication is a quality gate: submitted model metrics must fall inside a percentage tolerance band relative to the reference model (e.g. 97% of reference with a 3% one-sided band; 99%/99.9% of FP32/FP16 reference). No bitwise reproducibility commitment.",
+   "group": "institutions",
+   "source": "https://github.com/mlcommons/inference_policies/blob/d3eba2f21026d868ad65cdcad2bb81e4a17ce3d3/inference_rules.adoc",
+   "ref": "sha d3eba2f21026d868ad65cdcad2bb81e4a17ce3d3 (branch master), accessed 2026-12-10",
+   "quote": "=== Non-determinism is restricted\nThe only forms of acceptable non-determinism are:\n* Floating point operation order\n* Random traversal of the inputs\n* Rounding\nAll random numbers must be based on fixed random seeds and a deterministic random number generator. The deterministic random number generator is the Mersenne Twister 19937 generator (std::mt19937). The random seeds will be announced four weeks before the benchmark submission deadline.\n\nAccuracy quality bands (examples from the benchmark table): \"97% of validated Q4_K_M reference, 3% one-sided band\"; \"99% of FP32 and 99.9% of FP32 (f1_score=90.874%)\"; \"99% of FP16 (exact match 81.9132%).\"",
+   "reproducibility_mode": "statistical-tolerance"
+  },
+  {
+   "key": "mlperf-submission-source-code",
+   "status": "found",
+   "claim": "Cross-suite General Submission Rules: a submission's source code must be sufficient to reproduce its results, and every software component needed to substantially reproduce the submission must be uniquely identified (commit hash/tag/PR/version/checksum). This is a code-and-component availability/replication gate; the rule itself states no numerical agreement (no tolerance band, no bitwise promise).",
+   "group": "institutions",
+   "source": "https://github.com/mlcommons/policies/blob/45b8b625425295cdde53c4b969149ea6c4c4d084/submission_rules.adoc",
+   "ref": "sha 45b8b625425295cdde53c4b969149ea6c4c4d084 (branch master), accessed 2026-12-10",
+   "quote": "### Source code requirements for replication\nThe source code must be sufficient to reproduce the results of the submission, given all source components specified in Section 5.11 (for Inference) or Section 5.12 (for Training) are provided in the submission repo for all Categories, including Available, Preview, and RDI. In addition, any software component that would be required to substantially reproduce the submission must be uniquely identified using one of the following methods: [source code/binary in repo, public Github repo commit hash or tag, public repo plus PR, available binary name and version, internal source control unique identifier, private binary checksum].",
+   "reproducibility_mode": "not-guaranteed"
+  },
+  {
+   "key": "mlperf-training",
+   "status": "found",
+   "claim": "MLPerf Training rules require starting-weight provenance to be reproducible (reference weights, or code/information sufficient to reproduce how weights were obtained), and explicitly recognize run-to-run evaluation variance; results are judged on reported metrics against the benchmark's accuracy target, not bitwise equality with a reference run.",
+   "group": "institutions",
+   "source": "https://github.com/mlcommons/training_policies/blob/14bc89fe00691a5181f401bd67dc242dc928b205/training_rules.adoc",
+   "ref": "sha 14bc89fe00691a5181f401bd67dc242dc928b205 (branch master), accessed 2026-12-10",
+   "quote": "For benchmarks which are defined as starting from a fixed set of weights, such as a checkpoint or backbone, the implementation should start from the weights provided in the benchmark reference definition, or if that is not posssible, provide information and code sufficient for reproducing how those starting weights were obtained. (Checklist item: \"Steps necessary for reproducing the initial set of weights, if an initial set of non-standard weights is used.\")\n\nThe rules also acknowledge evaluation non-determinism: \"LLM post training benchmark sees very high evaluation variance because eval is non-deterministic and GRPO training is very sensitive to changes,\" and allow M>N independent runs with scoring on the N consecutive runs closest to the median result.",
+   "reproducibility_mode": "statistical-tolerance"
+  },
+  {
+   "key": "neurips-checklist",
+   "status": "found",
+   "claim": "The NeurIPS Paper Checklist is a per-paper disclosure/availability gate: authors must state whether code, data, training details, error bars and compute are provided, and where. It does not define a numerical tolerance band and does not promise bitwise or tolerance-band reproduction; a 'No'/'N/A' answer is not itself grounds for rejection. Mode recorded as not-guaranteed because the checklist makes no determinism or numerical-agreement promise.",
+   "group": "institutions",
+   "source": "https://proceedings.neurips.cc/paper_files/paper/2024/file/a291dad965af9bc2e39ffeb2ca1c6dc0-Supplemental-Datasets_and_Benchmarks_Track.pdf",
+   "ref": "NeurIPS 2024 proceedings (Datasets & Benchmarks Track supplement), accessed 2026-12-10. The form is the NeurIPS Paper Checklist, introduced at NeurIPS 2021 (official blog: https://blog.neurips.cc/2021/03/26/); wording reproduced unchanged in 2024 supplements.",
+   "quote": "3. If you ran experiments (e.g. for benchmarks)...\n(a) Did you include the code, data, and instructions needed to reproduce the main experimental results (either in the supplemental material or as a URL)?\n(b) Did you specify all the training details (e.g., data splits, hyperparameters, how they were chosen)?\n(c) Did you report error bars (e.g., with respect to the random seed after running experiments multiple times)?\n(d) Did you include the total amount of compute and the type of resources used (e.g., type of GPUs, internal cluster, or cloud provider)?\n4. If you are using existing assets (e.g., code, data, models) or curating/releasing new assets... (c) Did you include any new assets either in the supplemental material or as a URL?",
+   "reproducibility_mode": "not-guaranteed"
+  },
+  {
+   "key": "pytorch-reproducibility",
+   "status": "found",
+   "claim": "PyTorch explicitly disclaims bitwise/numerical reproducibility across releases, commits, and platforms, and even between CPU and GPU with identical seeds. Reproducibility can only be sought within a specific platform, device, and PyTorch release; the doc frames determinism as an opt-in configuration that limits nondeterminism sources, not a cross-platform guarantee.",
+   "group": "institutions",
+   "source": "https://pytorch.org/docs/2.15/notes/randomness.html",
+   "ref": "PyTorch 2.15 documentation (stable redirect from https://pytorch.org/docs/stable/notes/randomness.html), Last Updated May 14 2026, accessed 2026-12-10",
+   "quote": "Completely reproducible results are not guaranteed across PyTorch releases, individual commits, or different platforms. Furthermore, results may not be reproducible between CPU and GPU executions, even when using identical seeds.",
+   "reproducibility_mode": "not-guaranteed"
+  },
+  {
+   "key": "pytorch-deterministic-algorithms",
+   "status": "found",
+   "claim": "Opt-in deterministic path: with the flag on, eligible operations use deterministic algorithms and raise an error on known-nondeterministic ops without a deterministic alternative. This is bitwise-level determinism only where a deterministic implementation exists, and only inside the same platform/device/release window that the top-level disclaimer above covers; it does not lift the cross-platform/cross-version non-guarantee.",
+   "group": "institutions",
+   "source": "https://pytorch.org/docs/2.15/notes/randomness.html",
+   "ref": "PyTorch 2.15 documentation, accessed 2026-12-10",
+   "quote": "torch.use_deterministic_algorithms() lets you configure PyTorch to use deterministic algorithms instead of nondeterministic ones where available, and to throw an error if an operation is known to be nondeterministic (and without a deterministic alternative).",
+   "reproducibility_mode": "bitwise"
+  },
+  {
+   "key": "pytorch-cublas-workspace-config",
+   "status": "found",
+   "claim": "For CUDA >= 10.2, cuBLAS workspace must be configured via the CUBLAS_WORKSPACE_CONFIG environment variable to obtain cuBLAS-level reproducibility, per NVIDIA CUDA documentation. This is a platform-side enabler for deterministic cuBLAS execution, not a PyTorch-level cross-platform bitwise guarantee.",
+   "group": "institutions",
+   "source": "https://pytorch.org/docs/2.2/notes/randomness.html",
+   "ref": "PyTorch 2.2 documentation, accessed 2026-12-10. Note: the current 2.15 stable version of this page no longer carries this sentence; it was still present in the 2.2 docs.",
+   "quote": "Furthermore, if you are using CUDA tensors, and your CUDA version is 10.2 or greater, you should set the environment variable CUBLAS_WORKSPACE_CONFIG according to CUDA documentation: https://docs.nvidia.com/cuda/cublas/index.html#cublasApi_reproducibility",
+   "reproducibility_mode": "bitwise"
+  },
+  {
+   "key": "jax-faq-is-jax-deterministic",
+   "status": "not-found",
+   "claim": "No FAQ entry titled \"Is JAX deterministic?\" (or any determinism / bitwise-reproducibility Q&A) was found in the current official JAX FAQ. Tried: (1) https://jax.readthedocs.io/en/latest/faq.html fetched 2026-12-10 - body contains zero occurrences of deterministic/bitwise/reproducibility; (2) source docs/faq.rst in jax-ml/jax @ sha 53a5d777edf99e0c369f119aeb80bb7889943f73, no determinism heading; (3) older tags jaxlib-v0.4.10, jaxlib-v0.4.20, jaxlib-v0.4.30 docs/faq.rst, same; (4) repo-wide grep of docs/ for 'Is JAX deterministic' / 'bitwise reproduc' returned no such FAQ entry. Equivalent official determinism/numerics statements were captured under jax-numerics-policy, jax-faq-jit-numerics, jax-random-key.",
+   "group": "institutions",
+   "source": "https://jax.readthedocs.io/en/latest/faq.html",
+   "ref": "accessed 2026-12-10",
+   "quote": "",
+   "reproducibility_mode": "not-guaranteed"
+  },
+  {
+   "key": "jax-numerics-policy",
+   "status": "found",
+   "claim": "JAX's official compatibility policy: exact/bitwise numerical values are NOT guaranteed - not across releases, and not even within one JAX version across accelerator platforms or with/without jit. PRNG outputs may change across versions; only the output distribution is covered by the compatibility policy. Premise caveat: unlike a same-hardware/same-XLA-version bitwise promise, JAX disclaims exact stability even on those axes; there is no official 'same hardware + same XLA version => bitwise equal' statement in the docs checked.",
+   "group": "institutions",
+   "source": "https://github.com/jax-ml/jax/blob/53a5d777edf99e0c369f119aeb80bb7889943f73/docs/api_compatibility.md",
+   "ref": "sha 53a5d777edf99e0c369f119aeb80bb7889943f73 (branch main), file docs/api_compatibility.md, section 'Numerics and randomness', accessed 2026-12-10",
+   "quote": "The *exact* values of numerical operations are not guaranteed to be stable across JAX releases. In fact, exact numerics are not necessarily stable at a given JAX version, across accelerator platforms, within or without `jax.jit`, and more.\n\nFor a fixed PRNG key input, the outputs of pseudorandom functions in `jax.random` may vary across JAX versions. The compatibility policy applies only to the output *distribution*.",
+   "reproducibility_mode": "not-guaranteed"
+  },
+  {
+   "key": "jax-faq-jit-numerics",
+   "status": "found",
+   "claim": "FAQ entry: wrapping a function in jit can change exact numerics because XLA rearranges/elides operations during compilation; floating-point arithmetic is approximate, so mathematically equivalent rewrites can yield subtly different results. Bitwise equality between op-by-op and jit-compiled execution is not promised.",
+   "group": "institutions",
+   "source": "https://github.com/jax-ml/jax/blob/53a5d777edf99e0c369f119aeb80bb7889943f73/docs/faq.rst",
+   "ref": "sha 53a5d777edf99e0c369f119aeb80bb7889943f73 (branch main), file docs/faq.rst, entry '`jit` changes the exact numerics of outputs', accessed 2026-12-10",
+   "quote": "This slight difference in output comes from optimizations within the XLA compiler: during compilation, XLA will sometimes rearrange or elide certain operations to make the overall computation more efficient. ... The difference in output comes from the fact that floating point arithmetic is only a close approximation of real math, so different ways of computing the same expression may have subtly different results.",
+   "reproducibility_mode": "not-guaranteed"
+  },
+  {
+   "key": "jax-random-key",
+   "status": "found",
+   "claim": "PRNG-level determinism: within a JAX program, a random sample is a deterministic function of its key; the same key gives the same sample, independent of execution order, call count, or device. Scope caveat from the Numerics and randomness policy above: the concrete sampled value may still differ across JAX versions (distribution-level compatibility only).",
+   "group": "institutions",
+   "source": "https://github.com/jax-ml/jax/blob/53a5d777edf99e0c369f119aeb80bb7889943f73/docs/101/random.md",
+   "ref": "sha 53a5d777edf99e0c369f119aeb80bb7889943f73 (branch main), file docs/101/random.md, accessed 2026-12-10",
+   "quote": "The sample is a deterministic function of the key: [print(random.normal(key)); print(random.normal(key))  # same key, same value - necessarily]. This means reproducibility is automatic: results depend only on the key values your program constructs, never on execution order, call counts, or which device ran what.",
+   "reproducibility_mode": "bitwise"
+  }
+ ]
+}
