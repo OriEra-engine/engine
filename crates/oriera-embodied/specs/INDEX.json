@@ -87,6 +87,13 @@
     "tabletop-4dof-pick.json"
    ],
    "tier": "official"
+  },
+  "tabletop-4dof-pick-v2": {
+   "hash": "6370fe7e8d94ba64",
+   "files": [
+    "official/tabletop-4dof-pick-v2.json"
+   ],
+   "tier": "official"
   }
  },
  "aliases": {
