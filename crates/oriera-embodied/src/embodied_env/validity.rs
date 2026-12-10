@@ -575,15 +575,25 @@ impl ResidualProbe {
             if end > blob.len() {
                 return Err("残差探针 blob 截断".to_string());
             }
-            let v = blob[*off..end]
-                .chunks_exact(4)
-                .map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]]))
-                .collect();
+            // 手写小端解码而不走 `chunks_exact(4)`：clippy 建议的
+            // `as_chunks::<4>()` 需要比 workspace 声明更新的 std，而这里
+            // 一个定长块循环就够，不必为此抬 MSRV。
+            let mut v = Vec::with_capacity(n);
+            let mut i = *off;
+            while i < end {
+                v.push(f32::from_le_bytes([
+                    blob[i],
+                    blob[i + 1],
+                    blob[i + 2],
+                    blob[i + 3],
+                ]));
+                i += 4;
+            }
             *off = end;
             Ok(v)
         };
         // v2+：阈值紧跟 dims（f32 LE）；v3 再多一个集级阈值。
-        let mut read_f32 = |off: &mut usize| -> f32 {
+        let read_f32 = |off: &mut usize| -> f32 {
             let v =
                 f32::from_le_bytes([blob[*off], blob[*off + 1], blob[*off + 2], blob[*off + 3]]);
             *off += 4;
@@ -892,7 +902,8 @@ mod tests {
         );
     }
 
-    /// Range 抽签 prop 的扫掠盒参与互穿：抽签带伸进墙里 → Intersect。    #[test]
+    /// Range 抽签 prop 的扫掠盒参与互穿：抽签带伸进墙里 → Intersect。
+    #[test]
     fn range_sweep_into_wall_is_rejected() {
         let mut g = SceneGraph::default();
         // 抽签 x 带 [1.9, 2.1]——越过 ground 半边 2.0 伸进「墙外」，

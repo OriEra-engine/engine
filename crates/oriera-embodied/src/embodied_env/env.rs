@@ -1437,8 +1437,8 @@ mod tests {
         probed.residual_probe = Some(
             ResidualProbe::parse(crate::embodied_env::RESIDUAL_PROBE_BLOB).expect("内嵌探针可解析"),
         );
-        let mut o1 = plain.reset(7);
-        let mut o2 = probed.reset(7);
+        let o1 = plain.reset(7);
+        let o2 = probed.reset(7);
         assert_eq!(o1, o2, "reset 的观测不该被探针影响");
         for step in 0..60u64 {
             let a = wiggle_policy(step);
@@ -1449,8 +1449,6 @@ mod tests {
             assert_eq!(r1.success, r2.success, "step {step}: success 变了");
             assert_eq!(r1.terminated, r2.terminated, "step {step}: terminated 变了");
             assert_eq!(r1.truncated, r2.truncated, "step {step}: truncated 变了");
-            o1 = r1.obs;
-            o2 = r2.obs;
         }
         assert_eq!(plain.fingerprint(), probed.fingerprint(), "指纹必须一致");
         assert_eq!(probed.probe_stats.scored, 60, "每步一条读数");
