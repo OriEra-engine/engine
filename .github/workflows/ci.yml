@@ -387,6 +387,33 @@ jobs:
       - name: Document number guard (W8)
         run: python scripts/check_numbers.py
 
+  # 浏览器旗舰 demo 的 wasm 同源性（架构评审 R1）：examples/15-embodied-sim
+  # vendor 里的 oriera_wasm_bg.wasm 是提交进仓的预编译产物，浏览器侧的物理/
+  # 判定/指纹全由它提供，而 CI 此前没有任何腿证明「当前源码还能重建它」。
+  # 本腿做四件事：schema 对齐（wbg-driver 的 cli-support pin 必须等于
+  # Cargo.lock 的 wasm-bindgen）→ 体积档重建 → 重打 glue → 导出面（d.ts
+  # 契约）逐符号对拍。符号面漂移即红；体积只报告不判（profile 会变）。
+  # 注意：金样指纹对拍不在本腿（它跑满 12 集、跨机浮点不一，见
+  # docs/WASM-RENDERER.md §4），留作手动/夜间腿。
+  wasm-sync:
+    if: inputs.matrix_only != true
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: wasm-sync
+      - name: Schema pin + rebuild + glue + export-surface parity
+        run: python3 scripts/wasm_sync.py --json wasm-sync.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wasm-sync
+          path: wasm-sync.json
+
   # 三出口 CI 冒烟腿（PLAN-embodied-v3 §二 #14，QA-5 + DE-2）：采集 →
   # npz → converter → selfcheck → aggregate → plot 的 Python 数据管线
   # 此前零 CI、三出口一致性靠人肉。2 集 + debug 构建（速度优先），
