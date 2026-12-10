@@ -235,13 +235,17 @@ place_success(t) =  d_obj_goal(t) < tol_place                       # 位置
 | ID | 门 | 断言（具体数字） | 类别 |
 | --- | --- | --- | --- |
 | G-01 | 同目标双跑逐位 | native 与 wasm 各自 12 集双跑：`episode_fingerprints_v2` 全等；trace `sha256` 全等 | 必备（已存在） |
-| G-02 | 容差入 contract | 改 `goal_xz_tol` 0.09 → 0.0901 后 `spec_hash != c90869dcf6a04875`；还原后相等 | 必备（待加） |
-| G-03 | trace 旁路无副作用 | 同 seed 带/不带 `--trace`：`lerobot-v21/` 逐字节相同 + `eval_report.fingerprints` 相同 | 必备（本轮已实测，待脚本化） |
+| G-02 | 容差入 contract | 改 `goal_xz_tol` 0.09 → 0.0901 后 `spec_hash != c90869dcf6a04875`；还原后相等 | report-only（已上线，`scripts/ssd_gates.py`） |
+| G-03 | trace 旁路无副作用 | 同 seed 带/不带 `--trace`：`lerobot-v21/` 逐字节相同 + `eval_report.fingerprints` 相同 | report-only（已脚本化） |
 | G-04 | 跨目标对拍 | 输出 `flip_rate`、自由段 `max|Δ|`、接触段 `max|Δd_obj_goal|`、结局一致率；`flip_rate` 劣于 1/12 时**红** | 报告 → 硬门（超限即红） |
-| G-05 | 边界样本台账 | `evidence/known-flips.json` 每条：seed/spec_hash/证据路径/review 日期；条目数 ≤ `floor(N/12)`；路径存在 | 必备（待加） |
+| G-05 | 边界样本台账 | `evidence/known-flips.json` 每条：seed/spec_hash/证据路径/review 日期；条目数 ≤ `floor(N/12)`；路径存在 | report-only（台账已建，1 条） |
 | G-06 | 静止探针 | 对 1 个成功集 + 1 个失败集跑「穿越后继续 120 tick」探针，输出 `‖v_obj‖` 与 `d_obj_goal` | 报告（SS-2 落地后升必备） |
 | G-07 | 容差量级审计 | 全部 `place` spec：`tol / r_obj ∈ [1,2]`，越界必须在 `meta.notes` 有理由 | 必备（待加，当前 `pick_place@v1` = 3.6 会**失败** → 因此先以「审计报告 + 白名单」形态上线，见 §7） |
-| G-08 | 成功率口径 | `eval_report.success_rate` == 逐集布尔均值（容差 1e-12）；`n=1` 时 MUST 标注不构成成功率 | 必备（待加） |
+| G-08 | 成功率口径 | `eval_report.success_rate` == 逐集布尔均值（容差 1e-12）；`n=1` 时 MUST 标注不构成成功率 | report-only（已脚本化；`n=1` 标注字段 `success_rate_note` 已加） |
+
+本轮把 G-02 / G-03 / G-05 / G-08 脚本化成 `scripts/ssd_gates.py`（阈值写死在脚本顶部常量，改阈值 = 改标准），
+以 `continue-on-error: true` 的 `ssd-gates` 作业进 CI：**只出指标，不让 main 变红**。升级路径不变——
+连续 3 次越过警戒线才转必备门。用法与首跑读数见 `docs/SUCCESS-OBSERVABILITY.md`。
 
 措辞注意：G-07 现在如果写成硬门会立刻红（因为 `pick_place@v1` 是 3.6 × r_obj），所以它 MUST 以
 「审计 + 白名单（`pick_place@v1` 在内）」的形式上线，`@v2` 落地后白名单清空、转硬门。这不是放宽标准，是给存量留迁移路径。
@@ -306,15 +310,15 @@ Rapier 的 wasm 绑定声明（D3）说明这条路在物理引擎层面是**被
 
 | 条款 | 现状 | 证据 | 下一步 |
 | --- | --- | --- | --- |
-| SS-1 类别声明 | 部分 | 有 `TaskKind`（Reach/PickPlace/…），但没有 `place/reach/pass-through` 这三类**判据语义**；`push@v1` 与 `pick_place@v1` 判据同构，`pass-through` 概念不存在 | 加 `class` 字段（spec 层，不动谓词），`pass_through_rate` 单列 |
+| SS-1 类别声明 | **满足（标注已加，判据未改）** | `TaskClass{Place, Reach, PassThrough}` + `Task::class()`，10 个注册 id 钉在 `task_classes_match_the_declared_table`；`counts_as_success()` 让 `pass-through` 不进成功率。标注只进 `eval_report.task_class` 与 trace 边车 meta，不进 `spec_hash`、不进指纹 | `pass_through_rate` 单列（当前无 pass-through 任务） |
 | SS-2 静止条件 | **满足（@v2）／冻结（@v1）** | `@v2`：`released_and_resting` = `gripper < release_below && still_steps >= rest_steps`，默认 0.5 / 10 tick，计数器逐 tick 复位，且有「fired 必在 rest_steps−2 之后」的用例；`@v1`：10 个 `success()` 全是瞬时谓词，66546 在 0.66 m/s 下落中被判成功 | 把「禁止新增 v1 式判据」写进评审；G-06 探针补 dwell 分布 |
 | SS-4 容差入 contract | **满足** | `SceneSpec::spec_hash` 折叠 `task.params`；`tabletop-4dof-pick.json` 的 `goal_xz_tol` 等全在 params | 补 G-02 断言 |
 | SS-5 容差量级 | **未满足** | `0.09 / 0.025 = 3.6` | `@v2` 收到 ≤ 0.05 |
 | SS-6 高度带一致 | 部分 | `goal_y_min = 0.5` = 桌面；但 0.12 带宽未被判据使用 | `@v2` 重定义 |
 | SS-7 可反证 | 部分 | 有任务单测，缺「贴边/滞回」用例 | 随 SS-3 |
-| SS-8 成功率口径 | **满足** | 按集计 success；`eval_report` 有 Wilson 与 `success_once_rate` / `success_at_end_rate` 双列 | 补 G-08 断言（字段与逐集布尔严格相等） |
-| DT-1 T1 | **满足** | native `双跑逐位一致`；wasm 12 集 PASS | 常绿 |
-| DT-2 T2 | **部分** | 自由段 2.15e-5 ✓；`flip_rate` 1/12 ✓（在限内）；接触段 0.163 m ✗ → 该集须登记例外；且 12 集里只有 66546 有 trace | 补全 12 集 trace + 台账 |
+| SS-8 成功率口径 | **满足** | 按集计 success；`eval_report` 有 Wilson 与 `success_once_rate` / `success_at_end_rate` 双列；G-08 已在 CI 上断言「`success_rate` == 逐集布尔均值」，`n=1` 带 `success_rate_note` | 把「报成功率必须带口径」写进评审清单 |
+| DT-1 T1 | **满足** | native `双跑逐位一致`；wasm 12 集 PASS；G-03 证明 `--trace` 旁路不碰数据集与指纹 | 常绿 |
+| DT-2 T2 | **部分** | 自由段 2.15e-5 ✓；`flip_rate` 1/12 ✓（在限内，`scripts/measure_flip_rate.py` 复测：identity→ulp−1 与 identity→wasm 都只有 66546 翻）；接触段 0.163 m ✗ → 已登记 `evidence/known-flips.json`（G-05 校验通过）；12 集 trace 已可一键生成 | 接触段阈值仍需 §5 的判据收紧（`@v2`） |
 | DT-3 T3 | **未满足** | en-d 实验反而让 native 翻面 | 独立里程碑 |
 
 ## 9. 附录
@@ -344,16 +348,16 @@ python3 examples/15-embodied-sim/tools/compare_traces.py --native out/det/nat/tr
 
 | 条款 | 一句话 | 现状 | 绑定门禁 |
 | --- | --- | --- | --- |
-| SS-1 | 任务 MUST 声明 place / reach / pass-through，三类判据形态不同，pass-through 不计成功率 | 部分 | — |
+| SS-1 | 任务 MUST 声明 place / reach / pass-through，三类判据形态不同，pass-through 不计成功率 | 满足（标注） | — |
 | SS-2 | place MUST 含静止条件（`rest_speed` / `rest_steps` / `release_below`），`@v1` 冻结 | 满足（@v2） | G-06 |
 | SS-3 | 进入/退出阈值 MUST 分开（滞回 `h`），成功撤销 MUST 有最小驻留 | 未满足 | — |
 | SS-4 | 容差 MUST 只在 `task.params`，MUST 改变 `spec_hash` | 满足 | G-02 |
 | SS-5 | `tol / r_obj ∈ [1,2]`，越界须在 `meta.notes` 说明；收紧走新版本 | 未满足（3.6×） | G-07 |
 | SS-6 | `goal_y_min` MUST 不低于静止高度；未使用的带宽 SHOULD 删 | 部分 | — |
 | SS-7 | 每个 success 通道 MUST 有负样本测试，SHOULD 有贴边测试 | 部分 | — |
-| SS-8 | 成功率 MUST 按集计、MUST 报样本量与误差棒、`success_once/at_end` 双列 | 满足 | G-08 |
+| SS-8 | 成功率 MUST 按集计、MUST 报样本量与误差棒、`success_once/at_end` 双列 | 满足 | G-08（report-only 上线） |
 | DT-1 | T1（同目标逐位）MUST 常绿 | 满足 | G-01、G-03 |
-| DT-2 | T2（跨目标统计一致）四条可测量条件 | 部分 | G-04、G-05 |
+| DT-2 | T2（跨目标统计一致）四条可测量条件 | 部分 | G-04、G-05（台账已建） |
 | DT-3 | T3（跨目标逐位）四个前置条件，代价已估 | 未满足 | — |
 | DT-4 | 对外表述 MUST 带级数（T1/T2），禁止无级数的「跨平台一致」 | — | 评审项 |
 
@@ -365,3 +369,4 @@ python3 examples/15-embodied-sim/tools/compare_traces.py --native out/det/nat/tr
 - `docs/GOLDEN-RECONCILIATION.md`：12 集金标账；本文 SS-8 约束它的 `success_rate` 口径。
 - `docs/BENCH-CONTRACT.md`：评测纪律（计时、容差双轨、无重试）；本文的 G-01/G-04 是它的物理侧特化。
 - `docs/CI-GATE-LEDGER.md`：门禁红灯台账；新增门（G-02/G-03/G-05/G-08）上线后在此登记。
+- `docs/SUCCESS-OBSERVABILITY.md`：G-02/G-03/G-05/G-08 的脚本用法、`success_once`/`success_at_end` 双口径、以及**用 trace 离线重算判据**（含把 `@v2` 判据套到现有 12 集上的对照）的操作手册。
