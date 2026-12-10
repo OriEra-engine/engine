@@ -1,0 +1,338 @@
+{
+  "schema": "oriera.success-recompute/1",
+  "task_id": "pick_place@v1",
+  "task_class": "place",
+  "success_criteria": "v1",
+  "terminate_on_success": false,
+  "spec_hash": "08cdbc1deb032368",
+  "reset_ulp": [
+    0,
+    0,
+    0
+  ],
+  "params": {
+    "goal_xz_tol": 0.09000000357627869,
+    "goal_y_min": 0.5,
+    "goal_y_max": 0.6200000047683716,
+    "rest_speed": 0.009999999776482582,
+    "rest_steps": 10,
+    "release_below": 0.5
+  },
+  "summary": {
+    "episodes": 12,
+    "degenerate_seeds": [],
+    "blocks_in_trace": 12,
+    "v1": {
+      "successes_once": 12,
+      "successes_at_end": 11,
+      "success_once_rate": 1.0,
+      "success_at_end_rate": 0.9166666666666666
+    },
+    "v2": {
+      "successes_once": 12,
+      "successes_at_end": 11,
+      "success_once_rate": 1.0,
+      "success_at_end_rate": 0.9166666666666666
+    },
+    "v1_vs_v2": {
+      "comparable": true,
+      "comparable_episodes": 12,
+      "flips": [],
+      "flip_rate": 0.0,
+      "note": "同轨迹双口径"
+    },
+    "spawn_in_zone_seeds": [
+      1001
+    ],
+    "excluding_spawn_in_zone": {
+      "episodes": 11,
+      "v1_successes_once": 11,
+      "v2_successes_once": 11,
+      "note": "终止模式下这些集会被当退化集重抽（`evaluate` 的 step<5 规则）"
+    },
+    "ruler_check": {
+      "still_max_mismatch": 0,
+      "ok": true,
+      "note": "still 计数与引擎记录逐 tick 对齐；非 0 说明尺子与引擎不同刻度"
+    }
+  },
+  "per_episode": [
+    {
+      "seed": 1000,
+      "degenerate": false,
+      "spawn_in_zone": false,
+      "ticks": 700,
+      "truncated_by_terminate": false,
+      "still_max_mismatch": 0,
+      "still_max_recorded": 218,
+      "v1": {
+        "once": true,
+        "at_end": false,
+        "first_step": 343,
+        "success_ticks": 101,
+        "longest_run": 101
+      },
+      "v2": {
+        "once": true,
+        "at_end": false,
+        "first_step": 420,
+        "success_ticks": 20,
+        "longest_run": 20
+      }
+    },
+    {
+      "seed": 1001,
+      "degenerate": false,
+      "spawn_in_zone": true,
+      "ticks": 700,
+      "truncated_by_terminate": false,
+      "still_max_mismatch": 0,
+      "still_max_recorded": 259,
+      "v1": {
+        "once": true,
+        "at_end": true,
+        "first_step": 0,
+        "success_ticks": 519,
+        "longest_run": 360
+      },
+      "v2": {
+        "once": true,
+        "at_end": true,
+        "first_step": 18,
+        "success_ticks": 348,
+        "longest_run": 250
+      }
+    },
+    {
+      "seed": 1002,
+      "degenerate": false,
+      "spawn_in_zone": false,
+      "ticks": 700,
+      "truncated_by_terminate": false,
+      "still_max_mismatch": 0,
+      "still_max_recorded": 259,
+      "v1": {
+        "once": true,
+        "at_end": true,
+        "first_step": 342,
+        "success_ticks": 358,
+        "longest_run": 358
+      },
+      "v2": {
+        "once": true,
+        "at_end": true,
+        "first_step": 419,
+        "success_ticks": 271,
+        "longest_run": 250
+      }
+    },
+    {
+      "seed": 1003,
+      "degenerate": false,
+      "spawn_in_zone": false,
+      "ticks": 700,
+      "truncated_by_terminate": false,
+      "still_max_mismatch": 0,
+      "still_max_recorded": 246,
+      "v1": {
+        "once": true,
+        "at_end": true,
+        "first_step": 339,
+        "success_ticks": 361,
+        "longest_run": 361
+      },
+      "v2": {
+        "once": true,
+        "at_end": true,
+        "first_step": 422,
+        "success_ticks": 255,
+        "longest_run": 237
+      }
+    },
+    {
+      "seed": 1004,
+      "degenerate": false,
+      "spawn_in_zone": false,
+      "ticks": 700,
+      "truncated_by_terminate": false,
+      "still_max_mismatch": 0,
+      "still_max_recorded": 259,
+      "v1": {
+        "once": true,
+        "at_end": true,
+        "first_step": 341,
+        "success_ticks": 359,
+        "longest_run": 359
+      },
+      "v2": {
+        "once": true,
+        "at_end": true,
+        "first_step": 421,
+        "success_ticks": 269,
+        "longest_run": 250
+      }
+    },
+    {
+      "seed": 1005,
+      "degenerate": false,
+      "spawn_in_zone": false,
+      "ticks": 700,
+      "truncated_by_terminate": false,
+      "still_max_mismatch": 0,
+      "still_max_recorded": 259,
+      "v1": {
+        "once": true,
+        "at_end": true,
+        "first_step": 341,
+        "success_ticks": 359,
+        "longest_run": 359
+      },
+      "v2": {
+        "once": true,
+        "at_end": true,
+        "first_step": 421,
+        "success_ticks": 269,
+        "longest_run": 250
+      }
+    },
+    {
+      "seed": 1006,
+      "degenerate": false,
+      "spawn_in_zone": false,
+      "ticks": 700,
+      "truncated_by_terminate": false,
+      "still_max_mismatch": 0,
+      "still_max_recorded": 259,
+      "v1": {
+        "once": true,
+        "at_end": true,
+        "first_step": 339,
+        "success_ticks": 361,
+        "longest_run": 361
+      },
+      "v2": {
+        "once": true,
+        "at_end": true,
+        "first_step": 420,
+        "success_ticks": 270,
+        "longest_run": 250
+      }
+    },
+    {
+      "seed": 1007,
+      "degenerate": false,
+      "spawn_in_zone": false,
+      "ticks": 700,
+      "truncated_by_terminate": false,
+      "still_max_mismatch": 0,
+      "still_max_recorded": 259,
+      "v1": {
+        "once": true,
+        "at_end": true,
+        "first_step": 344,
+        "success_ticks": 356,
+        "longest_run": 356
+      },
+      "v2": {
+        "once": true,
+        "at_end": true,
+        "first_step": 419,
+        "success_ticks": 271,
+        "longest_run": 250
+      }
+    },
+    {
+      "seed": 1008,
+      "degenerate": false,
+      "spawn_in_zone": false,
+      "ticks": 700,
+      "truncated_by_terminate": false,
+      "still_max_mismatch": 0,
+      "still_max_recorded": 259,
+      "v1": {
+        "once": true,
+        "at_end": true,
+        "first_step": 345,
+        "success_ticks": 355,
+        "longest_run": 355
+      },
+      "v2": {
+        "once": true,
+        "at_end": true,
+        "first_step": 420,
+        "success_ticks": 270,
+        "longest_run": 250
+      }
+    },
+    {
+      "seed": 1009,
+      "degenerate": false,
+      "spawn_in_zone": false,
+      "ticks": 700,
+      "truncated_by_terminate": false,
+      "still_max_mismatch": 0,
+      "still_max_recorded": 259,
+      "v1": {
+        "once": true,
+        "at_end": true,
+        "first_step": 345,
+        "success_ticks": 355,
+        "longest_run": 355
+      },
+      "v2": {
+        "once": true,
+        "at_end": true,
+        "first_step": 418,
+        "success_ticks": 272,
+        "longest_run": 250
+      }
+    },
+    {
+      "seed": 1010,
+      "degenerate": false,
+      "spawn_in_zone": false,
+      "ticks": 700,
+      "truncated_by_terminate": false,
+      "still_max_mismatch": 0,
+      "still_max_recorded": 259,
+      "v1": {
+        "once": true,
+        "at_end": true,
+        "first_step": 343,
+        "success_ticks": 357,
+        "longest_run": 357
+      },
+      "v2": {
+        "once": true,
+        "at_end": true,
+        "first_step": 420,
+        "success_ticks": 270,
+        "longest_run": 250
+      }
+    },
+    {
+      "seed": 1011,
+      "degenerate": false,
+      "spawn_in_zone": false,
+      "ticks": 700,
+      "truncated_by_terminate": false,
+      "still_max_mismatch": 0,
+      "still_max_recorded": 259,
+      "v1": {
+        "once": true,
+        "at_end": true,
+        "first_step": 340,
+        "success_ticks": 360,
+        "longest_run": 360
+      },
+      "v2": {
+        "once": true,
+        "at_end": true,
+        "first_step": 421,
+        "success_ticks": 269,
+        "longest_run": 250
+      }
+    }
+  ],
+  "reproduce": "./target/release/examples/embodied_sim_collect --task pick_place --episodes 12 --seed0 1000 --out out/noterm --trace out/noterm/trace.jsonl --set task.params.terminate_on_success=false --gate report\npython3 scripts/recompute_success.py --trace out/noterm/trace.jsonl --json evidence/success-recompute-noterm.json"
+}
