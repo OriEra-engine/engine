@@ -108,6 +108,10 @@ step "rust toolchain pin consistency" check_toolchain_pin
 # ── 0b. python 依赖锁：pyproject.toml ↔ uv.lock ────────────────────────
 step "python dependency lock (uv lock --check)" check_python_lock
 
+# ── 0c. run ledger 往返：写两份 manifest → 都过 → 篡改 1 字节 → 必须红 ──
+step "run ledger round-trip (manifest + verify)" \
+  "$PY" scripts/verify_run.py --selftest
+
 # ── 1. 格式：CI 每条腿第一步都是 `cargo fmt --all --check` ─────────────
 step "fmt (workspace)" cargo fmt --all --check
 
