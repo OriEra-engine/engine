@@ -249,6 +249,10 @@ pub trait Task {
     fn env_name(&self) -> &'static str;
     /// The [`TaskKind`] alias this task answers to (the pre-M0a enum).
     fn kind(&self) -> TaskKind;
+    /// 判据语义类别（SSD-1 SS-1）：`place` 要求「位置 + 静止」，`reach` 允许
+    /// 瞬时距离，`pass-through` 只作过程指标。**纯标注**——不改判据行为，
+    /// 只决定报告里怎么算数（`success_rate` 只收 place/reach）。
+    fn class(&self) -> TaskClass;
 
     /// Phase 1 draws: prop placements from `scene` and the provisional
     /// goal. Draw order (object x, object z, goal x, goal z) is part of
@@ -308,6 +312,9 @@ impl Task for ReachTask {
     }
     fn kind(&self) -> TaskKind {
         TaskKind::Reach
+    }
+    fn class(&self) -> TaskClass {
+        TaskClass::Reach
     }
 
     fn reset(&mut self, rng: &mut Lcg, scene: &SceneGraph) -> Placements {
@@ -387,6 +394,9 @@ impl Task for PickPlaceTask {
     }
     fn kind(&self) -> TaskKind {
         TaskKind::PickPlace
+    }
+    fn class(&self) -> TaskClass {
+        TaskClass::Place
     }
 
     fn reset(&mut self, rng: &mut Lcg, scene: &SceneGraph) -> Placements {
@@ -482,6 +492,9 @@ impl Task for PushTask {
     }
     fn kind(&self) -> TaskKind {
         TaskKind::Push
+    }
+    fn class(&self) -> TaskClass {
+        TaskClass::Place
     }
 
     fn reset(&mut self, rng: &mut Lcg, scene: &SceneGraph) -> Placements {
@@ -622,6 +635,9 @@ impl Task for PickPlaceTaskV2 {
     fn kind(&self) -> TaskKind {
         TaskKind::PickPlace
     }
+    fn class(&self) -> TaskClass {
+        TaskClass::Place
+    }
     fn success_criteria(&self) -> &'static str {
         "v2"
     }
@@ -703,6 +719,9 @@ impl Task for PushTaskV2 {
     fn kind(&self) -> TaskKind {
         TaskKind::Push
     }
+    fn class(&self) -> TaskClass {
+        TaskClass::Place
+    }
     fn success_criteria(&self) -> &'static str {
         "v2"
     }
@@ -782,6 +801,9 @@ impl Task for ReachTaskV2 {
     }
     fn kind(&self) -> TaskKind {
         TaskKind::Reach
+    }
+    fn class(&self) -> TaskClass {
+        TaskClass::Reach
     }
     fn success_criteria(&self) -> &'static str {
         "v2"
@@ -864,6 +886,9 @@ impl Task for StackTask {
     }
     fn kind(&self) -> TaskKind {
         TaskKind::PickPlace
+    }
+    fn class(&self) -> TaskClass {
+        TaskClass::Place
     }
     fn success_criteria(&self) -> &'static str {
         "v2"
@@ -981,6 +1006,9 @@ impl Task for BinPickTask {
     fn kind(&self) -> TaskKind {
         TaskKind::PickPlace
     }
+    fn class(&self) -> TaskClass {
+        TaskClass::Place
+    }
     fn success_criteria(&self) -> &'static str {
         "v2"
     }
@@ -1061,6 +1089,9 @@ impl Task for DrawerTask {
     }
     fn kind(&self) -> TaskKind {
         TaskKind::PickPlace
+    }
+    fn class(&self) -> TaskClass {
+        TaskClass::Place
     }
     fn success_criteria(&self) -> &'static str {
         "v2"
@@ -1154,6 +1185,9 @@ impl Task for DrawerTaskV2 {
     }
     fn kind(&self) -> TaskKind {
         TaskKind::PickPlace
+    }
+    fn class(&self) -> TaskClass {
+        TaskClass::Place
     }
     fn success_criteria(&self) -> &'static str {
         "v2"
@@ -1392,6 +1426,33 @@ pub fn task_id_from_phrase(phrase: &str) -> Option<&'static str> {
 // real logic now; this enum keeps every existing caller (tests, Python,
 // the collection CLI, the NL router) working untouched.
 // ---------------------------------------------------------------------------
+
+/// 判据语义类别（SSD-1 SS-1）。`TaskKind` 说的是「任务族」，这里说的是
+/// 「判据形态」——两者正交：`push@v1` 与 `pick_place@v1` 同属 place 类判据
+/// （位置 + 高度带），但它们物理上一个是推动、一个是抓取。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TaskClass {
+    /// 放置：位置容差 + 静止条件（`released_and_resting`）。
+    Place,
+    /// 到达：末端/机构到位的瞬时判据。
+    Reach,
+    /// 掠过：只有过程指标，**不进** success_rate（当前无任务使用）。
+    PassThrough,
+}
+
+impl TaskClass {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Place => "place",
+            Self::Reach => "reach",
+            Self::PassThrough => "pass-through",
+        }
+    }
+    /// 该类别是否计入 `success_rate`（SSD-1 SS-1：pass-through 不计）。
+    pub fn counts_as_success(self) -> bool {
+        !matches!(self, Self::PassThrough)
+    }
+}
 
 /// The lab task family — one env, three daily-driver tasks.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1857,5 +1918,39 @@ mod tests {
         let v = serde_json::to_value(p).unwrap();
         assert_eq!(v["rest_steps"], 5);
         TaskParams::canonicalize_json(&mut serde_json::json!({}));
+    }
+
+    /// SSD-1 SS-1：判据类别是**声明**，不是从 `kind` 猜的——注册表里每个 id
+    /// 都在这里钉死，改标注会被这条测试拦下。
+    #[test]
+    fn task_classes_match_the_declared_table() {
+        let expect = [
+            ("reach@v1", TaskClass::Reach),
+            ("reach@v2", TaskClass::Reach),
+            ("pick_place@v1", TaskClass::Place),
+            ("pick_place@v2", TaskClass::Place),
+            ("push@v1", TaskClass::Place),
+            ("push@v2", TaskClass::Place),
+            ("stack@v1", TaskClass::Place),
+            ("bin_pick@v1", TaskClass::Place),
+            ("drawer@v1", TaskClass::Place),
+            ("drawer@v2", TaskClass::Place),
+        ];
+        // 表与注册表必须一一对应（漏一个 id、或注册表新增没登记，都红）。
+        let mut registry: Vec<&str> = task_registry().iter().map(|e| e.id).collect();
+        registry.sort_unstable();
+        let mut table: Vec<&str> = expect.iter().map(|(id, _)| *id).collect();
+        table.sort_unstable();
+        assert_eq!(registry, table, "判据类别表与任务注册表不一致");
+
+        for (id, want) in expect {
+            let task = make_task(id, TaskParams::default()).expect(id);
+            assert_eq!(task.class(), want, "{id} 的判据类别");
+        }
+        // 三类里只有 pass-through 不进成功率（当前无任务使用，语义先钉住）。
+        assert!(TaskClass::Place.counts_as_success());
+        assert!(TaskClass::Reach.counts_as_success());
+        assert!(!TaskClass::PassThrough.counts_as_success());
+        assert_eq!(TaskClass::PassThrough.as_str(), "pass-through");
     }
 }
