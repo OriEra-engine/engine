@@ -492,6 +492,36 @@ jobs:
           python scripts/verify_episode_bundle.py \
             --bundle out/bundles/smoke-a.tar.gz \
             --manifest out/bundles/smoke-a.bundle.json
+      # 独立成功判定器（学术评审风险一）：`success` 此前只有引擎一个来源——
+      # 谓词在 tasks.rs、经 Gym 桥直传、基线是引擎自带 IK。本步用纯 Python
+      # （不 import 引擎、不依赖 Rust 工具链）从落盘的 observation.state 21 维
+      # + spec 任务参数重算区域谓词，与 eval_report 逐集对账；不一致即红，
+      # 并点名集号与余量。它证明的是「标签可被外部重算」，不是「仿真可信」。
+      - name: Independent success oracle (no engine import) — labels must match
+        run: |
+          python scripts/verify_episode_success.py --run out/smoke --json out/oracle.json
+          python - <<'PY'
+          import json, sys
+          o = json.load(open("out/oracle.json"))
+          if o["mismatches"]:
+              sys.exit(f"oracle 与引擎回执不一致：episodes {o['mismatches']}")
+          print(f"oracle 独立重算 {o['oracle_successes']}/{len(o['episodes'])} == 引擎回执")
+          PY
+      # 篡改必红：把一集的 success 标签改掉，oracle 必须点名它——否则这条门
+      # 只是在复述引擎（和 replay-bundle 的篡改门同一思路：门禁自己要先证伪）。
+      - name: Tampered label must be caught by the oracle
+        run: |
+          cp -R out/smoke out/smoke-tampered
+          python - <<'PY'
+          import json
+          p = "out/smoke-tampered/eval_report.json"
+          d = json.load(open(p))
+          d["runs"][0]["success"] = not d["runs"][0]["success"]
+          json.dump(d, open(p, "w"), ensure_ascii=False)
+          PY
+          if python scripts/verify_episode_success.py --run out/smoke-tampered --quiet; then
+            echo "oracle accepted a tampered label" && exit 1
+          fi
       - name: dataset_digest must repeat across a second collection (raw↔raw)
         run: |
           cargo run -q -p oriera-agent --example embodied_sim_collect --features rigid3d,cam,spec,urdf -- \
