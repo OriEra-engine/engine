@@ -125,7 +125,8 @@ HUD 文案（含 G-5「作业证据一律以 CLI eval_report 为准」）、导�
    重建：native 侧指纹改变（开关生效）但仍与 wasm 相差 1 ulp
    （残留怀疑 matrixmultiply gemm 内核，M1 不再深挖）。
 
-**统计口径对照（同 spec 同 seed0，12 集逐集）：**
+**统计口径对照（同 spec 同 seed0，12 集逐集）**——逐步定位（首个分歧步、逐分量
+曲线、en-d 对照实验、成功余量）见 **`docs/DETERMINISM.md`**：
 - seed band 逐集一致（含 1001 退化重抽）；
 - 成功率 wasm 10/12（83.3%）vs native 11/12（91.7%）——seed 66546 一集
   被末位噪声翻转（其余 11 集胜负一致、步数差 ≤±5）；Wilson 95% CI
