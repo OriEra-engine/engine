@@ -92,6 +92,24 @@ def judge_episode(rows: list[dict], p: dict) -> dict:
     }
 
 
+# 落盘的 episode 有 J 两种布局，取决于 `jsonl_to_lerobot_v21.py` 有没有跑过：
+# 引擎直出是 data/chunk-*/episode_XXXXXX.jsonl；转换之后 jsonl 会被归档进
+# raw_jsonl/、data/ 下换成 parquet。CI 里转换步先跑，所以这里必须两种都认，
+# 否则「本地绿、CI 红」——本脚本刻意不依赖 pyarrow。
+EPISODE_LAYOUTS = (
+    ("data/chunk-*/*.jsonl", "data/chunk（引擎直出，未转换）"),
+    ("raw_jsonl/*.jsonl", "raw_jsonl（转换后源码存档）"),
+)
+
+
+def find_episode_files(root: Path) -> tuple[list[Path], str]:
+    for pattern, label in EPISODE_LAYOUTS:
+        files = sorted(root.glob(pattern))
+        if files:
+            return files, label
+    return [], ""
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--run", required=True, help="采集输出目录（含 lerobot-v21/ 与 eval_report.json）")
@@ -108,9 +126,16 @@ def main() -> int:
         return 2
 
     p = read_params(spec_path)
-    episodes = sorted(root.glob("data/chunk-*/*.jsonl"))
+    episodes, layout = find_episode_files(root)
     if not episodes:
-        print(f"FAIL: {root} 下没有 data/chunk-*/*.jsonl", file=sys.stderr)
+        parquet = sorted(root.glob("data/chunk-*/*.parquet"))
+        msg = f"FAIL: {root} 下既没有 data/chunk-*/*.jsonl 也没有 raw_jsonl/*.jsonl"
+        if parquet:
+            msg += (
+                f"；只找到 {len(parquet)} 个 parquet——那是 v2.1 转换后的布局，"
+                "本脚本不依赖 pyarrow，请保留 raw_jsonl/ 或指向未转换目录"
+            )
+        print(msg, file=sys.stderr)
         return 2
 
     eval_path = run / "eval_report.json"
@@ -146,6 +171,7 @@ def main() -> int:
 
     if not args.quiet:
         print(f"spec: {spec_path}")
+        print(f"episodes 布局: {layout}")
         print(f"task: {p['task_id']}  tol={p['goal_xz_tol']}m  height_band=({p['goal_y_min']}, {p['goal_y_max']})")
         print(f"episodes: {total}")
         head = f"{'ep':>3} {'seed':>6} {'oracle':>7} {'engine':>7} {'first_ok':>9} {'margin_m':>9}"
@@ -173,6 +199,7 @@ def main() -> int:
             json.dumps(
                 {
                     "run": str(run),
+                    "layout": layout,
                     "spec": str(spec_path),
                     "params": p,
                     "episodes": results,
