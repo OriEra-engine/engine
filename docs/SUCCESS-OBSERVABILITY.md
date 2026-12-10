@@ -209,7 +209,7 @@ python3 scripts/ssd_gates.py --only G-02,G-08 --strict
 
 ## 7. 局限与下一步
 
-1. **v2 只能在非终止轨迹上评**：终止轨迹在首次成功处切断，缺少静止窗所需的后续 tick；v2 读数 MUST 取自 `terminate_on_success=false` 的轨迹。在终止轨迹上读 v2 分属于误用（见 3.1）。
+1. **在 v1 终止的轨迹上读 v2 分属于误用**：v1 在首次入区那一 tick 就切断轨迹，静止窗所需的后续 tick 不存在；v2 读数 MUST 取自「按 v2 自己的判据终止」的轨迹（`tabletop-4dof-pick-v2.json`），或取自 `terminate_on_success=false` 的等长轨迹（见 3.1、§9）。
 2. **非终止轨迹的退化滤器失效**：集不会「在 5 步内结束」，引擎的 `step < 5` 剔除规则不再触发；需要 spawn-in-goal 口径（前 5 tick 已在区里）单独识别并排除，汇总已给出 `excluding_spawn_in_zone` 子口径。
 3. **离线重算器只覆盖部分判据**：目前覆盖 place 族的区判据 + 释放/静止两半；`drawer` 的 `pull_distance`、`push` 的 `ever_holding` 等半边判据还没进重算器。**加新任务族 MUST 先扩重算器**，再在该族上跑离线对照；重算器没覆盖的判据，离线读数 MUST NOT 对外引用。
 4. **本轮不做「是否切 v2」的决策**：不动判据、不定阈值；本文的双口径对照与 `flip_rate` 证据是下一步的输入。是否把对外成功率口径切到 v2 形态，按 SSD-1 §7.2 与 SS-2 的迁移路径单独评审。
@@ -219,3 +219,144 @@ python3 scripts/ssd_gates.py --only G-02,G-08 --strict
 - `docs/STANDARD-SUCCESS-AND-DETERMINISM.md`：判据契约、门禁表、gap 表与术语定义的唯一来源；本文不重复其调研内容。
 - `docs/DETERMINISM.md`：seed 66546 的逐步归因与 en-d 对照实验，是 G-04 / G-05 与 `flip_rate` 读数的数据来源。
 - `evidence/`：本文所有读数的机器可读证据，schema 分别为 `oriera.success-recompute/1`、`oriera.flip-rate/1`、`oriera.ssd-gates/1`、`oriera.known-flips/1`。
+
+## 9. v2 决策实验（2026-12-10）：并排 flip_rate、12 集对照、跨目标
+
+本节是把 §3 的三把尺子套到「`pick_place@v2` 能不能当对外口径」这一个问题上的一次完整测量。证据：`evidence/pick-place-v2-decision.json`（schema `oriera.pick-place-v2-exp/1`）。
+
+### 9.1 边界：v2 是新任务族，v1 一字未动
+
+- v2 有自己的 spec（`crates/oriera-embodied/specs/official/tabletop-4dof-pick-v2.json`）与 `spec_hash = 6370fe7e8d94ba64`，`pick_place@v1` 的 spec、锚、指纹 MUST 保持逐字节不变；本轮核过：`spec_hash` 仍是 `c90869dcf6a04875`，12 集 `eval_report` 逐集步数与 `evidence/flip-rate-pick-place.json` 一致。
+- 判据代码本来就是两族并存（`PickPlaceTask` / `PickPlaceTaskV2`，`crates/oriera-embodied/src/embodied_env/tasks.rs`），本轮 MUST NOT 新增或修改任何谓词与阈值；所有改动都在「怎么量」与「怎么报」上。
+- v2 的锚尚未单独立账（`scripts/reanchor_golden.py` 目前只认 `pick_place` 一份锚），见 §9.8。
+
+### 9.2 v1 / v2 差异表
+
+| 维度 | `pick_place@v1` | `pick_place@v2` |
+| --- | --- | --- |
+| 判据表达式 | `obj_in_zone`（瞬时：`d_obj_goal < tol && y_min < y < y_max`） | `obj_in_zone && released_and_resting` |
+| 静止窗 | 无 | `still_steps >= rest_steps`（10 tick）、`gripper < release_below`（0.5） |
+| 是否有「松爪」条件 | 无（握着也算成功） | 有（`grip < 0.5` 才可能成功） |
+| 终止时刻 | 首次 `obj_in_zone` 为真的 tick | 首次 v2 为真的 tick（松爪 + 入区 + 静止窗满三件同时成立） |
+| `rest_speed` | 不使用 | 0.01 m/s（逐 tick 速度低于它才累加静止计数） |
+| 容差 | `goal_xz_tol 0.09`、`goal_y ∈ (0.5, 0.62)` | 完全沿用（本轮 MUST NOT 动） |
+| `spec_hash` | `c90869dcf6a04875` | `6370fe7e8d94ba64` |
+| 上报的 `success_criteria` | `v1` | `v2`（`eval_report.success_criteria` 与 trace 边车 meta 都报任务自身口径；`protocol.success_criteria` 仍是协议口径 `v1`） |
+
+两族的**策略完全相同**：脚本基线（`examples/embodied_sim_collect.rs` 的相位机 / wasm 的 `baseline_action`）只看「手臂该去哪」，不看成功规则。因此 v1 与 v2 的轨迹在同一个 seed 上必须逐 tick 一致，差别只出现在「哪一 tick 判成功、什么时候停」。
+
+### 9.3 并排 flip_rate（同一批 seed）
+
+参照格是各自引擎的 identity 格；12 集固定为 `1000, 66538..66548`（下称 A 集）。为什么必须固定成 A 集见 §9.5。
+
+| 扰动族 | v1 成功率 | v1 翻转集 | v1 `flip_rate` | v2 成功率 | v2 翻转集 | v2 `flip_rate` |
+| --- | --- | --- | --- | --- | --- | --- |
+| identity（0 ulp，参照） | 11/12（0.9167） | ∅ | 0.000 | 11/12（0.9167） | ∅ | 0.000 |
+| reset 三轴 +1 ulp | 11/12 | ∅ | 0.000 | 11/12 | ∅ | 0.000 |
+| reset 三轴 −1 ulp | 10/12 | {66546} | 0.0833 | 10/12 | {66546} | 0.0833 |
+| 跨目标（wasm，不同浮点求值顺序） | 10/12 | {66546} | 0.0833 | 10/12 | {66546} | 0.0833 |
+| 换构建（`-C target-cpu=native`） | 11/12 | ∅ | 0.000 | 11/12 | ∅ | 0.000 |
+
+四组扰动里 v1 与 v2 的成功集、翻转集、`flip_rate` **逐格相等**，且都未越 G-04 警戒线（`1/12 = 0.0833`）。v2 没有新增翻转；也没有一集被它救回来。
+
+### 9.4 12 集逐集对照
+
+**同一轨迹**（`terminate_on_success=false`，12 集 `1000..1011`，v1/v2 在同一份 trace 上离线打分）：
+
+| seed | v1 首成功 tick | v2 首成功 tick | 多等（tick） | 松爪 tick | 静止窗（tick） | 判定时 `still` | 是否翻转 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 1000 | 343 | 420 | 77 | 405 | 14 | 10 | 否 |
+| 1001（spawn-in-goal） | 0 | 18 | 18 | — | — | 10 | 否 |
+| 1002 | 342 | 419 | 77 | 405 | 13 | 10 | 否 |
+| 1003 | 339 | 422 | 83 | 405 | 16 | 10 | 否 |
+| 1004 | 341 | 421 | 80 | 405 | 15 | 10 | 否 |
+| 1005 | 341 | 421 | 80 | 405 | 15 | 10 | 否 |
+| 1006 | 339 | 420 | 81 | 405 | 14 | 10 | 否 |
+| 1007 | 344 | 419 | 75 | 405 | 13 | 10 | 否 |
+| 1008 | 345 | 420 | 75 | 405 | 14 | 10 | 否 |
+| 1009 | 345 | 418 | 73 | 405 | 12 | 10 | 否 |
+| 1010 | 343 | 420 | 77 | 405 | 14 | 10 | 否 |
+| 1011 | 340 | 421 | 81 | 405 | 15 | 10 | 否 |
+
+读法：「多等」= v2 首成功 tick − v1 首成功 tick，73–83 tick 之间；「松爪 tick」是成功之前最后一次 `grip` 从 ≥0.5 掉到 <0.5 的下降沿，12 集全部落在 405（同一相位机，与 seed 无关）；「静止窗」= 首成功 tick − 松爪 tick，12–16 tick，比 `rest_steps = 10` 多出来的 2–6 tick 是松爪后方块还在微动、静止计数被反复复位的那一段。**没有一集因为「多等了 10 个 tick」从成功变失败或反过来。**
+
+**端到端**（各自按自己的判据终止，同一批 A 集 seed）：
+
+| seed | v1 结果 / 步数 | v2 结果 / 步数 | 是否翻转 |
+| --- | --- | --- | --- |
+| 1000 | 成功 / 344 | 成功 / 421 | 否 |
+| 66538 | 成功 / 73 | 成功 / 419 | 否 |
+| 66539 | 成功 / 340 | 成功 / 423 | 否 |
+| 66540 | 成功 / 345 | 成功 / 418 | 否 |
+| 66541 | **失败 / 700** | **失败 / 700** | 否 |
+| 66542 | 成功 / 342 | 成功 / 421 | 否 |
+| 66543 | 成功 / 348 | 成功 / 421 | 否 |
+| 66544 | 成功 / 338 | 成功 / 421 | 否 |
+| 66545 | 成功 / 340 | 成功 / 422 | 否 |
+| 66546 | 成功 / 342 | 成功 / 419 | 否 |
+| 66547 | 成功 / 341 | 成功 / 420 | 否 |
+| 66548 | 成功 / 343 | 成功 / 418 | 否 |
+
+`66541` 是抓取本身失败（700 tick 内方块从未入区），两族同时失败——静止窗救不回一个没抓住的集。
+
+### 9.5 集合口径陷阱：v2 的 12/12 不是「更准」
+
+用 `--seed0 1000 --episodes 12` 直接跑 v2 spec 会得到 **12/12**，而 v1 是 11/12。这两个数**不可比**：
+
+- v1 的课程集会退化重抽：seed `1001` 在 step 1 就入区成功，被 `step < 5` 规则判为「生成即入区」并剔除，重抽到 `66538..66548`；
+- v2 最早也要等静止窗（`1001` 在 v2 下是 step 19 才成功），`19 >= 5` 不再触发剔除，于是 `1001` 留在了集里，`66538..66548` 一次也没被抽到；
+- 结果：v2 的课程集是 `1000..1011`（含一个 spawn-in-goal 集），v1 的课程集是 `1000, 66538..66548`（不含它）。
+
+因此：
+
+1. 报「v2 成功率」时 MUST 说明用的是哪个集；跨族比较 MUST 固定 seed 集合（本节全部用 A 集）。
+2. v2 在自己那个集上 `ulp ±1` 两组扰动都是 0 翻转（12/12），但那个集既含 spawn-in-goal、又不含翻转易感集 `66546`，**`flip_rate = 0.000` MUST NOT 被引用为「v2 更稳」的证据**。
+3. 这条副作用本身是切 v2 的前置条件，见 §9.7 迁移路径第 1 条。
+
+### 9.6 跨目标：wasm 侧一个真 bug，以及它的修复
+
+第一次用 wasm glue 跑 v2 spec 时整集纹丝不动：700 tick、`ee` 恒 `[0.4878, 0.5753, 0]`、`cube` 恒 `[0.1598, 0.5249, -0.0562]`、速度全 0、`still` 虚增到 700、reward 恒 −0.204/tick、`success=false`。同一 glue 跑 v1 spec 完全正常（seed 1000 → 344 步成功）。
+
+根因在 `crates/oriera-wasm/src/core.rs` 的 `SimCore::baseline_action`：
+
+```rust
+// 改前
+if self.env.task_id() != "pick_place@v1" { return None; }
+```
+
+脚本基线的门禁被写成了**判据版本 id**，而不是**任务族**。v2 spec 因此拿到空动作集，环境照常步进但没有任何力矩——一个「冻住的仿真」在 v2 判据下还会让 `still` 计数一路涨，只在「方块恰好生成在区里」时才会判成功。这是静默退化，不是报错，MUST 当缺陷处理。
+
+修复只改这一类判断，不动任何判据：
+
+```rust
+// 改后
+if !self.env.task_id().starts_with("pick_place@") { return None; }
+```
+
+v1 路径逐位不变，实测复核：seed 1000 仍是 344 步、`fp_v2 = 11670307030126929583`（改前改后同值）。
+
+修好后 wasm 侧的 v2 读数（A 集，`glue` 由本次源码重建，vendor 目录里的 glue 未动）：
+
+- v2 10/12，翻转集 `{66546}`——与 v1 的跨目标翻转集完全相同；
+- seed `66546` 在 v2 spec 与 v1 spec 下是**同一条轨迹**（两侧 `fp` 都是 `14360577835134782900`），两族都判失败：跨目标翻面的原因是方块物理上落到区外，静止窗无从补救。
+- v2 的 wasm 步数与 native 逐集差 ≤ 1 tick（如 `66539` native 423 / wasm 422），属于跨目标浮点求值顺序的正常差，不改变结局。
+
+### 9.7 结论与迁移路径
+
+**判断：v2 的 `flip_rate` ≤ v1（四组扰动 + 换构建全部并列相等），12 集逐集不损失（同 seed 上结局完全相同）。→ 可以切。**
+
+但「可以切」只说明 v2 不更差，不说明它更好：本轮没有任何一集因为静止窗而从失败变成功。切的价值在于语义（成功必须「放稳了」），不在于稳定性。
+
+迁移路径（按此顺序执行，否则会出现静默变集）：
+
+1. **先改退化滤器**：把「`step < 5` 即判生成即入区」换成物理判据（前 5 个 tick 已在区内 / `spawn_in_zone`）。不改这一步就切 v2，课程集会在切换当天从 `1000,66538..66548` 变成 `1000..1011`，`1001` 会以一个 19 步的 spawn-in-goal 集计入成功（§9.5）。
+2. **对外报表切 v2**：`success_rate` 用 v2 口径，`success_once` / `success_at_end` 双列保留（SS-8 不变）。
+3. **v1 冻结为历史**：v1 spec、锚、指纹一律不动，报表里标注「历史口径 v1」，用于回溯旧数据；MUST NOT 再新增 v1 式瞬时判据。
+4. **CI 加 v2 门**：`ssd-gates` 里的 G-04 对拍与 12 集重算改成 v2 spec 跑一遍（report-only 转必备按 SSD-1 §6 的「连续 3 次」升级路径），G-08 断言双列口径；`known-flips.json` 把 v2 的 `{66546}` 按同一条登记（同一物理原因，不新增条目）。
+5. **重立金标账**：步数分布从 340 量级变到 420 量级（+约 77 tick / 集），`success_ticks` 从几十变成 1（终止语义），`docs/GOLDEN-RECONCILIATION.md` 需要按 v2 重出一版。
+
+### 9.8 本轮未做 / 下一轮
+
+1. **v2 的单独立锚没做**：`scripts/reanchor_golden.py` 现在硬接 `pick_place` + `embodied_fingerprints.v2.json`，要给它扩 `--spec` / `--anchor` 与「新锚 bootstrap」才能落 `embodied_fingerprints.pick_place_v2.json`。在此之前 v2 没有自己的金标锚，MUST NOT 对外宣称 v2 已入金标。
+2. **vendor glue 未重生成**：§9.6 的修复在源码里，`examples/15-embodied-sim/vendor/oriera/` 的 glue 仍是旧构建；下次按 `docs/WASM-RENDERER.md` §2 重打时一并带上。本节的跨目标读数是用按本次源码现打的 glue 测的，这一点在引用数字时必须说明。
+3. **静止判据的黑暗面**：`still` 只问「速度低于 `rest_speed`」，不问「有没有被驱动过」。§9.6 那个冻结仿真之所以危险，正是因为一个不动的方块天然满足静止条件；`min_separation = 0.12 >= goal_xz_tol = 0.09` 目前挡住了「生成即入区」的情形，但这条依赖是隐式的，SS-7 的可反证用例应当把它钉住。
