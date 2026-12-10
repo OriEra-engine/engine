@@ -58,16 +58,62 @@ def sh(cmd: list[str], **kw) -> subprocess.CompletedProcess:
     return subprocess.run(cmd, cwd=REPO, text=True, capture_output=True, **kw)
 
 
-def lock_wasm_bindgen_version() -> str | None:
+def lock_wasm_bindgen_version() -> tuple[str | None, str]:
+    """(版本, 出处或取不到的原因)。
+
+    `Cargo.lock` 在本仓库是被忽略的（.gitignore:3），CI checkout 里根本没有；
+    即便有，wasm-bindgen 只随 wasm32 目标引入，宿主解析的 lock 里也常常没有
+    这一条。所以这里把"没有"和"有但没这条"分开说清楚，交给调用方决定降级，
+    而不是直接判整条腿红。
+    """
     lock = REPO / "Cargo.lock"
     if not lock.exists():
-        return None
+        return None, "没有 Cargo.lock（.gitignore 忽略了它，CI checkout 不带）"
     with lock.open("rb") as fh:
         data = tomllib.load(fh)
     for pkg in data.get("package", []):
         if pkg.get("name") == "wasm-bindgen":
-            return pkg.get("version")
-    return None
+            return pkg.get("version"), "Cargo.lock"
+    return None, "Cargo.lock 里没有 wasm-bindgen 条目（它只在 wasm32 目标下引入）"
+
+
+def metadata_wasm_bindgen_version() -> tuple[str | None, str]:
+    """按 wasm32 平台过滤的解析结果——浏览器侧真正编译的那一版。
+
+    比读 lock 更权威：就算 lock 被删/被忽略，`cargo metadata` 也会按当前
+    manifest 重新解析出同一版本。拿不到（没装 cargo / 离线且无缓存）就返回
+    原因，由调用方降级为"跳过"。
+    """
+    proc = sh(
+        [
+            "cargo",
+            "metadata",
+            "--format-version",
+            "1",
+            "--filter-platform",
+            "wasm32-unknown-unknown",
+        ]
+    )
+    if proc.returncode != 0:
+        return None, f"cargo metadata 失败：{proc.stderr.strip().splitlines()[-1:] or '未知'}"
+    try:
+        meta = json.loads(proc.stdout)
+    except json.JSONDecodeError as exc:
+        return None, f"cargo metadata 输出不是 JSON：{exc}"
+    for pkg in meta.get("packages", []):
+        if pkg.get("name") == "wasm-bindgen":
+            return pkg.get("version"), "cargo metadata (wasm32)"
+    return None, "cargo metadata 的 wasm32 解析里没有 wasm-bindgen（oriera-wasm 没被解析到？）"
+
+
+def resolved_wasm_bindgen_version() -> tuple[str | None, str]:
+    ver, src = lock_wasm_bindgen_version()
+    if ver:
+        return ver, src
+    alt, alt_src = metadata_wasm_bindgen_version()
+    if alt:
+        return alt, f"{alt_src}（fallback：{src}）"
+    return None, f"{src}；{alt_src}"
 
 
 def driver_pin() -> str | None:
@@ -116,17 +162,30 @@ def main() -> int:
     report: dict = {"repo": str(REPO), "checks": {}, "failures": []}
     fails = report["failures"]
 
-    # A. schema 对齐
-    lock_ver, pin = lock_wasm_bindgen_version(), driver_pin()
-    report["checks"]["schema"] = {"cargo_lock_wasm_bindgen": lock_ver, "wbg_driver_pin": pin}
-    if not lock_ver or not pin:
-        fails.append("读不到 Cargo.lock 的 wasm-bindgen 版本或 wbg-driver 的 pin")
+    # A. schema 对齐。这一段的职责是"尽早、指名地说出错配"，不是"没证据就判死"：
+    # 解析不到版本时明确记录原因并跳过，真正的错配会在 B 段重建 glue 时立刻炸
+    # （wbg-driver 会以 bindgen-format schema 错拒收），不会漏。
+    lock_ver, ver_src = resolved_wasm_bindgen_version()
+    pin = driver_pin()
+    report["checks"]["schema"] = {
+        "cargo_lock_wasm_bindgen": lock_ver,
+        "wbg_driver_pin": pin,
+        "resolved_from": ver_src,
+    }
+    if pin is None:
+        fails.append(
+            "tools/wbg-driver/Cargo.toml 里没有 wasm-bindgen-cli-support 依赖——"
+            "这条腿失去了对齐基准，补上 pin 再来"
+        )
+    elif lock_ver is None:
+        report["checks"]["schema"]["skipped"] = ver_src
+        print(f"[A] schema-pin 跳过：{ver_src}；driver 钉 {pin}（错配会在 B 段重建时暴露）")
     elif lock_ver != pin:
         fails.append(
-            f"schema 错配：Cargo.lock wasm-bindgen={lock_ver} 而 wbg-driver 钉 {pin}；"
-            f"把 tools/wbg-driver/Cargo.toml 改成 \"={lock_ver}\" 再重跑"
+            f"schema 错配：解析到 wasm-bindgen={lock_ver}（{ver_src}）而 wbg-driver 钉 {pin}；"
+            f'把 tools/wbg-driver/Cargo.toml 改成 "={lock_ver}" 再重跑'
         )
-    print(f"[A] wasm-bindgen: lock={lock_ver} driver={pin}")
+    print(f"[A] wasm-bindgen: resolved={lock_ver} driver={pin} from={ver_src}")
 
     # B. 重建
     if args.skip_build:
