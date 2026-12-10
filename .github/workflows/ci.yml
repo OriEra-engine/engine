@@ -378,6 +378,12 @@ jobs:
       - run: pip install pyyaml
       - name: LayerManifest gate
         run: python scripts/check_manifests.py
+      # ARCHITECTURE.md §2 规则 1「只准向下依赖」此前只有人工 review 在守
+      # （Cargo resolver 只防环、check_manifests 只看契约 ID）。这条门读
+      # 每个 crate 的 [dependencies]，向上边即红；[dev-dependencies] 的
+      # 向上边只 warn（repo 有先例：render 的 dev-dep genai 造占位资产）。
+      - name: Layer direction gate (ARCHITECTURE §2 rule 1)
+        run: python scripts/check_layers.py
       - name: Document number guard (W8)
         run: python scripts/check_numbers.py
 
