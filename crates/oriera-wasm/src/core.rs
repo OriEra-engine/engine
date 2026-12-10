@@ -587,8 +587,16 @@ impl SimCore {
     /// since reset), read off the last observation. `None` when the
     /// spec is not the 4-DoF + gripper preset family or the task is not
     /// pick_place (the browser falls back to its JS policy).
+    ///
+    /// The gate is the **task family**, not a criteria version: the scripted
+    /// phases only know where to move the arm, they never look at the success
+    /// rule. Gating on the exact id `pick_place@v1` made any new criteria
+    /// variant (`pick_place@v2`) return an empty action list, which froze the
+    /// whole episode (arm and cube static, 0 reward, still counter climbing
+    /// for free) — measurement would then compare a live v1 against a dead
+    /// v2 instead of reporting the same policy under two rules.
     pub fn baseline_action(&self, step: u64) -> Option<Vec<f32>> {
-        if self.env.task_id() != "pick_place@v1" {
+        if !self.env.task_id().starts_with("pick_place@") {
             return None;
         }
         let arm = self.ik.as_ref()?;
