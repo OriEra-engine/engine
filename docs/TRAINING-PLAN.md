@@ -1,0 +1,360 @@
+# 本机训练清单（TRAINING-PLAN）— M1 16GB / 无 CUDA
+
+> 目标：让 Rust 引擎跑"虚拟真实场景"，首要指标是 **连续性 / 物理一致性 / 可解释性 / 可回溯性**。
+> 本文回答一个问题：**在这台机器上，到底该训哪些小模型、能训到什么程度。**
+> 全部数字为本机实测（torch 2.15.0 / CPU 或 MPS，数据来自 `embodied_sim_collect` 的 12 集 · 4196 transitions），
+> 复跑命令见文末。先说结论，再逐项展开。
+
+---
+
+## 0. 结论先行
+
+| 判断 | 依据（实测） |
+|---|---|
+| **能训、且该先训**：一万到百万参数级的 MLP / 1D-CNN，CPU 就够 | BC 72.7k 参数 200 epoch = **2.9s（CPU）**、5.2s（MPS）；残差模型 78.1k = 1.6s（CPU） |
+| **MPS 在 60 万参数以下是负收益** | 72.7k：CPU 14.7 ms/epoch vs MPS 26.2；539k：43.2 vs 44.5（打平）；2.13M：137.0 vs 104.8（MPS 快 24%） |
+| **ACT（lerobot 默认策略）技术上能跑、工程上不划算** | 实测 **51.61M 参数**，batch 4 / 240×320 图像：CPU 426 ms/步，MPS 179 ms/步（22.3 samples/s）。12 集 × 100 epoch ≈ **5.3 小时**；5 万帧 × 100 epoch ≈ **63 小时** |
+| **不该在本机碰**：Diffusion Policy / VLA / 3DGS 重建 / LLM 微调 | 参数 1B 量级或需要 CUDA；与"连续性/可解释"四指标也不是同一层要解决的问题 |
+| **数据不是瓶颈，算力才是** | 采集吞吐实测 **10,755 steps/s**（12 集 0.4s）；扩到 1000 集是分钟级的事 |
+
+一句话：**这台机器适合训"能解释世界的模型"（残差、相位、策略），不适合训"能画世界的模型"。**
+
+**D1–D3 已完成一轮实测（§7）**，结论有两条是负面的，必须写在最前面：
+
+- **D1 成立**：残差探针 22,677 参数、CPU 59.1 s 训完、接进 `validity.rs` 且 report-only，产物带六元组、一条命令复现。
+- **D3 不成立**：**一阶残差探针在原理上测不出参数扰动**（三轴 × 13 档，真实信号 0.006–0.044 ≤ 模型噪声 0.033–0.056，SNR ≤ 1）。它**不进 CI 当门禁**，只保留为"域漂移指示器"。
+- **替代仪器已实测**（§7.4）：把观测量从"单步残差"换成 **PD 参数辨识**，零训练成本，`mass`/`dt` 在 j0 上比值 1.000 → 0.703 → 0.382 单调可分。
+
+---
+
+## 1. 引擎侧的形状与接口（训练的第一性约束）
+
+| 项 | 值 | 出处 |
+|---|---|---|
+| 观测 `observation.state` | **21 维**：q(4) qd(4) gripper ee_xyz(3) obj_rel(3) goal_rel(3) holding obj_height dist_ee_obj | `crates/oriera-embodied/src/embodied_env.rs:93-115` |
+| 动作 `action` | **5 维**：`tgt_j0..tgt_j3` + gripper（目标角，位置控制） | `crates/oriera-embodied/src/embodied_env.rs:118-124` |
+| 控制频率 | dt = 0.0167 s（60 Hz），单集 ≤ 700 步 | `spec` / `eval_report.dt` |
+| 任务谓词 | `d_obj_goal < goal_xz_tol(0.09)` 且 `0.5 < obj_height < 0.62` | `crates/oriera-embodied/src/embodied_env/tasks.rs:435-439` |
+| 失败相位（规则版） | `failure_phase@v1`，规则分类一集属于哪个失败相位 | `crates/oriera-embodied/src/eval.rs:430-436, 579, 628` |
+| 几何有效性门 | 互穿/支撑/可达三道门 | `crates/oriera-embodied/src/embodied_env/validity.rs` |
+| 推理后端 | `oriera-infer` 只有 provider/健康检查，**没有 ONNX Runtime 执行器** | `crates/oriera-infer/src/`（ONNX 在 ROADMAP 2027 H2） |
+
+> 注意：**obs 里已经含 `goal_rel_*`**，所以"目标条件策略"不需要新网络——同一个 MLP 换更宽的随机化采集就成立。这是省掉一整个模型的便宜事。
+
+---
+
+## 2. 训练清单（按"先跑通最小闭环 → 补齐 → 可选"）
+
+### M0-a · 行为克隆策略（BC-MLP）｜最小闭环，必做
+
+| 项 | 内容 |
+|---|---|
+| **干什么** | 用采集数据学 `21 → 5` 的映射，替换 `dls-ik` 脚本基线，把"采集→训练→回灌评测"这条链在自己机器上走通 |
+| **补哪个缺口** | 学习型策略位是空的：`baselines/pick_place/act-lerobot.yaml` 仍是 `status: placeholder`，`results/reference/*` 11 份结果 `method` 全是 `dls-ik`（学术评审风险一、评委 Q2 都指这条） |
+| **规模** | 72,709 参数（2×256 SiLU → 5）；可扩到 539k（3×512） |
+| **张量** | 入 `(B, 21)`，出 `(B, 5)`；若要时序上下文改 `(B, 21×K)`（K=2~4 帧） |
+| **数据从哪来** | `cargo run -p oriera-agent --example embodied_sim_collect --features rigid3d,cam,spec,urdf -- --task pick_place --episodes 200 --out out/bc` —— **现有脚本直接产**，无需转换（`scripts/train_tiny_models.py` 直接读 jsonl） |
+| **M1 能不能真跑** | 能，实测：200 epoch（12 集 3776 训练样本）**CPU 2.9s / MPS 5.2s**；holdout MSE **0.00415**；扩到 200 集（约 7 万样本）约 **50s CPU / 90s MPS** |
+| **验收** | ① 留出集 action MSE < 0.01（当前 0.0041）；② 闭环成功率：用 `scripts/oriera_gym.py` 的 Gymnasium 桥按固定 12 seed 注入策略动作，成功率 ≥ dls-ik 的 11/12 的 70%（首版目标 ≥ 8/12）；③ 与 `scripts/verify_episode_success.py` 的独立判定一致 |
+| **可回溯对齐** | 权重 `sha256:16`（脚本已输出）+ `engine_commit` + `spec_hash` + 训练集 `core_digest`（`scripts/episode_bundle.py`）+ `seed` + torch 版本 + device —— 六元组写进 `weights.manifest.json`，缺一项不算交付 |
+
+### M0-b · 前向动力学残差模型（Residual-MLP）｜最小闭环第二件，必做
+
+| 项 | 内容 |
+|---|---|
+| **干什么** | 学 `(obs_t, action_t) → Δobs`，把"预测残差"变成**连续性/物理一致性的在线度量**；残差按 obs 维度分解后，就是"世界从哪一维开始不物理"的可解释证据 |
+| **补哪个缺口** | 引擎只有**几何**有效性门（`embodied_env/validity.rs` 的互穿/支撑/可达），没有**动力学**一致性探针；`run_ledger` 能回放、但不判"这一步像不像真的" |
+| **规模** | 78,101 参数（26→2×256→21） |
+| **张量** | 入 `(B, 26)` = obs21 ⊕ action5；出 `(B, 21)` = Δobs |
+| **数据从哪来** | 同一批采集，逐帧 `(s, a, s')` 天然存在，零额外成本 |
+| **M1 能不能真跑** | 能，实测：100 epoch **CPU 1.6s / MPS 2.1s**，holdout MSE **0.0024**（≈ 每维残差 RMS 0.049，与动作量级一致） |
+| **验收** | ① holdout 残差 RMS < 0.06；② **跨后端探针**：用原生 CLI 数据训、在浏览器 wasm 数据上测，残差分布不显著右移（这是"同一份物理"的统计证据）；③ 把残差序列与 `run_ledger` 的逐帧 `state_hash` 对齐落盘，超阈值即点名 tick |
+| **可回溯对齐** | 残差曲线作为 run 的附属产物（每集一份 `residual.jsonl`，首行写权重哈希与数据集摘要），进 `episode_bundle` 一起打包 |
+
+### M1-a · 失败相位分类器（Phase-1DCNN）｜补齐"可解释性"，第二位
+
+| 项 | 内容 |
+|---|---|
+| **干什么** | 输入一集 21×T 序列，输出失败相位（approach / grasp / lift / transport / place / ok），把规则版 `failure_phase@v1` 变成**可学习、可对比、可回归测试**的判据 |
+| **补哪个缺口** | 现有规则分类在 `eval.rs:430-436`（`FAILURE_PHASE_SCHEME_V1`），规则一改 scheme 就得升版；学习版可给出"哪一相位最不确定"的置信度，这是规则给不出的 |
+| **规模** | ~0.1M（1D-CNN 3 层，或 GRU-64） |
+| **张量** | 入 `(B, T=700, 21)`（padding+mask），出 `(B, 6)` |
+| **数据从哪来** | 标签可直接用现有规则器产：`embodied_sim_baseline --failure-phases` / 采集侧 `--failure-phases`（`eval.rs:579`），**不需要人工标注** |
+| **M1 能不能真跑** | 能。同量级模型实测 20~45 ms/epoch；700 步序列的 1D-CNN 约为 MLP 的 3~5 倍，即 **~0.1s/epoch**，100 epoch ≈ 10s |
+| **验收** | 与规则版 `failure_phase@v1` 的一致率 ≥ 90%，分歧样本逐条人工复核；不确定性（熵）与"残差模型的分步误差"正相关 |
+| **可回溯对齐** | 相位预测与规则相位**双写**进回执（不覆盖规则），版本号 `phase_model@v1` + 权重哈希 |
+
+### M2-a · 视觉编码器（小 CNN）｜可选，只在需要图像输入时做
+
+| 项 | 内容 |
+|---|---|
+| **干什么** | 把 `--cam` 采的 RGB 帧压成 32~64 维 latent，接在 M0-a 前面做"看图操作"；也是将来 sim2real 的前置 |
+| **补哪个缺口** | L5 渲染有相机 spec（`--cameras-from-spec`），但没有任何视觉表征学习；`oriera-infer` 也无图像输入路径 |
+| **规模** | 0.3~2M（4 层 conv + 全局池化） |
+| **张量** | 入 `(B, 3, 240, 320)` 或 `(B, 3, 64, 64)`，出 `(B, 64)` |
+| **数据从哪来** | `embodied_sim_collect --cam`（已有，产 PNG 帧 + depth） |
+| **M1 能不能真跑** | 能但慢：ACT 的图像主干实测 MPS 179 ms/步（batch 4，含 51.6M 全模型）；纯小 CNN 预计 **20~60 ms/步**。240×320 建议降到 64×64 再训 |
+| **验收** | latent 上线性探针的 `obj_height` 回归 R² > 0.9；与状态策略拼起来后闭环成功率不下降 |
+| **可回溯对齐** | 同 M0-a 六元组 + 相机 spec 的 `scene_fp` |
+
+---
+
+## 3. 明确不做（本机）
+
+| 不做 | 原因（实测/事实） |
+|---|---|
+| ACT / Diffusion Policy 全量训练 | 51.61M 参数，MPS 22.3 samples/s；12 集 × 100 epoch 就 5.3 h，扩到 5 万帧是 63 h。**留作"有云卡时的对照实验"**，本机只保留一次前向验证（已做） |
+| VLA / 任何 1B 级模型 | 16GB 统一内存装不下训练态（权重+优化器+激活 ≥ 8~12GB），且与四指标不同层 |
+| 3DGS / NeRF 重建训练 | `docs/3DGS-PIPELINE.md:44` 明确仅 Windows+CUDA 实测；本机无 CUDA |
+| spec 生成类 LLM 微调（LoRA） | 数据只有 12 条 spec；且 `oriera-agent` 的规则解析已经够用，收益不抵成本 |
+| 端到端 RL（PPO）当主线 | `baselines/pick_place/ppo-sb3.yaml` 记录 vanilla PPO 在 pick_place 上 **0%**；本机只能跑 reach 的玩具验证 |
+
+---
+
+## 4. 训练产物怎么回到引擎（不写进报告就是空谈）
+
+```
+采集(CLI) ─► jsonl ─► train_tiny_models.py ─► weights.pt + weights.manifest.json
+                                                   │
+                                    torch.onnx.export (opset 17)
+                                                   ▼
+                                          model.onnx ─► [缺口] oriera-infer 无 ONNX EP
+```
+
+- **现状**：`crates/oriera-infer` 只有 provider 适配与健康检查，没有 ONNX Runtime 执行器（ROADMAP 2027 H2 才排"端侧 ONNX Runtime"）。所以本阶段的模型**先用 Python 桥（`scripts/oriera_gym.py`）闭环验证**，Rust 侧只认 manifest，不认权重。
+- **要补的一刀（建议进 P2）**：`oriera-infer` 加 `onnx` feature + `ort` 依赖，加载 `model.onnx`，输入 21 维、输出 5 维；用同一份 12 seed 跑原生与 ONNX 两条路径，成功率差 ≤ 1 集才允许切换。
+
+---
+
+## 5. 复现命令（本机，全部实测过）
+
+```bash
+# 0) 环境（uv 0.13.13 可用；venv 约 947MB，含 lerobot 0.7.0）
+cd ~/Developer/oriera && uv venv .venv-train --python 3.13
+uv pip install --python .venv-train/bin/python torch numpy pyyaml
+uv pip install --python .venv-train/bin/python "lerobot==0.7.0"   # 只为对照 ACT，主线不需要
+
+# 1) 采一批数据（12 集 0.4s，吞吐 10,755 steps/s）
+cd ~/Developer/oriera/engine
+cargo run -q --release -p oriera-agent --example embodied_sim_collect \
+  --features rigid3d,cam,spec,urdf -- --task pick_place --episodes 200 --seed0 1000 --out out/bc
+
+# 2) M0-a 策略 / M0-b 残差（默认 MPS；小模型请用 --device cpu，更快）
+~/Developer/oriera/.venv-train/bin/python scripts/train_tiny_models.py \
+  --run out/bc --model bc       --epochs 200 --device cpu --json out/bc.json
+~/Developer/oriera/.venv-train/bin/python scripts/train_tiny_models.py \
+  --run out/bc --model residual --epochs 100 --device cpu --json out/residual.json
+
+# 3) 独立判定（标签复核，与引擎无关）
+python3 scripts/verify_episode_success.py --run out/bc --json out/oracle.json
+```
+
+---
+
+## 6. 与"可回溯"的对齐口径（每个产物必须带六元组）
+
+| 字段 | 从哪来 | 为什么必须有 |
+|---|---|---|
+| `engine_commit` | `git rev-parse HEAD` | 权重只对某个引擎版本有意义（观测定义会变） |
+| `spec_hash` | `spec_json()` / `oriera_spec.json` | 场景变了，策略就不成立 |
+| `dataset_core_digest` | `scripts/episode_bundle.py` 产出的 bundle.json | 训练集可被第三方逐字节复核 |
+| `seed` | 训练脚本 `--seed` | 让"同一个模型"可重训 |
+| `weights_sha256` | 脚本已输出前 16 位 | 权重可对账，不被悄悄替换 |
+| `toolchain`（torch/device） | 脚本自动记录 | 浮点结果与设备相关，换机重训要能解释差异 |
+
+缺任一项的产物，按 `docs/FOUNDATION.md` 的口径就不算"可回溯交付"。
+
+---
+
+## 7. D1–D3 实测记录（2026-12-10 · Apple M1 / 16GB / 无 CUDA）
+
+> 本节只写**跑出来的数**，不写计划。原始读数：`evidence/residual-train.json`、
+> `evidence/probe-sweep.json`、`evidence/pd-identify.json`，
+> 程序侧口径见 `crates/oriera-embodied/assets/residual_probe_v1.meta.json`（以它为准）。
+
+### 7.0 数据纪律：训练集与金标必须种子隔离
+
+第一版直接用金标 12 集（seed 1000 / 66538–66548）训残差模型——**这是数据泄漏**：
+12 集里 10 集进了训练集，留出集只剩 2 集，任何"检测能力"都是自证。
+
+最终定死的分工：
+
+| 用途 | 种子带 | 规模 | 说明 |
+|---|---|---|---|
+| 训练 | `--seed0 20000 --episodes 300 --protocol paper@v1` | 699 集 / 107,311 transitions（训练 101,235 + 留出 5,776） | 成功率 95%，8 集"物体离台滚地板"的失败流形 |
+| 评测 | `--seed0 1000 --episodes 12`（金标） | 12 集 / 4,196 transitions | 11/12 成功；**只在标定冻结之后碰一次** |
+
+域掩码（`domain_mask()`，训练与打分共用同一份定义）：`holding` 翻转、
+`|Δobj_height| > 0.02 m/step`、`obj_height < 0.45 m` 三类转移**不计分**，只计
+`mode_switch` / `ballistic`。理由是这 21 维观测里没有接触力、没有物体速度与姿态——
+这是**物理可观测性边界**，不是事后挑告警。
+
+### 7.1 D1 · M0·b 残差探针：已落地（report-only）
+
+| 项 | 实测值 |
+|---|---|
+| 结构 | `(obs21 ⊕ action5) = 26 → 128 → 128 → 21`，SiLU，输出 **Δobs** |
+| 参数 | **22,677** |
+| 训练 | CPU，300 epoch，**59.1 s**（197 ms/epoch，513,856 samples/s），batch 256，lr 1e-3 |
+| 留出集 | 归一化 MSE **0.3173**（带 `--balance-floor 8` 加权，补失败流形） |
+| 阈值 | `alert_rms = 2.19`、`alert_median = 0.11`；标定式 `max(1.5×p995, mean+4σ)` / `2×max(逐集中位数)`，**在碰金标之前冻结** |
+| 资产 | `assets/residual_probe_v1.bin`，91,116 B，blob v3（阈值随权重进头部，Rust 不硬编码） |
+| 跨语言 | numpy 前向 vs Rust 前向最大偏差 **5.72e-06**（归一化空间），夹具用训练集真实转移 |
+| 接线 | `validity.rs` 第四道检查；`env.rs` 在 `step` 末尾按域过滤后打分 |
+
+**report-only 的机器证明**：单测 `residual_probe_is_report_only` 开/关探针各跑 60 步，
+obs / reward / success / terminated / truncated / 状态指纹**逐位相同**——探针不改任何执行路径，
+也不碰 success 谓词（`dls-ik` 的成功判定仍由 `eval.rs` 原逻辑给出）。
+
+三个在迭代中修掉的真 bug（都会让结论失真，记下来免得重犯）：
+
+1. 打分曾把"反归一化后的预测"与"归一化后的真值"相减 → 阈值算成 6.25/7.94 全错；改为**统一在归一化空间**。
+2. 阈值原本硬编码在 Rust 常量里（两处必然漂）→ 改为随权重进 blob，Rust 侧 `ProbeThresholds::default()` 直接读。
+3. 对拍夹具原用合成输入，归一化把 ee/obj 维 σ 压到 1e-4 量级导致 1e5 级外推（rms 106582）→ 改用训练集真实转移，并写进 meta。
+
+复现（一条命令）：
+
+```bash
+~/Developer/oriera/.venv-train/bin/python scripts/train_residual_probe.py \
+  --run /tmp/probe-band3 --holdout 15 --epochs 300 --balance-floor 8 --device cpu \
+  --out evidence/residual-train.json
+```
+
+六元组（写进 `meta.json` + 训练 evidence，缺一项不算交付）：
+`engine_commit 73939b3` · `spec_hash c90869dcf6a04875` ·
+`dataset_core_digest 3013b5b2…2961` · `seed 0` ·
+`weights_sha256 a2bde738…994f` · `toolchain python3.13.18/torch2.15.0/cpu/numpy2.2.6`。
+
+### 7.2 D2 · 误报：集级 0/12，但**不能当通过证据**
+
+金标 12 集、当前 blob、`--gate report`：
+
+| 口径 | 结果 |
+|---|---|
+| 集级（`median_rms > 0.11`） | **0 / 12 不一致** |
+| 逐转移（`rms > 2.19`） | **11 / 3,645 = 0.30%**，`alert_rate 0.0030` |
+| 告警分布 | 11 条**全部**落在 seed 66541（唯一失败集，域内 241 条），其余 11 集 0 条 |
+| 逐集 `median_rms` | 0.0326 – 0.0559（失败集 0.0557） |
+| 域过滤计数 | `mode_switch` 22、`ballistic` 529 |
+
+**限定必须写清**：这个"0 误报"是在"检测器对扰动几乎不报警"的前提下拿到的（见 §7.3）。
+一个从不报警的检测器当然 0 误报——所以 D2 的通过**不构成 D3 的证据**，两者要分开读。
+真正有意义的读法是：逐转移告警是**集内锁定**的（只在失败集出现），这支持它当"这段回放不正常"的指示器，
+不支持它当"参数漂了"的检测器。
+
+### 7.3 D3 · 扰动注入：**不通过（已停，不进 CI）**
+
+三轴 × 13 档，全部在金标 12 集上跑（每档 12 集，`--gate report`）：
+
+| 配置 | 域内转移 | 逐转移告警 | 不一致集 | 逐集 median 区间 | 逐集均值 of mean |
+|---|---|---|---|---|---|
+| **normal** | 3,645 | **11** | **0** | 0.0326–0.0559 | 0.0875 |
+| mass ×1.02 / ×1.05 / ×1.10 | 4,094 / 3,747 / 3,753 | 2 / 0 / 0 | 0 / 0 / 0 | 0.0319–0.0644 … 0.0349–0.0518 | 0.0709 / 0.0618 / 0.0624 |
+| mass ×2.00 | 3,606 | 14 | 0 | 0.0432–0.0755 | 0.1282 |
+| density ×1.05 / ×1.10 / ×1.25 / ×2.00 | 3,744 / 3,739 / 4,096 / 3,987 | 0 / 0 / 2 / 14 | 0 / 0 / 1 / 1 | … 0.0303–0.1383 | 0.0671 / 0.0694 / 0.0712 / 0.1293 |
+| friction −0.15 / −0.30 / **+0.30** / −0.60 | 3,737 / 4,799 / 4,110 / 3,985 | 0 / 3 / 2 / 0 | 0 / 0 / 0 / 0 | 0.0284–0.1047 | 0.0637 / 0.0770 / 0.0687 / 0.0851 |
+| dt ×1.005 / ×1.02 / ×1.05 / ×1.30 | 3,593 / 3,609 / 4,102 / 3,737 | 0 / 7 / 0 / 0 | 0 / 0 / 0 / 1 | … 0.0297–0.1195 | 0.0718 / 0.0776 / 0.0758 / 0.1082 |
+
+三条判据全部失败：
+
+1. **逐转移告警数不可分**：标称集本身 11 条，mass200 14 条、dens200 14 条、dt102 7 条、fric−0.30 3 条——
+   扰动幅度提高一个量级，告警数与"正常"仍在同一区间里。
+2. **集级不一致是擦阈值**：dt×1.30 命中 66540、dens×1.25 命中 66546、dens×2.0 命中 66541——
+   **每次只 1 集、且命中集互不相同**，标称集 0 集。这不是检测，是随机抖动。
+3. **真实信号 ≤ 模型噪声（决定性）**：在同一 seed 下直接比"正常 vs 扰动"的 Δobs 差异
+   （除以各维 σ，逐集中位数再平均）：
+
+| 扰动 | 闭环信号 | 开环信号（`--excite`） |
+|---|---|---|
+| mass ×1.10 / ×2.00 | 0.0213 / 0.0438 | 0.0013 / 0.0117 |
+| friction −0.30 / −0.60 | 0.0065 / 0.0104 | 0.0000 |
+| dt ×1.05 / ×1.30 | 0.0269 / 0.0297 | 0.0009 / 0.0038 |
+| density ×1.25 / ×2.00 | 0.0036 / 0.0082 | 0.0000 |
+
+模型自身在标称数据上的残差中位数是 **0.033–0.056**。也就是说扰动带来的真实差异
+**比模型的误差还小**，SNR ≤ 1 —— 这不是"模型不够大"，是**观测量选错了**，
+加到 100 万参数也分不开。
+
+**为什么单步残差看不见**：开环激励下 mass ×2.0 的**累积偏差达 0.303 rad**（同一 seed、逐集最大 |Δq|），
+而它的**逐转移** Δ 差异只有 0.0117σ。信号不在"一步之内"，在"漂移的累积"里。
+一阶残差模型结构上只能看到前者。
+
+**开环对照查清了上次的"信号全 0"**：那次是比对脚本把 `/tmp/probe-x-*` 当 `/tmp/probe-*` 配对
+产生的空结果（目录前缀 bug），不是引擎问题；修正后开环信号如上表，仍 ≤ 噪声。
+
+**顺带暴露一条设计事实**（见 §7.4 的辨识数据）：`--excite` 段上 `density` 与 `friction`
+的三档扰动与标称**逐位相同**。原因不是 bug——无接触时摩擦不作用于机械臂链，
+密度只改被操作物体，而开环正弦轨迹从不接触方块。所以：
+
+> **一种激励协议覆盖不了三个轴**：`mass`/`dt` 是自由空间可观测的，`friction`/`density` 必须在
+> `holding == true` 的接触段上测。任何"全轴一次扫"的验收设计本身就不成立。
+
+**处置（按约定执行）**：D3 判不通过 → **不接 CI 门禁、不写进 success 谓词、不用它出任何"通过"结论**。
+探针代码保留（report-only，已有单测锁定不干扰执行路径），定位下调为**域漂移指示器**——
+它的可靠能力是：离台失败集逐集 median 0.80 vs 正常 0.03–0.06（20×），这个量级是能用的。
+
+### 7.4 下一步（建议）：把观测量换成 PD 参数辨识 —— **零训练成本**
+
+引擎的驱动律是已知的（`rigid3d` 的 kp/kd 伺服），所以不必用神经网络去逼近它，直接回归参数：
+
+```
+每步观测: q, qd, cmd(=action)      qdd ≈ (qd[t+1] − qd[t]) / dt
+最小二乘: qdd = a·(cmd − q) + b·qd     →  a = kp/I,  b = −kd/I     （每关节一路）
+```
+
+12 集、每集 700 步、4 关节——一次 `lstsq`，毫秒级，**不训练任何模型，不需要 torch**。
+实测（`evidence/pd-identify.json`，开环激励段，比值相对标称）：
+
+| 配置 | j0 | j1 | j2 | j3 |
+|---|---|---|---|---|
+| normal | 1.000 | 1.000 | 1.000 | 1.000 |
+| mass ×1.10 | **0.703** | 1.003 | 1.050 | 0.969 |
+| mass ×2.00 | **0.382** | 0.093* | 0.390 | 1.835* |
+| dt ×1.05 | **0.801** | 1.213 | 1.137 | 0.952 |
+| dt ×1.30 | **0.938** | 1.526 | 1.115 | 1.317 |
+| density ×2.00 | 1.000 | 1.000 | 1.000 | 1.000 |
+| friction −0.30 | 1.000 | 1.000 | 1.000 | 1.000 |
+
+\* j1/j3 在 mass ×2.0 上是回归病态（激励能量集中在 j0 附近），需要加 Tikhonov 正则或只用 j0。
+
+**为什么这条路对齐四指标**：
+
+- **可解释**：`a`、`b` 是物理量（等效增益、等效阻尼），不是黑箱分数；超限时能直接说"j0 的 kp/I 掉了 62%"。
+- **可回溯**：`a`、`b` 与 `state_hash_from_v1(fp, kp, kd, mass_scale)` 里记录的 kp/kd/mass **直接可比**——
+  引擎自己声明跑在什么动力学上，辨识结果要么吻合（一致性通过），要么点名偏差。
+- **零训练成本**：无权重、无 seed、无工具链漂移，只需六元组里的 `engine_commit` + `spec_hash` + `dataset_core_digest`。
+
+**落地顺序（不改现有 report-only 约定）**：
+① 先在 `scripts/` 加一个离线辨识脚本，用金标 12 集验证 j0 判据在 mass±10% / dt±5% 上的**分离度**；
+② 达标后把同一回归做成 `validity.rs` 的第五道检查（仍 report-only，输出 `a/b` per joint 与偏差百分比）；
+③ 接触轴（friction/density）单独在 `holding == true` 的转移段做辨识，**不与自由空间段混算**。
+
+### 7.5 本轮复跑命令（全部实测过）
+
+```bash
+cd ~/Developer/oriera/engine
+
+# 采集（金标 12 集；注意 --gate report 必须空格写法）
+CARGO_NET_OFFLINE=true cargo run -q --release -p oriera-agent --example embodied_sim_collect \
+  --features rigid3d,cam,spec,urdf -- --task pick_place --episodes 12 --seed0 1000 \
+  --out /tmp/gold-normal --probe --gate report
+
+# 扰动档（示例：质量 ×2 / 步长 ×1.3 / 摩擦 −0.6 / 密度 ×2）
+... --out /tmp/gold-mass200  --probe --gate report --mass-scale 2.0
+... --out /tmp/gold-dt130    --probe --gate report --dt-scale 1.30
+... --out /tmp/gold-fricn060 --probe --gate report --friction-delta -0.60
+... --out /tmp/gold-dens200  --probe --gate report --density-scale 2.0
+
+# 开环激励段（查"单步残差看不见、累积能看见"）
+... --out /tmp/probe-x-normal --probe --excite --gate report
+
+# 测试（本次全绿）
+CARGO_NET_OFFLINE=true cargo test -q -p oriera-embodied --features rigid3d,cam,spec,urdf
+CARGO_NET_OFFLINE=true cargo test -q -p oriera-agent   --features rigid3d,cam,spec,urdf
+cargo fmt --check
+```
+
+**测试结果**：`oriera-embodied` 158 + 11 + 4 + 6 + 12 + 2 = **193 passed / 0 failed**（2 ignored 为既有）；
+`oriera-agent` **106 + 1 + 4 + 4 passed / 0 failed**；`cargo fmt --check` 干净。
+断线前那次失败已定位并修掉：`probe_stats_accumulate_and_cap_alerts` 仍在用 v2 的
+`ProbeThresholds { alert_rms }` 构造，缺 `alert_median` 字段（v3 迁移遗留），补字段后通过。

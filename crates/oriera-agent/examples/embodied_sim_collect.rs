@@ -522,9 +522,22 @@ struct Args {
     /// `oriera.scene/1`：每集 initial/final 两帧 + 整包摘要）。派生物，
     /// 不进 dataset 摘要、不影响轨迹与指纹。
     scene_graph: bool,
+    /// `--probe`：接动力学一致性残差探针（report-only，TRAINING-PLAN
+    /// M0·b）。只写 `<out>/probe_report.json`，不改数据集/回执/success。
+    probe: bool,
+    /// `--excite`：开环激励协议（复用 `Policy::Smoke` 的正弦跟踪，
+    /// 动作**不看观测**）。闭环 PD 会把参数扰动大部分吃掉，开环才把它
+    /// 显出来——D3 的对照实验用这个开关。
+    excite: bool,
+    /// `--mass-scale` / `--density-scale` / `--friction-delta` /
+    /// `--dt-scale`：确定性物理扰动（D3 扰动注入）。全部缺省 = 恒等。
+    mass_scale: f32,
+    density_scale: f32,
+    friction_delta: f32,
+    dt_scale: f32,
 }
 
-const USAGE: &str = "--task/--phrase/--spec/--set/--episodes/--seed0/--seed/--no-validity/--cam/--no-cam/--cameras-from-spec/--out/--runs-root/--lerobot-v3/--export/--migrate/--validate/--urdf/--urdf-robot/--urdf-gripper/--mesh-base/--mesh-package/--urdf-mount/--urdf-mount-rpy/--dump-robot-spec/--protocol/--gate/--verify-determinism/--fingerprints/--failure-phases/--scene-graph/--sanitize/--force/--help（--help 看分节说明）";
+const USAGE: &str = "--task/--phrase/--spec/--set/--episodes/--seed0/--seed/--no-validity/--cam/--no-cam/--cameras-from-spec/--out/--runs-root/--lerobot-v3/--export/--migrate/--validate/--urdf/--urdf-robot/--urdf-gripper/--mesh-base/--mesh-package/--urdf-mount/--urdf-mount-rpy/--dump-robot-spec/--protocol/--gate/--verify-determinism/--fingerprints/--failure-phases/--scene-graph/--probe/--excite/--mass-scale/--density-scale/--friction-delta/--dt-scale/--sanitize/--force/--help（--help 看分节说明）";
 
 /// `--export FMT[,FMT]` → whether npz was requested. `parquet` is
 /// refused with the converter route (no parquet crate in Rust — the
@@ -664,6 +677,12 @@ fn parse_args() -> Args {
         out_given: false,
         failure_phases: false,
         scene_graph: false,
+        probe: false,
+        excite: false,
+        mass_scale: 1.0,
+        density_scale: 1.0,
+        friction_delta: 0.0,
+        dt_scale: 1.0,
     };
     let mut it = std::env::args().skip(1);
     while let Some(arg) = it.next() {
@@ -859,6 +878,32 @@ fn parse_args() -> Args {
             "--sanitize" => a.sanitize = true,
             "--scene-graph" => a.scene_graph = true,
             "--force" => a.force = true,
+            "--probe" => a.probe = true,
+            "--excite" => a.excite = true,
+            "--mass-scale" => {
+                a.mass_scale = it
+                    .next()
+                    .and_then(|v| v.parse().ok())
+                    .unwrap_or_else(|| fail("--mass-scale 需要一个数（如 1.05）"))
+            }
+            "--density-scale" => {
+                a.density_scale = it
+                    .next()
+                    .and_then(|v| v.parse().ok())
+                    .unwrap_or_else(|| fail("--density-scale 需要一个数（如 1.10）"))
+            }
+            "--friction-delta" => {
+                a.friction_delta = it
+                    .next()
+                    .and_then(|v| v.parse().ok())
+                    .unwrap_or_else(|| fail("--friction-delta 需要一个数（如 -0.30）"))
+            }
+            "--dt-scale" => {
+                a.dt_scale = it
+                    .next()
+                    .and_then(|v| v.parse().ok())
+                    .unwrap_or_else(|| fail("--dt-scale 需要一个数（如 1.02）"))
+            }
             "--failure-phases" => a.failure_phases = true,
             "--out" => {
                 a.out = it
@@ -938,6 +983,41 @@ struct RunResult {
     /// P2 `--failure-phases` 信号（保留集按抽签序，与 `rows` 一一对齐）。
     /// 只在开关下折叠；不给开关恒为空（默认路径不读任何额外通道）。
     signals: Vec<PhaseSignals>,
+    /// 探针读数（保留集按抽签序，与 `rows` 一一对齐）。`--probe` 关闭时
+    /// 恒为空——默认路径不读、不算、不写。
+    probe: Vec<ProbeEp>,
+}
+
+/// 一集的动力学一致性读数（report-only；`scored=0` = 未接线/读回集）。
+#[derive(Debug, Clone, Default)]
+struct ProbeEp {
+    seed: u64,
+    scored: u64,
+    alerts: u64,
+    mean_rms: f32,
+    median_rms: f32,
+    max_rms: f32,
+    argmax_step: u64,
+    mode_switch: u64,
+    ballistic: u64,
+    inconsistent: bool,
+}
+
+impl ProbeEp {
+    fn snapshot(seed: u64, st: &oriera_agent::embodied_env::ProbeStats) -> Self {
+        Self {
+            seed,
+            scored: st.scored,
+            alerts: st.alerts,
+            mean_rms: st.mean_rms(),
+            median_rms: st.median_rms(),
+            max_rms: st.max_rms,
+            argmax_step: st.argmax_step,
+            mode_switch: st.mode_switch,
+            ballistic: st.ballistic,
+            inconsistent: st.inconsistent(&oriera_agent::embodied_env::ProbeThresholds::default()),
+        }
+    }
 }
 
 // ===================== episode 级 checkpoint/resume（P1-A1） =====================
@@ -1540,9 +1620,29 @@ fn collect(
     mut io: Option<&mut CollectIo>,
 ) -> Result<RunResult, String> {
     let mut env = make_env_with_cameras(spec, args)?;
+    // 确定性扰动（D3）：恒等时与不设逐位相同；非恒等时写进 randomization
+    // receipt（`perturb=…`），因此"被扰动的跑"自带痕迹。
+    env.perturbation = oriera_agent::embodied_env::PhysicsPerturbation {
+        mass_scale: args.mass_scale,
+        density_scale: args.density_scale,
+        friction_delta: args.friction_delta,
+        dt_scale: args.dt_scale,
+    };
+    // 第四道检查（report-only）：`--probe` 才接线。资产解析失败 ⇒ 明确
+    // 报错而不是静默降级成"没有探针"（诊断跑的读数不能假装存在）。
+    if args.probe {
+        env.residual_probe = Some(
+            oriera_agent::embodied_env::ResidualProbe::bundled()
+                .cloned()
+                .ok_or_else(|| {
+                    "内嵌残差探针无法解析（assets/residual_probe_v1.bin）——重跑 scripts/train_residual_probe.py".to_string()
+                })?,
+        );
+    }
+    let mut probe_rows: Vec<ProbeEp> = Vec::new();
     // P1-B1：策略随 robot 走——`--urdf-robot` 导入构型 = settle+跟踪
     // smoke；预设 4 轴臂 = 解析 IK 脚本（金标路径逐位不动）。
-    let strat = Policy::for_env(&env, args.urdf_robot.is_some())?;
+    let strat = Policy::for_env(&env, args.urdf_robot.is_some() || args.excite)?;
     let idx = ObsIdx::from_layout(env.obs_layout());
     // Dataset metadata derives from the env's layouts (P-8): dim names
     // are joint names, modality groups are layout slices, robot_type is
@@ -1606,6 +1706,14 @@ fn collect(
                     "  ↷ 抽签 {draw}（seed {seed}）：checkpoint 已有（{} 步），读回不重采",
                     row.steps
                 );
+                if args.probe {
+                    // 读回的集没有本跑的读数：记一条 scored=0 占位，保持
+                    // 与 rows 对齐（下游按 seed 匹配，不按序号猜）。
+                    probe_rows.push(ProbeEp {
+                        seed,
+                        ..ProbeEp::default()
+                    });
+                }
                 if fold {
                     // 读回的集没有本跑折出的信号：在无相机干跑 env 上按同 seed
                     // 重演补折（reset(seed) 全量重置 ⇒ 与原采同一轨迹，同
@@ -1644,6 +1752,9 @@ fn collect(
         )?;
         if let EpisodeOutcome::Done(row) = &out {
             total_steps += row.steps;
+            if args.probe {
+                probe_rows.push(ProbeEp::snapshot(seed, &env.probe_stats));
+            }
             if let Some(s) = sig.take() {
                 signals.push(s);
             }
@@ -1684,6 +1795,7 @@ fn collect(
         draws: result.draws,
         redraws: result.redraws,
         signals,
+        probe: probe_rows,
     })
 }
 
@@ -2614,6 +2726,102 @@ fn main() {
             report_path.display()
         ))
     });
+    // probe_report.json（TRAINING-PLAN M0·b / D3）：动力学一致性读数。
+    // 派生诊断产物——与 eval_report 并列，绝不回写数据集/回执/success。
+    if args.probe {
+        let probe_meta = oriera_agent::embodied_env::ResidualProbe::bundled()
+            .map(|p| (p.params(), p.in_dim(), p.out_dim()));
+        // 阈值来自 blob（训练侧冻结值）——不从常量抄，避免两处漂。
+        let thr = oriera_agent::embodied_env::ProbeThresholds::default().alert_rms;
+        let scored: u64 = r1.probe.iter().map(|e| e.scored).sum();
+        let alerts: u64 = r1.probe.iter().map(|e| e.alerts).sum();
+        let max_rms = r1.probe.iter().map(|e| e.max_rms).fold(0.0f32, f32::max);
+        let mean_of_means = if r1.probe.is_empty() {
+            0.0
+        } else {
+            r1.probe.iter().map(|e| e.mean_rms as f64).sum::<f64>() / r1.probe.len() as f64
+        };
+        let body = serde_json::json!({
+            "schema": "oriera.probe_report/1",
+            "task": r1
+                .rows
+                .first()
+                .map(|_| spec.task.id.clone())
+                .unwrap_or_default(),
+            "protocol": protocol.id,
+            "engine": concat!("oriera-engine/", env!("CARGO_PKG_VERSION")),
+            "spec_hash": spec.spec_hash_hex(),
+            "probe": {
+                "kind": "residual_delta_mlp@v1",
+                "report_only": true,
+                "params": probe_meta.map(|m| m.0),
+                "in_dim": probe_meta.map(|m| m.1),
+                "out_dim": probe_meta.map(|m| m.2),
+                "alert_threshold_rms": thr,
+                "alert_threshold_median": oriera_agent::embodied_env::ProbeThresholds::default()
+                    .alert_median,
+                "domain": "模式切换(holding 翻转) / 弹道(|Δobj_h|>0.02) 的转移不计分",
+                "score_unit": "normalized rms over 21 Δobs dims (dimensionless)",
+            },
+            "perturbation": {
+                "mass_scale": args.mass_scale,
+                "density_scale": args.density_scale,
+                "friction_delta": args.friction_delta,
+                "dt_scale": args.dt_scale,
+                "identity": args.mass_scale == 1.0
+                    && args.density_scale == 1.0
+                    && args.friction_delta == 0.0
+                    && args.dt_scale == 1.0,
+            },
+            "summary": {
+                "episodes": r1.probe.len(),
+                "scored_transitions": scored,
+                "alerts": alerts,
+                "inconsistent_episodes": r1.probe.iter().filter(|e| e.inconsistent).count(),
+                "mode_switch_transitions": r1.probe.iter().map(|e| e.mode_switch).sum::<u64>(),
+                "ballistic_transitions": r1.probe.iter().map(|e| e.ballistic).sum::<u64>(),
+                "alert_rate": if scored == 0 { 0.0 } else { alerts as f64 / scored as f64 },
+                "mean_of_episode_mean_rms": mean_of_means,
+                "max_rms": max_rms,
+            },
+            "episodes": r1
+                .probe
+                .iter()
+                .map(|e| serde_json::json!({
+                    "seed": e.seed,
+                    "scored": e.scored,
+                    "alerts": e.alerts,
+                    "mean_rms": e.mean_rms,
+                    "median_rms": e.median_rms,
+                    "max_rms": e.max_rms,
+                    "argmax_step": e.argmax_step,
+                    "mode_switch": e.mode_switch,
+                    "ballistic": e.ballistic,
+                    "inconsistent": e.inconsistent,
+                }))
+                .collect::<Vec<_>>(),
+        });
+        let path = out.join("probe_report.json");
+        std::fs::write(
+            &path,
+            format!("{}\n", serde_json::to_string_pretty(&body).unwrap()),
+        )
+        .unwrap_or_else(|e| {
+            fail(&format!(
+                "probe_report.json 写入失败（{}）：{e}",
+                path.display()
+            ))
+        });
+        println!(
+            "  ✓ 探针：{} 集 / {} 条读数 / {} 条告警（阈值 {:.3}）→ {}",
+            r1.probe.len(),
+            scored,
+            alerts,
+            thr,
+            path.display()
+        );
+    }
+
     // episode_fp.json（RFC 0010）：五节输入 + episode_id 的全记录——指纹
     // 不可反推，复现实验靠它对齐。逐集一份，数组随 eval_report 落盘。
     let efp_path = out.join("episode_fp.json");
