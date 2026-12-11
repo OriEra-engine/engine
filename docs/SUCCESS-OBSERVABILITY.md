@@ -34,6 +34,8 @@ SSD-1 回答「判据应该长什么样」（SS-1 ~ SS-8、DT-1 ~ DT-4）；本�
 
 ## 3. 三个工具
 
+> 只想看「12 集现在什么结果」，别读这一节，直接跑 §11.1 那一条命令（`scripts/pick_place_table.py`）。下面三个是它和 CI 底下的零件。
+
 ### 3.1 `scripts/recompute_success.py`：离线重算成功判据
 
 **解决什么问题**
@@ -455,6 +457,7 @@ python3 scripts/reanchor_golden.py --spec crates/oriera-embodied/specs/official/
 | 重建（`scripts/wasm_sync.py`，体积档 `opt-level=z / lto=fat / panic=abort / strip`） | OK，wasm-bindgen `0.2.130`（与 `Cargo.lock` 同版） |
 | 导出面 | vendor 35 = rebuilt 35，无漂移 |
 | 重打后再跑 `--skip-build` | 重建与入库产物同尺寸（wasm `1849450 B`、glue `28145 B`） |
+| 第二轮重打（同日，给 HUD 加只读访问器 `judge_json`，见 §11.3） | 导出面 vendor 36 = rebuilt 36；wasm `1850599 B`、glue `29021 B`，`--skip-build` 同尺寸 |
 | wasm 内双跑逐位一致 | PASS（`tools/wasm_golden_check.mjs`） |
 | 跨目标 v2（A 集） | **10/12，翻转集 `{66546}`，`flip_rate` 0.0833** —— 与 §9.6 记录一致 |
 | `66546` 两侧指纹 | v1 spec 与 v2 spec 都是 `14360577835134782900`（同一条轨迹，都判失败） |
@@ -476,4 +479,64 @@ python3 scripts/reanchor_golden.py --spec crates/oriera-embodied/specs/official/
 ### 10.5 仍未做
 
 1. **v1 锚刷新**：锚 `engine_commit 35e3dad`、`transitions 4198`，今日 release 是 `4196`——CI 的 `embodied-fingerprints-matrix` 只在手动触发时跑、`eval.rs` 的锚测试不跑物理，所以这条陈旧不会被拦住（`docs/GOLDEN-RECONCILIATION.md` 已记）。
-2. **「能不能切对外口径」仍不在这两份文档的结论里**：本轮之后 v2 继续并行跑，对外数字仍用 v1，v2 只出现在技术文档与台账里并标注「并行运行中」。
+2. **「能不能切对外口径」仍不在这两份文档的结论里**：v2 目前只是技术对照（§11.2 的静态表 + `pick_place@v2` 独立锚），对外数字仍用 v1。不做逐轮台账——要看现状就重跑 §11.1 那一条命令。
+
+## 11. 实用入口与静态对照（2026-12-11）
+
+这一节是新口径：**不要台账，只要能用的东西**。三件事——一条命令出表、浏览器里肉眼能看见判定、一张静态对照表。
+
+### 11.1 一条命令出结果
+
+```bash
+# 默认就是 v2：12 集，人读表打到 stdout（不加 --out 则采集目录用完即删）
+python3 scripts/pick_place_table.py
+
+# 加 v1 历史对照列（`@v1` 只是对照参数，默认任务仍是 v2）
+python3 scripts/pick_place_table.py --v1
+
+# 想留下采集产物（trace / recompute / eval_report）就指定目录
+python3 scripts/pick_place_table.py --v1 --out out/table-2026-12-11
+```
+
+表的四列语义：**结果** = 终止口径（`terminate_on_success=true`）那一跑的 `success`；**首成功 tick / 静止窗** = 同一批 seed 的 700 tick 等长轨迹（`terminate_on_success=false`）上离线重算出来的；**失败原因** = 脚本按 trace 自己算的四档文案（未进区 / 进了又出 / 松爪不达标 / 停稳不够），不是引擎吐的错误码。
+
+实现上它串三次采集 + 一次 `scripts/recompute_success.py`，物理逐 tick 相同、不改任何判据。`--task pick_place@v2` 在 CLI 上不生效（只吃 `TaskKind`，会解析回 v1），脚本内部走的是 `--spec`。
+
+### 11.2 v1 vs v2 静态对照
+
+数据基准：release、A 集 `1000, 66538..66548`、12 集。**这一节是静态快照，不是趋势**——要看最新就重跑 §11.1。
+
+| 指标 | v1 | v2 |
+| --- | --- | --- |
+| 成功率（12 集） | 11/12（91.7%） | 11/12（91.7%） |
+| 失败集 | `{66541}` | `{66541}` |
+| 结局翻转集（同一批 seed） | ∅ | ∅ |
+| 步数：最短 / 中位 / 平均 / 最长（成功集） | 73 / 342 / 317.8 / 348 | 418 / 421 / 420.3 / 423 |
+| 首成功 tick（等长轨迹重算） | 344 / 73 / 340 / 345 / 342 / 348 / 338 / 340 / 342 / 341 / 343 | 420 / 418 / 422 / 417 / 420 / 420 / 420 / 421 / 418 / 419 / 417 |
+| 静止窗（首成功后连续静止 tick，成功集） | —（v1 无此判据） | 14 / 12 / 16 / 11 / 14 / 14 / 14 / 15 / 12 / 13 / 11 |
+| 非终止轨迹 `success_once` / `success_at_end` | 11 once、10 at_end | 11 once、10 at_end |
+
+三件事值得记住：
+
+1. **成功率两边一模一样，但步数分布不一样**：v1 最短 73 步（`66538` 出生点离目标很近），v2 最短 418 步——因为 v2 要多等「松爪 + 静止 10 tick」。v1 的 73 步与 344 步在 v2 下被压成 418~423 的窄带，代价是**每一集都至少多花约 75 tick**。这不是变差，是判据多做了两件事。
+2. **翻转集只有在扰动/换构建下才非空**：native 同一批 seed 两边都翻不了；跨目标（wasm）与 −1 ulp 扰动下都是 `{66546}`、`flip_rate 0.0833`，v1/v2 逐格相等（§9.3、§9.6）。
+3. **失败原因可以定位到物理量**：`66541` 在两个口径下都失败，原因是方块从未进目标区——`d_min 0.157 m > tol 0.090 m`。这类原因现在直接印在表里，不用再去翻 trace。
+
+### 11.3 浏览器 demo 里能看见判定
+
+`examples/15-embodied-sim` 的 HUD 现在有一行判定，**不是只有 success 布尔**：
+
+```
+判定：不成立 · 在容差内 ✗ 0.143/0.090m · 已松爪 ✓ 0.00<0.50 · 停稳 ✗ 7/10（v1 判据只看第一盏；后两盏是 v2 要的条件）
+上一集（tick 394）：成立（v1 入区即算） · 在容差内 ✓ 0.083/0.090m · 已松爪 ✗ 1.00<0.50 · 停稳 ✗ 0/10
+```
+
+- 三盏灯的数据来自 wasm 新增的只读访问器 `judge_json()`（`crates/oriera-wasm/src/core.rs`），公式与 `tasks::obj_in_zone` / `released_and_resting` 逐字对应，**不复用也不改 `step()` 的判据**，只是把同一份读数摊开。
+- 「上一集」那行是必需的：成功那一 tick 紧跟着就 `envReset`，实时行永远来不及显示「成立」，不留这一行的话人眼看不到成功长什么样。上面那条实测记录正好说明 v2 想解决什么——v1 判成立的那一帧，夹爪还闭着（`1.00 > 0.50`）、静止窗 0 tick。
+- 用 v2 spec 打开（`?spec=…tabletop-4dof-pick-v2.json`）时脚注消失、`criteria` 变成 `v2`，三盏灯全齐才成立。
+
+### 11.4 这一轮的边界
+
+- **没有台账**：不落 JSONL、不加 `DT-5` 退出条件、不加常驻 CI 门。历史对照就是 §11.2 这一张表，加 §11.1 能重跑的命令。
+- **判据一字未改**：v1 / v2 的成功谓词表达式与阈值都没动；v1 金标锚与指纹逐字节不变（`contracts/golden/embodied_fingerprints.v2.json` 仍是 `07f986d3…b41b3`）。
+- **对外口径仍是 v1**：本节的 v2 数字只用于技术对照，不作为对外成功率。
