@@ -59,6 +59,9 @@ pub struct TaskParams {
     pub pull_axis: [f32; 3],
     /// `drawer@v1`：沿 `pull_axis` 的拉出距离目标（m）。
     pub pull_distance: f32,
+    /// `pick_place@v3` 撤离判据：松爪后末端到方块的距离必须 ≥ 此值（m）——
+    /// 「放完还得退开」，否则手臂贴着方块判成功、随后回撤把方块扫出区。
+    pub clear_dist: f32,
 }
 
 /// Legacy `@v2` defaults (also the values [`TaskParams::canonicalize_json`]
@@ -71,10 +74,12 @@ pub const STACK_XZ_TOL_DEFAULT: f32 = 0.03;
 pub const STACK_Y_TOL_DEFAULT: f32 = 0.02;
 pub const PULL_AXIS_DEFAULT: [f32; 3] = [-1.0, 0.0, 0.0];
 pub const PULL_DISTANCE_DEFAULT: f32 = 0.08;
+/// `@v3` 撤离距离默认值（m）：方块边长 5 cm、半对角 0.035 m，留 4.5 cm 余量。
+pub const CLEAR_DIST_DEFAULT: f32 = 0.08;
 
 /// The M2 `task.params` keys that are hash-canonicalized at their
 /// defaults (see [`TaskParams::canonicalize_json`]).
-pub const TASK_PARAMS_M2_KEYS: [&str; 8] = [
+pub const TASK_PARAMS_M2_KEYS: [&str; 9] = [
     "terminate_on_success",
     "rest_steps",
     "rest_speed",
@@ -83,6 +88,7 @@ pub const TASK_PARAMS_M2_KEYS: [&str; 8] = [
     "stack_y_tol",
     "pull_axis",
     "pull_distance",
+    "clear_dist",
 ];
 
 impl Default for TaskParams {
@@ -107,6 +113,7 @@ impl Default for TaskParams {
             stack_y_tol: STACK_Y_TOL_DEFAULT,
             pull_axis: PULL_AXIS_DEFAULT,
             pull_distance: PULL_DISTANCE_DEFAULT,
+            clear_dist: CLEAR_DIST_DEFAULT,
         }
     }
 }
@@ -171,6 +178,12 @@ impl TaskParams {
             return Err(format!(
                 "task.params.pull_distance = {}：须为有限正数（m，默认 0.08）",
                 self.pull_distance
+            ));
+        }
+        if !ok(self.clear_dist) {
+            return Err(format!(
+                "task.params.clear_dist = {}：须为有限正数（m，@v3 撤离判据，默认 0.08）",
+                self.clear_dist
             ));
         }
         if !(self.goal_y_min.is_finite()
@@ -572,6 +585,16 @@ fn released_and_resting(params: &TaskParams, s: &StepState) -> bool {
     s.gripper < params.release_below && s.still_steps >= params.rest_steps
 }
 
+/// The `@v3` clearance half: the gripper tip must be at least
+/// `clear_dist` away from the object centre. v2 judged a place purely by
+/// the object's state, so a still-grasping arm hovering over the cube
+/// counted as success and then swept the cube out of the zone on the way
+/// back to its home pose (seed 1000: green at tick 420, 0.213 m off at
+/// tick 444). Requiring the retreat folds "拿开手" into the predicate.
+fn clear_of_object(params: &TaskParams, s: &StepState) -> bool {
+    s.d_ee_obj >= params.clear_dist
+}
+
 /// Goal re-draw until it clears the object by `min_separation` (the
 /// shared finalize of the goal-drawing tasks; v1 keeps its own inline
 /// copy — identical expressions, kept separate so the frozen v1 path is
@@ -674,6 +697,93 @@ impl Task for PickPlaceTaskV2 {
 
     fn success(&self, s: &StepState) -> bool {
         obj_in_zone(&self.params, s) && released_and_resting(&self.params, s)
+    }
+
+    fn obs_extra(&self, s: &StepState) -> Vec<f32> {
+        default_obs_extra(s)
+    }
+
+    fn obs_extra_layout(&self) -> Vec<ObsSlice> {
+        default_extra_layout()
+    }
+
+    fn goal(&self) -> [f32; 3] {
+        self.goal
+    }
+}
+
+/// pick_place@v3 — v2 (zone + released + resting) **and** the gripper has
+/// backed off by `clear_dist`. Same reward shaping as v1/v2; only the
+/// success predicate gains one conjunct, which is also what keeps the
+/// arm from sweeping the cube away after the green light.
+struct PickPlaceTaskV3 {
+    params: TaskParams,
+    goal: [f32; 3],
+}
+
+impl PickPlaceTaskV3 {
+    fn new(params: TaskParams) -> Self {
+        Self {
+            params,
+            goal: [0.0; 3],
+        }
+    }
+}
+
+impl Task for PickPlaceTaskV3 {
+    fn id(&self) -> &'static str {
+        "pick_place@v3"
+    }
+    fn phrase(&self) -> &'static str {
+        "pick up the cube, place it at the target, then back the gripper away"
+    }
+    fn env_name(&self) -> &'static str {
+        "PickPlace3D-OrieraArm-v3"
+    }
+    fn kind(&self) -> TaskKind {
+        TaskKind::PickPlace
+    }
+    fn class(&self) -> TaskClass {
+        TaskClass::Place
+    }
+    fn success_criteria(&self) -> &'static str {
+        "v3"
+    }
+
+    fn reset(&mut self, rng: &mut Lcg, scene: &SceneGraph) -> Placements {
+        let props: Vec<[f32; 3]> = scene
+            .props
+            .iter()
+            .map(|p| p.placement.sample(rng))
+            .collect();
+        let goal = self.params.goal.sample(rng);
+        Placements { props, goal }
+    }
+
+    fn finalize(&mut self, rng: &mut Lcg, _scene: &SceneGraph, placements: &mut Placements) {
+        self.goal = finalize_goal_separation(&self.params, rng, placements);
+    }
+
+    fn reward(&self, s: &StepState) -> f32 {
+        let mut reward = -0.002;
+        let grasp_event = s.holding && !s.was_holding;
+        if s.holding {
+            reward +=
+                -1.2 * s.d_obj_goal + 2.0 * (s.obj_pos[1] - self.params.goal_y_min).clamp(0.0, 0.2);
+        } else {
+            reward -= 0.6 * s.d_ee_obj;
+        }
+        reward += if grasp_event { 2.0 } else { 0.0 };
+        if self.success(s) {
+            reward += 10.0;
+        }
+        reward
+    }
+
+    fn success(&self, s: &StepState) -> bool {
+        obj_in_zone(&self.params, s)
+            && released_and_resting(&self.params, s)
+            && clear_of_object(&self.params, s)
     }
 
     fn obs_extra(&self, s: &StepState) -> Vec<f32> {
@@ -1315,6 +1425,14 @@ const REGISTRY: &[TaskEntry] = &[
         success_criteria: "v2",
     },
     TaskEntry {
+        id: "pick_place@v3",
+        kind: TaskKind::PickPlace,
+        make: |p| Box::new(PickPlaceTaskV3::new(p)),
+        phrase: "pick up the cube, place it at the target, then back the gripper away",
+        env_name: "PickPlace3D-OrieraArm-v3",
+        success_criteria: "v3",
+    },
+    TaskEntry {
         id: "push@v2",
         kind: TaskKind::Push,
         make: |p| Box::new(PushTaskV2::new(p)),
@@ -1576,6 +1694,7 @@ mod tests {
         assert_eq!(p.stack_y_tol, 0.02);
         assert_eq!(p.pull_axis, [-1.0, 0.0, 0.0]);
         assert_eq!(p.pull_distance, 0.08);
+        assert_eq!(p.clear_dist, 0.08);
         assert!(p.validate().is_ok());
     }
 
@@ -1589,6 +1708,7 @@ mod tests {
                 "pick_place@v1",
                 "push@v1",
                 "pick_place@v2",
+                "pick_place@v3",
                 "push@v2",
                 "reach@v2",
                 "stack@v1",
@@ -1622,11 +1742,7 @@ mod tests {
         // every entry self-describes phrase/env_name/criteria
         for e in task_registry() {
             assert!(!e.phrase.is_empty() && !e.env_name.is_empty(), "{}", e.id);
-            assert!(
-                e.success_criteria == "v1" || e.success_criteria == "v2",
-                "{}",
-                e.id
-            );
+            assert!(matches!(e.success_criteria, "v1" | "v2" | "v3"), "{}", e.id);
             let t = make_task(e.id, TaskParams::default()).unwrap();
             assert_eq!(t.success_criteria(), e.success_criteria, "{}", e.id);
             assert_eq!(t.phrase(), e.phrase, "{}", e.id);
@@ -1760,6 +1876,56 @@ mod tests {
         // v2 reward shaping equals v1 when success fires
         let zv = zone_state();
         assert!((t.reward(&zv) - v1.reward(&zv)).abs() < 1e-6);
+    }
+
+    /// v3 = v2 + 撤离：`zone_state()` 的末端离方块 0.12 m（已退开），把这一项
+    /// 压到 0.031 m（seed 1000 的真实读数）后 v2 仍然判成、v3 必须不判成。
+    #[test]
+    fn pick_place_v3_requires_clearance() {
+        let v3 = make_task("pick_place@v3", TaskParams::default()).unwrap();
+        let v2 = make_task("pick_place@v2", TaskParams::default()).unwrap();
+        assert_eq!(v3.success_criteria(), "v3");
+        // 已退开 0.12 m ≥ clear_dist 0.08 ⇒ 成功
+        assert!(v3.success(&zone_state()));
+        // 手臂还贴在方块上方（v2 会亮绿灯，v3 不亮）—— 这是 v3 存在的全部理由
+        let hovering = StepState {
+            ee: [0.3, 0.556, 0.0],
+            d_ee_obj: 0.031,
+            ..zone_state()
+        };
+        assert!(v2.success(&hovering), "v2 只看方块状态，手臂贴着也算成");
+        assert!(!v3.success(&hovering), "v3 要求 d_ee_obj ≥ clear_dist");
+        // 边界：正好等于 clear_dist 判成（>=），差一点不判成
+        let at = StepState {
+            d_ee_obj: CLEAR_DIST_DEFAULT,
+            ..zone_state()
+        };
+        assert!(v3.success(&at));
+        let just_under = StepState {
+            d_ee_obj: CLEAR_DIST_DEFAULT - 1e-4,
+            ..zone_state()
+        };
+        assert!(!v3.success(&just_under));
+        // 撤离不能替代松爪/静止：那两盏灭了照样不判成
+        assert!(!v3.success(&StepState {
+            gripper: 1.0,
+            ..zone_state()
+        }));
+        assert!(!v3.success(&StepState {
+            still_steps: 2,
+            ..zone_state()
+        }));
+        // clear_dist 从 spec 来，不是写死的：改大到 0.2 m 后同一帧判不成
+        let strict = TaskParams {
+            clear_dist: 0.2,
+            ..TaskParams::default()
+        };
+        let t = make_task("pick_place@v3", strict).unwrap();
+        assert!(!t.success(&zone_state()));
+        // v1/v2 的谓词一位不动
+        let v1 = make_task("pick_place@v1", TaskParams::default()).unwrap();
+        assert!(v1.success(&hovering));
+        assert!(v2.success(&zone_state()));
     }
 
     #[test]
@@ -1929,6 +2095,7 @@ mod tests {
             ("reach@v2", TaskClass::Reach),
             ("pick_place@v1", TaskClass::Place),
             ("pick_place@v2", TaskClass::Place),
+            ("pick_place@v3", TaskClass::Place),
             ("push@v1", TaskClass::Place),
             ("push@v2", TaskClass::Place),
             ("stack@v1", TaskClass::Place),
