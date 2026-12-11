@@ -254,6 +254,27 @@ export class OrieraSim {
         return ret !== 0;
     }
     /**
+     * 判定面板：把这一 tick 的判据拆成「在区 / 松爪 / 停稳」，JSON 字符串。
+     * 浏览器 HUD 用它点三盏灯（`core::SimCore::judge_json`，只读，不改判据）。
+     * @returns {string}
+     */
+    judge_json() {
+        let deferred1_0;
+        let deferred1_1;
+        try {
+            const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
+            wasm.orierasim_judge_json(retptr, this.__wbg_ptr);
+            var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+            var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+            deferred1_0 = r0;
+            deferred1_1 = r1;
+            return getStringFromWasm0(r0, r1);
+        } finally {
+            wasm.__wbindgen_add_to_stack_pointer(16);
+            wasm.__wbindgen_export(deferred1_0, deferred1_1, 1);
+        }
+    }
+    /**
      * Observation/action layout JSON (names, slices, dims, dof, dt,
      * max_steps).
      * @returns {string}

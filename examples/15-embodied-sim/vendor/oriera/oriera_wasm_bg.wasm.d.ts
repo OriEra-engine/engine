@@ -19,6 +19,7 @@ export const orierasim_gap: (a: number) => number;
 export const orierasim_goal: (a: number, b: number) => void;
 export const orierasim_gripper: (a: number) => number;
 export const orierasim_holding: (a: number) => number;
+export const orierasim_judge_json: (a: number, b: number) => void;
 export const orierasim_layout: (a: number, b: number) => void;
 export const orierasim_max_steps: (a: number) => number;
 export const orierasim_migrated: (a: number) => number;

@@ -239,6 +239,12 @@ impl OrieraSim {
         self.core.gripper()
     }
 
+    /// 判定面板：把这一 tick 的判据拆成「在区 / 松爪 / 停稳」，JSON 字符串。
+    /// 浏览器 HUD 用它点三盏灯（`core::SimCore::judge_json`，只读，不改判据）。
+    pub fn judge_json(&self) -> String {
+        self.core.judge_json()
+    }
+
     /// Current gripper plate gap (m) — the ramped value, bit-exact with
     /// the engine's `MultibodySystem::gap_now` (M1 leftover #2 closed;
     /// read-only).

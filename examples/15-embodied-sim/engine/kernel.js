@@ -416,6 +416,7 @@ const K = {
   naxis: null, phaseGeom: null, drawer: null,
   iEe: 9, iObj: 12, iGoal: 15,
   redraws: 0, keys: new Set(), hudCb: null, logCb: null, recCb: null,
+  lastJudge: null, // 上一集终局判定（HUD「上一集」行；成功那 tick 的读数）
 };
 
 // ── 录制滚动上限 + 逐集回执指纹（P2-W5A）─────────────────────
@@ -1002,6 +1003,37 @@ export async function boot(viewport) {
     }
   });
 
+  // 判定面板：把这一 tick 的判据拆成三盏灯（在容差内 / 已松爪 / 停稳 N），
+  // 数据来自 wasm `judge_json()`——与引擎 `step()` 的 success 同源同帧，
+  // 不在这里另算一套近似。只读，不影响判定。
+  const JUDGE_OK = "#67e8a3", JUDGE_NO = "#8a90a6", JUDGE_MID = "#f2c14e";
+  const readJudge = () => {
+    try { return JSON.parse(K.sim.judge_json()); } catch { return null; }
+  };
+  function judgeLamps(j, tag) {
+    const lamp = (ok) => `<span style="color:${ok ? JUDGE_OK : JUDGE_NO}">`;
+    const mark = (ok) => (ok ? "✓" : "✗");
+    const zone = `${lamp(j.in_zone)}在容差内 ${mark(j.in_zone)} ${j.d_obj_goal.toFixed(3)}/${j.goal_tol.toFixed(3)}m</span>`;
+    const grip = `${lamp(j.released)}已松爪 ${mark(j.released)} ${j.grip.toFixed(2)}&lt;${j.release_below.toFixed(2)}</span>`;
+    const rest = `${lamp(j.rested)}停稳 ${mark(j.rested)} ${j.still}/${j.rest_steps}</span>`;
+    const verdict = j.success_now
+      ? `<b style="color:${JUDGE_OK}">${tag}成立${j.criteria === "v2" ? "" : "（v1 入区即算）"}</b>`
+      : `<b style="color:${JUDGE_MID}">${tag}不成立</b>`;
+    return `${verdict} · ${zone} · ${grip} · ${rest}`;
+  }
+  // 成功那一 tick 紧跟着就 envReset，实时行永远来不及显示「成立」；回合结束时
+  // 把最后一份判定定格成「上一集」，人眼才看得到成功长什么样、失败差在哪盏灯。
+  function judgeHtml() {
+    const j = readJudge();
+    if (!j) return "";
+    const tail = j.criteria === "v2" ? ""
+      : `<small style="font-size:10px;color:${JUDGE_NO}">（v1 判据只看第一盏；后两盏是 v2 要的条件）</small>`;
+    const last = K.lastJudge
+      ? `<br><small style="font-size:10px;color:${JUDGE_NO}">上一集（tick ${K.lastJudge.tick}）：</small>${judgeLamps(K.lastJudge, "")}`
+      : "";
+    return `<br>判定：${judgeLamps(j, "")}${tail}${last}`;
+  }
+
   let rewardAvg = 0, successCount = 0, episodesRun = 0;
   function loop() {
     let action = null;
@@ -1121,6 +1153,9 @@ export async function boot(viewport) {
     // 回合语义与 Rust env 循环对齐：终止/截断即回合结束——自动重置。
     // 录制卫生：回合结束先切录音带（当前 episode 落列表），再重置。
     if (terminated || truncated) {
+      // 回合末定格判定：envReset 会把 still/距离清零，成功那一 tick 的读数
+      // 只能在这里抓一次，否则 HUD 永远只显示下一集的初始态。
+      const endJudge = readJudge();
       // 退化重抽（对齐 embodied_sim_collect displaced seed band）：
       // <5 步终局 = 生成即入区，不占成功率分母、不进数据集。
       if (terminated && K.steps < 5) {
@@ -1147,6 +1182,7 @@ export async function boot(viewport) {
           successCount++; K.policyMode = false;
           post({ type: "state", note: "success" });
         }
+        K.lastJudge = endJudge ? { ...endJudge, tick: K.tick } : null;
         envReset((Math.random() * 1e9) | 0);
         // 下一集录制对象必须在 envReset **之后**建：envReset 置
         // K.episode=null，此前先建后重置 → 录制+自动重置下只采到第一集。
@@ -1168,6 +1204,7 @@ export async function boot(viewport) {
     K.hudCb?.(
       `tick ${K.tick} · r̄ ${rewardAvg.toFixed(3)} · 距目标 ${Math.hypot(cp.x - K.goal[0], cp.z - K.goal[2]).toFixed(3)}m` +
       `<br>成功 ${successCount}/${episodesRun} · ${K.holding ? "🤏 抓住" : "✋ 松开"} · obs ${K.layout.obs_dim} 维 / act ${K.layout.action_dim} 维` +
+      judgeHtml() +
       `<br><small style="font-size:10px;color:#6f7690">演示内核与引擎基线口径不同，作业证据一律以 CLI eval_report 为准</small>`);
     K.visuals.composer.render();
     // PiP 顶视渲染（右上角小图：与 Rust camera.rs 的俯视映射一致）
@@ -1211,6 +1248,8 @@ export async function boot(viewport) {
         // 关节角实况 + 目标（跟踪诊断）
         angles: p.angles,
         targets: [...K.targets],
+        // HUD 三盏灯的同一份数据（wasm `judge_json()`）
+        judge: JSON.parse(K.sim.judge_json()),
       };
     },
     // 成功率前台验证出口：CDP 轮询读，不干预仿真。
@@ -1227,6 +1266,8 @@ export async function boot(viewport) {
       policySource: effectivePolicySource(),
       specHash: K.sim.spec_hash(),
       fingerprint: K.sim.fingerprint(),
+      // 判定拆解（HUD 那三盏灯的数据源；wasm `judge_json()` 原样透出）
+      judge: JSON.parse(K.sim.judge_json()),
       // drawer 相位机遥测（判据口径拉出量；仅 drawer 相位机建过时出现）
       ...(K.drawer ? { drawer: { pull: K.drawer.pull, maxPull: K.drawer.maxPull, dist: K.drawer.dist } } : {}),
     }),

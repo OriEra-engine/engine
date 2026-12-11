@@ -60,6 +60,11 @@ export class OrieraSim {
     gripper(): number;
     holding(): boolean;
     /**
+     * 判定面板：把这一 tick 的判据拆成「在区 / 松爪 / 停稳」，JSON 字符串。
+     * 浏览器 HUD 用它点三盏灯（`core::SimCore::judge_json`，只读，不改判据）。
+     */
+    judge_json(): string;
+    /**
      * Observation/action layout JSON (names, slices, dims, dof, dt,
      * max_steps).
      */
@@ -157,6 +162,7 @@ export interface InitOutput {
     readonly orierasim_goal: (a: number, b: number) => void;
     readonly orierasim_gripper: (a: number) => number;
     readonly orierasim_holding: (a: number) => number;
+    readonly orierasim_judge_json: (a: number, b: number) => void;
     readonly orierasim_layout: (a: number, b: number) => void;
     readonly orierasim_max_steps: (a: number) => number;
     readonly orierasim_migrated: (a: number) => number;
