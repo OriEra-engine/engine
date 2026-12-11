@@ -417,6 +417,10 @@ const K = {
   iEe: 9, iObj: 12, iGoal: 15,
   redraws: 0, keys: new Set(), hudCb: null, logCb: null, recCb: null,
   lastJudge: null, // 上一集终局判定（HUD「上一集」行；成功那 tick 的读数）
+  // 判成成功后原地保持：{pose, left}。成功即停的语义要**看得见**——脚本策略
+  // 继续往下跑会在回撤时把方块扫出区（seed 1000：420 tick 判成、444 tick 出区），
+  // 所以判成后把动作钉在当前关节角上，保持 HOLD_TICKS 再收回合。
+  hold: null,
 };
 
 // ── 录制滚动上限 + 逐集回执指纹（P2-W5A）─────────────────────
@@ -1007,6 +1011,9 @@ export async function boot(viewport) {
   // 数据来自 wasm `judge_json()`——与引擎 `step()` 的 success 同源同帧，
   // 不在这里另算一套近似。只读，不影响判定。
   const JUDGE_OK = "#67e8a3", JUDGE_NO = "#8a90a6", JUDGE_MID = "#f2c14e";
+  // 成功后的原地保持帧数（约 2/3 秒 @60Hz）：够人眼看到「判定成立 + 手臂不动」，
+  // 又不至于把演示节奏拖慢。
+  const HOLD_TICKS = 40;
   const readJudge = () => {
     try { return JSON.parse(K.sim.judge_json()); } catch { return null; }
   };
@@ -1035,6 +1042,19 @@ export async function boot(viewport) {
   }
 
   let rewardAvg = 0, successCount = 0, episodesRun = 0;
+  // 保持期结束后的收口：与 terminated 分支同一套动作（计数 → 收带 → 重置），
+  // 只是成功已经在上一步记过（K.hold 建的时候）。
+  function endEpisodeAfterHold() {
+    K.hold = null;
+    if (K.recording && K.episode && K.episode.rows.length >= 5) {
+      K.episodes.push({ ...K.episode, ...epReceipt() });
+      K.episode = null;
+      if (K.episodes.length >= REC_CAP.episodes) autoStopRecording();
+    }
+    envReset((Math.random() * 1e9) | 0);
+    K.episode = K.recording ? { task: K.sim.task_phrase(), rows: [], obs: Array.from(K.sim.obs()) } : null;
+  }
+
   function loop() {
     let action = null;
     for (const k of K.keys) {
@@ -1049,7 +1069,11 @@ export async function boot(viewport) {
         sliders[i].val.textContent = K.targets[i].toFixed(2);
       }
     }
-    if (K.policyMode) {
+    if (K.hold) {
+      // 成功已判成：不再输出策略动作，把末端目标钉死在判成那一 tick 的关节角上
+      // ——「原地保持」，方块不会再被回撤手臂扫走。
+      action = [...K.hold.pose, K.hold.grip];
+    } else if (K.policyMode) {
       if (K.drawer) {
         // drawer 相位机（B 包）：Rust drawer_phases 六段 + 滑轨轴领先胡萝卜，
         // 解析 ik。排在 wasm 源之前：wasm baseline_action 对 drawer 返回空
@@ -1152,7 +1176,24 @@ export async function boot(viewport) {
     }
     // 回合语义与 Rust env 循环对齐：终止/截断即回合结束——自动重置。
     // 录制卫生：回合结束先切录音带（当前 episode 落列表），再重置。
-    if (terminated || truncated) {
+    if (K.hold) {
+      // 保持期内不动回合：动作已钉死，这里只负责倒数与收尾（不重置）。
+      if (--K.hold.left <= 0) {
+        endEpisodeAfterHold();
+      }
+    } else if (terminated && !truncated && readJudge()?.success_now) {
+      // 判成：先原地保持 HOLD_TICKS，让「成立 + 手臂不动」被人眼看见，
+      // 再把这一集按原来的路子收掉（计数 / 收带 / 重置）。
+      const j = readJudge();
+      K.lastJudge = j ? { ...j, tick: K.tick } : null;
+      K.hold = { pose: Array.from(K.sim.angles()), grip: K.sim.gripper(), left: HOLD_TICKS };
+      K.policyMode = false;
+      // 计数在判成这一 tick 就记（HUD 保持期内就显示「成功 1/1」），收尾只做重置。
+      successCount++;
+      episodesRun++;
+      post({ type: "state", note: "success" });
+      K.logCb?.(`判定成立 @tick ${K.tick} · 原地保持 ${HOLD_TICKS} 帧（不再输出策略动作）`);
+    } else if (terminated || truncated) {
       // 回合末定格判定：envReset 会把 still/距离清零，成功那一 tick 的读数
       // 只能在这里抓一次，否则 HUD 永远只显示下一集的初始态。
       const endJudge = readJudge();
