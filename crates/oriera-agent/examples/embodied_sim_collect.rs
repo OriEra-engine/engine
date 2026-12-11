@@ -1855,13 +1855,17 @@ fn collect(
     // ——判据类别/版本、容差、rest_* 全在 spec 里，这里把「这一跑到底用的哪套
     // 参数」固定下来。与 trace 同生命周期（只在采集跑写）。
     if let (Some(path), Some(_)) = (&args.trace, trace.as_ref()) {
+        let meta_task = oriera_agent::embodied_env::make_task(&spec.task.id, spec.task.params)
+            .unwrap_or_else(|e| fail(&format!("trace meta：{e}")));
         let meta = serde_json::json!({
             "schema": "oriera.trace-meta/1",
             "engine": concat!("oriera-engine/", env!("CARGO_PKG_VERSION")),
             "spec_hash": spec.spec_hash_hex(),
             "task_id": env.task_id(),
-            "task_class": env.task_class().as_str(),
-            "success_criteria": env.success_criteria(),
+            // 从 spec 现算，不读 env：`task_impl` 要到第一次 `reset()` 才切到
+            // 目标族（构造期是 TaskKind 默认那一族），reset 前读会把 v2 跑标成 v1。
+            "task_class": meta_task.class().as_str(),
+            "success_criteria": meta_task.success_criteria(),
             "dt": env.dt,
             "max_steps": env.spec().max_steps,
             "terminate_on_success": env.task_params.terminate_on_success,
@@ -2873,10 +2877,13 @@ fn main() {
             v
         })
         .collect();
-    // SSD-1 SS-1：判据类别从注册表现算（纯标注，不进指纹）。
-    let task_class = oriera_agent::embodied_env::make_task(&spec.task.id, spec.task.params)
-        .map(|t| t.class().as_str())
-        .unwrap_or("unknown");
+    // SSD-1 SS-1：判据类别与判据版本都从注册表现算（纯标注，不进指纹）。
+    // `protocol.success_criteria` 是**协议**口径（course@v1），跑 v2 任务时
+    // 它会把报告标成 v1——这里必须报任务自己的。
+    let report_task = oriera_agent::embodied_env::make_task(&spec.task.id, spec.task.params)
+        .unwrap_or_else(|e| fail(&format!("eval_report：{e}")));
+    let task_class = report_task.class().as_str();
+    let task_criteria = report_task.success_criteria();
     let successes_once = result.rows.iter().filter(|r| r.success_once).count();
     let successes_at_end = result.rows.iter().filter(|r| r.success_at_end).count();
     let report = serde_json::json!({
@@ -2907,7 +2914,7 @@ fn main() {
         // 时两者按定义相等（成功即终止），分开只在跑满 max_steps 时有意义；
         // 真正的「同一份 trace 两种判据」对照走 scripts/recompute_success.py。
         "task_class": task_class,
-        "success_criteria": protocol.success_criteria,
+        "success_criteria": task_criteria,
         "terminate_on_success": spec.task.params.terminate_on_success,
         // SSD-1 SS-8 / G-08：n=1 的单集成功率不是成功率估计，必须在报告里
         // 写明；n>1 不加这个键（历史报告逐字节不变）。

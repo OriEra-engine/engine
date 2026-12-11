@@ -130,10 +130,12 @@ def judge_episode(block: list[dict], meta: dict) -> dict:
 
     v1: list[bool] = []
     v2: list[bool] = []
+    v2_release: list[bool] = []  # 只问「松爪了没」，不含区判据与静止
     for i, row in enumerate(block):
         if i == 0:  # reset 态不是转移，判据不评
             v1.append(False)
             v2.append(False)
+            v2_release.append(False)
             continue
         y = float(row["cube"][1])
         d = float(row["d_obj_goal"])
@@ -141,6 +143,7 @@ def judge_episode(block: list[dict], meta: dict) -> dict:
         v1.append(in_zone)
         grip = row.get("grip")
         released = bool(grip is not None and float(grip) < release_below)
+        v2_release.append(released)
         v2.append(bool(in_zone and released and still[i] >= rest_steps))
 
     def first(pred: list[bool]) -> int | None:
@@ -156,6 +159,24 @@ def judge_episode(block: list[dict], meta: dict) -> dict:
             best = max(best, run)
         return best
 
+    # 「松爪」时刻取**最后一次** 未松 → 松 的下降沿（成功之前）：episode 开头
+    # 夹爪本来就张着，第一次 `grip < release_below` 描述的是初始态而不是松爪，
+    # 用它算静态窗会把整集长度当成窗口。
+    first_v2 = first(v2)
+
+    def last_release_before(limit: int | None) -> int | None:
+        seen = None
+        upto = len(block) if limit is None else limit
+        for i in range(2, upto):
+            if v2_release[i] and not v2_release[i - 1]:
+                seen = int(block[i]["step"])
+        return seen
+
+    release_first = last_release_before(first_v2)
+
+    still_at_first = next(
+        (still[i] for i in range(1, len(block)) if v2[i]), None
+    )
     seed = block[0].get("seed")
     ticks = len(block) - 1
     # 退化集：生成即入区，`evaluate` 按 `step < 5` 剔除；`--trace` 照样会把它写进
@@ -185,6 +206,20 @@ def judge_episode(block: list[dict], meta: dict) -> dict:
             "first_step": first(v2),
             "success_ticks": sum(v2),
             "longest_run": longest_run(v2),
+            # 「多等了多久」：松爪那一 tick、成立时静止计数（应 = rest_steps）、
+            # 以及相对 v1 首次成立晚了多少 tick（v1 没成功 = null）。
+            "release_first_step": release_first,
+            "still_at_first": still_at_first,
+            "rest_window": (
+                int(block[first(v2)]["step"]) - release_first  # type: ignore[index]
+                if first(v2) is not None and release_first is not None
+                else None
+            ),
+            "delay_vs_v1": (
+                int(first(v2)) - int(first(v1))
+                if first(v2) is not None and first(v1) is not None
+                else None
+            ),
         },
     }
 

@@ -152,6 +152,16 @@ def main(argv: list[str] | None = None) -> int:
         help="把已有 eval_report 当一格（跨目标/历史对照，不重跑）",
     )
     ap.add_argument(
+        "--collect-arg",
+        action="append",
+        metavar="ARG",
+        help="透传给采集器的额外参数（如 --spec FILE / --set k=v），可重复",
+    )
+    ap.add_argument(
+        "--wasm-spec",
+        help="wasm 侧的 spec 文件（缺省 = wasm 工具内置的默认 spec）",
+    )
+    ap.add_argument(
         "--wasm-glue",
         metavar="DIR",
         help="wasm glue 目录：对参照格的每个 seed 跑一次 node 导出，作为跨目标格",
@@ -193,7 +203,13 @@ def main(argv: list[str] | None = None) -> int:
             out_dir = work / vname / pname
             out_dir.parent.mkdir(parents=True, exist_ok=True)
             report = run_cell(
-                vbin, args.task, args.episodes, args.seed0, ulp, out_dir, []
+                vbin,
+                args.task,
+                args.episodes,
+                args.seed0,
+                ulp,
+                out_dir,
+                list(args.collect_arg or []),
             )
             cell = cell_from_report(name, report, f"{vbin} --perturb-ulp {ulp}", ulp)
             cell["binary"] = str(vbin)
@@ -224,6 +240,7 @@ def main(argv: list[str] | None = None) -> int:
                     str(tool),
                     "--glue",
                     args.wasm_glue,
+                    *(["--spec", args.wasm_spec] if args.wasm_spec else []),
                     "--seed",
                     str(seed),
                     "--out",
@@ -290,6 +307,7 @@ def main(argv: list[str] | None = None) -> int:
         "seed0": args.seed0,
         "reference": args.reference,
         "alert_flip_rate": ALERT_FLIP_RATE,
+        "spec_hashes": sorted({c.get("spec_hash") for c in cells if c.get("spec_hash")}),
         "cells": cells,
         "pairwise": pairs,
         "flip_rate_max": worst,

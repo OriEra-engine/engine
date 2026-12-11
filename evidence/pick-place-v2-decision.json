@@ -1,0 +1,1147 @@
+{
+ "schema": "oriera.pick-place-v2-exp/1",
+ "title": "pick_place@v2 决策实验：并排 flip_rate、12 集对照、跨目标",
+ "branch": "exp/pick-place-v2",
+ "date": "2026-12-10",
+ "task": {
+  "v1": {
+   "id": "pick_place@v1",
+   "spec": "crates/oriera-embodied/specs/official/tabletop-4dof-pick.json",
+   "spec_hash": "c90869dcf6a04875"
+  },
+  "v2": {
+   "id": "pick_place@v2",
+   "spec": "crates/oriera-embodied/specs/official/tabletop-4dof-pick-v2.json",
+   "spec_hash": "6370fe7e8d94ba64",
+   "criteria": "obj_in_zone && released_and_resting",
+   "rest_speed": 0.01,
+   "rest_steps": 10,
+   "release_below": 0.5,
+   "terminate_on_success": true
+  }
+ },
+ "protocol": {
+  "id": "course@v1",
+  "protocol_hash": "aa75f55bdad047c1",
+  "seed0": 1000,
+  "episodes": 12,
+  "gate": "report"
+ },
+ "paired_seed_note": "v1 的课程集经退化重抽后为 1000,66538..66548（1001 在 step1 成功被判退化）；v2 触发更晚，1001 在 v2 下 step19 才成功、不再被剔除，v2 自己的课程集是 1000..1011。跨集成功率不可比，故 v1/v2 全部在同一批 seed（A）上对照。",
+ "cells": [
+  {
+   "perturbation": "identity",
+   "reference": "该引擎自己的 identity 格（A 集）",
+   "paired_seeds": [
+    1000,
+    66538,
+    66539,
+    66540,
+    66541,
+    66542,
+    66543,
+    66544,
+    66545,
+    66546,
+    66547,
+    66548
+   ],
+   "v1": {
+    "engine": "v1",
+    "successes": 11,
+    "success_rate": 0.916667,
+    "flip_set": [],
+    "flip_rate": 0.0
+   },
+   "v2": {
+    "engine": "v2",
+    "successes": 11,
+    "success_rate": 0.916667,
+    "flip_set": [],
+    "flip_rate": 0.0
+   }
+  },
+  {
+   "perturbation": "ulp+1",
+   "reference": "该引擎自己的 identity 格（A 集）",
+   "paired_seeds": [
+    1000,
+    66538,
+    66539,
+    66540,
+    66541,
+    66542,
+    66543,
+    66544,
+    66545,
+    66546,
+    66547,
+    66548
+   ],
+   "v1": {
+    "engine": "v1",
+    "successes": 11,
+    "success_rate": 0.916667,
+    "flip_set": [],
+    "flip_rate": 0.0
+   },
+   "v2": {
+    "engine": "v2",
+    "successes": 11,
+    "success_rate": 0.916667,
+    "flip_set": [],
+    "flip_rate": 0.0
+   }
+  },
+  {
+   "perturbation": "ulp-1",
+   "reference": "该引擎自己的 identity 格（A 集）",
+   "paired_seeds": [
+    1000,
+    66538,
+    66539,
+    66540,
+    66541,
+    66542,
+    66543,
+    66544,
+    66545,
+    66546,
+    66547,
+    66548
+   ],
+   "v1": {
+    "engine": "v1",
+    "successes": 10,
+    "success_rate": 0.833333,
+    "flip_set": [
+     66546
+    ],
+    "flip_rate": 0.083333
+   },
+   "v2": {
+    "engine": "v2",
+    "successes": 10,
+    "success_rate": 0.833333,
+    "flip_set": [
+     66546
+    ],
+    "flip_rate": 0.083333
+   }
+  },
+  {
+   "perturbation": "cross-target-wasm",
+   "reference": "该引擎自己的 identity 格（A 集）",
+   "paired_seeds": [
+    1000,
+    66538,
+    66539,
+    66540,
+    66541,
+    66542,
+    66543,
+    66544,
+    66545,
+    66546,
+    66547,
+    66548
+   ],
+   "v1": {
+    "engine": "v1",
+    "successes": 10,
+    "success_rate": 0.833333,
+    "flip_set": [
+     66546
+    ],
+    "flip_rate": 0.083333
+   },
+   "v2": {
+    "engine": "v2",
+    "successes": 10,
+    "success_rate": 0.833333,
+    "flip_set": [
+     66546
+    ],
+    "flip_rate": 0.083333
+   }
+  },
+  {
+   "perturbation": "cross-build-native-cpu",
+   "reference": "各引擎自己的 identity 格（A 集）",
+   "build": "RUSTFLAGS=\"-C target-cpu=native\" CARGO_TARGET_DIR=/tmp/tgt-fma（与 release 基线不同构建）",
+   "paired_seeds": [
+    1000,
+    66538,
+    66539,
+    66540,
+    66541,
+    66542,
+    66543,
+    66544,
+    66545,
+    66546,
+    66547,
+    66548
+   ],
+   "v1": {
+    "engine": "v1",
+    "successes": 11,
+    "success_rate": 0.916667,
+    "flip_set": [],
+    "flip_rate": 0.0,
+    "per_episode": [
+     [
+      1000,
+      true,
+      344
+     ],
+     [
+      66538,
+      true,
+      73
+     ],
+     [
+      66539,
+      true,
+      340
+     ],
+     [
+      66540,
+      true,
+      345
+     ],
+     [
+      66541,
+      false,
+      700
+     ],
+     [
+      66542,
+      true,
+      342
+     ],
+     [
+      66543,
+      true,
+      348
+     ],
+     [
+      66544,
+      true,
+      338
+     ],
+     [
+      66545,
+      true,
+      340
+     ],
+     [
+      66546,
+      true,
+      342
+     ],
+     [
+      66547,
+      true,
+      341
+     ],
+     [
+      66548,
+      true,
+      343
+     ]
+    ]
+   },
+   "v2": {
+    "engine": "v2",
+    "successes": 11,
+    "success_rate": 0.916667,
+    "flip_set": [],
+    "flip_rate": 0.0,
+    "per_episode": [
+     [
+      1000,
+      true,
+      421
+     ],
+     [
+      66538,
+      true,
+      419
+     ],
+     [
+      66539,
+      true,
+      423
+     ],
+     [
+      66540,
+      true,
+      418
+     ],
+     [
+      66541,
+      false,
+      700
+     ],
+     [
+      66542,
+      true,
+      421
+     ],
+     [
+      66543,
+      true,
+      421
+     ],
+     [
+      66544,
+      true,
+      421
+     ],
+     [
+      66545,
+      true,
+      422
+     ],
+     [
+      66546,
+      true,
+      419
+     ],
+     [
+      66547,
+      true,
+      420
+     ],
+     [
+      66548,
+      true,
+      418
+     ]
+    ]
+   }
+  }
+ ],
+ "cross_target": {
+  "engine": "wasm（本次源码重建 glue）",
+  "spec_hash": "6370fe7e8d94ba64",
+  "note": "wasm 的 baseline_action 原按 id 硬判 pick_place@v1，v2 spec 拿到空动作集 → 整集冻结（700 tick 全 0 速、reward 恒 −0.204、still 虚增 700）。已改为按任务族 pick_place@ 放行；v1 逐位不变（seed1000 仍是 344 步、fp_v2=11670307030126929583，与改前一致）。",
+  "v1_vs_v2_v1_fp_v2_check": {
+   "v1_seed1000": "11670307030126929583",
+   "note": "改前改后同值"
+  },
+  "v2_success": {
+   "1000": true,
+   "66538": true,
+   "66539": true,
+   "66540": true,
+   "66541": false,
+   "66542": true,
+   "66543": true,
+   "66544": true,
+   "66545": true,
+   "66546": false,
+   "66547": true,
+   "66548": true
+  },
+  "v2_steps": {
+   "1000": 421,
+   "66538": 419,
+   "66539": 422,
+   "66540": 418,
+   "66541": 700,
+   "66542": 421,
+   "66543": 423,
+   "66544": 421,
+   "66545": 422,
+   "66546": 700,
+   "66547": 420,
+   "66548": 418
+  },
+  "v2_66546_fp_equals_v1": "14360577835134782900（v2 spec 与 v1 spec 在 wasm 上是同一条轨迹，都判失败 → 静止窗没有救回跨目标翻面）"
+ },
+ "per_episode_native_paired": [
+  {
+   "seed": 1000,
+   "v1": {
+    "success": true,
+    "steps": 344,
+    "first_tick": 343
+   },
+   "v2": {
+    "success": true,
+    "steps": 421,
+    "first_tick": 420,
+    "release_tick": 405,
+    "still_at_first": 10,
+    "rest_window": 14,
+    "delay_vs_v1": 77
+   },
+   "ulp_plus1": {
+    "v1": true,
+    "v2": true
+   },
+   "ulp_minus1": {
+    "v1": true,
+    "v2": true
+   },
+   "cross_target": {
+    "v1": true,
+    "v2": true,
+    "v2_steps": 421
+   },
+   "native_flip": false
+  },
+  {
+   "seed": 66538,
+   "v1": {
+    "success": true,
+    "steps": 73,
+    "first_tick": 72
+   },
+   "v2": {
+    "success": true,
+    "steps": 419,
+    "first_tick": 418,
+    "release_tick": 405,
+    "still_at_first": 10,
+    "rest_window": 12,
+    "delay_vs_v1": 346
+   },
+   "ulp_plus1": {
+    "v1": true,
+    "v2": true
+   },
+   "ulp_minus1": {
+    "v1": true,
+    "v2": true
+   },
+   "cross_target": {
+    "v1": true,
+    "v2": true,
+    "v2_steps": 419
+   },
+   "native_flip": false
+  },
+  {
+   "seed": 66539,
+   "v1": {
+    "success": true,
+    "steps": 340,
+    "first_tick": 339
+   },
+   "v2": {
+    "success": true,
+    "steps": 423,
+    "first_tick": 422,
+    "release_tick": 405,
+    "still_at_first": 10,
+    "rest_window": 16,
+    "delay_vs_v1": 83
+   },
+   "ulp_plus1": {
+    "v1": true,
+    "v2": true
+   },
+   "ulp_minus1": {
+    "v1": true,
+    "v2": true
+   },
+   "cross_target": {
+    "v1": true,
+    "v2": true,
+    "v2_steps": 422
+   },
+   "native_flip": false
+  },
+  {
+   "seed": 66540,
+   "v1": {
+    "success": true,
+    "steps": 345,
+    "first_tick": 344
+   },
+   "v2": {
+    "success": true,
+    "steps": 418,
+    "first_tick": 417,
+    "release_tick": 405,
+    "still_at_first": 10,
+    "rest_window": 11,
+    "delay_vs_v1": 73
+   },
+   "ulp_plus1": {
+    "v1": true,
+    "v2": true
+   },
+   "ulp_minus1": {
+    "v1": true,
+    "v2": true
+   },
+   "cross_target": {
+    "v1": true,
+    "v2": true,
+    "v2_steps": 418
+   },
+   "native_flip": false
+  },
+  {
+   "seed": 66541,
+   "v1": {
+    "success": false,
+    "steps": 700,
+    "first_tick": null
+   },
+   "v2": {
+    "success": false,
+    "steps": 700,
+    "first_tick": null,
+    "release_tick": 405,
+    "still_at_first": null,
+    "rest_window": null,
+    "delay_vs_v1": null
+   },
+   "ulp_plus1": {
+    "v1": false,
+    "v2": false
+   },
+   "ulp_minus1": {
+    "v1": false,
+    "v2": false
+   },
+   "cross_target": {
+    "v1": false,
+    "v2": false,
+    "v2_steps": 700
+   },
+   "native_flip": false
+  },
+  {
+   "seed": 66542,
+   "v1": {
+    "success": true,
+    "steps": 342,
+    "first_tick": 341
+   },
+   "v2": {
+    "success": true,
+    "steps": 421,
+    "first_tick": 420,
+    "release_tick": 405,
+    "still_at_first": 10,
+    "rest_window": 14,
+    "delay_vs_v1": 79
+   },
+   "ulp_plus1": {
+    "v1": true,
+    "v2": true
+   },
+   "ulp_minus1": {
+    "v1": true,
+    "v2": true
+   },
+   "cross_target": {
+    "v1": true,
+    "v2": true,
+    "v2_steps": 421
+   },
+   "native_flip": false
+  },
+  {
+   "seed": 66543,
+   "v1": {
+    "success": true,
+    "steps": 348,
+    "first_tick": 347
+   },
+   "v2": {
+    "success": true,
+    "steps": 421,
+    "first_tick": 420,
+    "release_tick": 405,
+    "still_at_first": 10,
+    "rest_window": 14,
+    "delay_vs_v1": 73
+   },
+   "ulp_plus1": {
+    "v1": true,
+    "v2": true
+   },
+   "ulp_minus1": {
+    "v1": true,
+    "v2": true
+   },
+   "cross_target": {
+    "v1": true,
+    "v2": true,
+    "v2_steps": 423
+   },
+   "native_flip": false
+  },
+  {
+   "seed": 66544,
+   "v1": {
+    "success": true,
+    "steps": 338,
+    "first_tick": 337
+   },
+   "v2": {
+    "success": true,
+    "steps": 421,
+    "first_tick": 420,
+    "release_tick": 405,
+    "still_at_first": 10,
+    "rest_window": 14,
+    "delay_vs_v1": 83
+   },
+   "ulp_plus1": {
+    "v1": true,
+    "v2": true
+   },
+   "ulp_minus1": {
+    "v1": true,
+    "v2": true
+   },
+   "cross_target": {
+    "v1": true,
+    "v2": true,
+    "v2_steps": 421
+   },
+   "native_flip": false
+  },
+  {
+   "seed": 66545,
+   "v1": {
+    "success": true,
+    "steps": 340,
+    "first_tick": 339
+   },
+   "v2": {
+    "success": true,
+    "steps": 422,
+    "first_tick": 421,
+    "release_tick": 405,
+    "still_at_first": 10,
+    "rest_window": 15,
+    "delay_vs_v1": 82
+   },
+   "ulp_plus1": {
+    "v1": true,
+    "v2": true
+   },
+   "ulp_minus1": {
+    "v1": true,
+    "v2": true
+   },
+   "cross_target": {
+    "v1": true,
+    "v2": true,
+    "v2_steps": 422
+   },
+   "native_flip": false
+  },
+  {
+   "seed": 66546,
+   "v1": {
+    "success": true,
+    "steps": 342,
+    "first_tick": 341
+   },
+   "v2": {
+    "success": true,
+    "steps": 419,
+    "first_tick": 418,
+    "release_tick": 405,
+    "still_at_first": 10,
+    "rest_window": 12,
+    "delay_vs_v1": 77
+   },
+   "ulp_plus1": {
+    "v1": true,
+    "v2": true
+   },
+   "ulp_minus1": {
+    "v1": false,
+    "v2": false
+   },
+   "cross_target": {
+    "v1": false,
+    "v2": false,
+    "v2_steps": 700
+   },
+   "native_flip": false
+  },
+  {
+   "seed": 66547,
+   "v1": {
+    "success": true,
+    "steps": 341,
+    "first_tick": 340
+   },
+   "v2": {
+    "success": true,
+    "steps": 420,
+    "first_tick": 419,
+    "release_tick": 405,
+    "still_at_first": 10,
+    "rest_window": 13,
+    "delay_vs_v1": 79
+   },
+   "ulp_plus1": {
+    "v1": true,
+    "v2": true
+   },
+   "ulp_minus1": {
+    "v1": true,
+    "v2": true
+   },
+   "cross_target": {
+    "v1": true,
+    "v2": true,
+    "v2_steps": 420
+   },
+   "native_flip": false
+  },
+  {
+   "seed": 66548,
+   "v1": {
+    "success": true,
+    "steps": 343,
+    "first_tick": 342
+   },
+   "v2": {
+    "success": true,
+    "steps": 418,
+    "first_tick": 417,
+    "release_tick": 405,
+    "still_at_first": 10,
+    "rest_window": 11,
+    "delay_vs_v1": 75
+   },
+   "ulp_plus1": {
+    "v1": true,
+    "v2": true
+   },
+   "ulp_minus1": {
+    "v1": true,
+    "v2": true
+   },
+   "cross_target": {
+    "v1": true,
+    "v2": true,
+    "v2_steps": 418
+   },
+   "native_flip": false
+  }
+ ],
+ "per_episode_noterm": [
+  {
+   "seed": 1000,
+   "spawn_in_zone": false,
+   "ticks": 700,
+   "v1": {
+    "success": true,
+    "first_tick": 343
+   },
+   "v2": {
+    "success": true,
+    "first_tick": 420,
+    "release_tick": 405,
+    "still_at_first": 10,
+    "rest_window": 14,
+    "delay_vs_v1": 77
+   },
+   "flip": false
+  },
+  {
+   "seed": 1001,
+   "spawn_in_zone": true,
+   "ticks": 700,
+   "v1": {
+    "success": true,
+    "first_tick": 0
+   },
+   "v2": {
+    "success": true,
+    "first_tick": 18,
+    "release_tick": null,
+    "still_at_first": 10,
+    "rest_window": null,
+    "delay_vs_v1": 18
+   },
+   "flip": false
+  },
+  {
+   "seed": 1002,
+   "spawn_in_zone": false,
+   "ticks": 700,
+   "v1": {
+    "success": true,
+    "first_tick": 342
+   },
+   "v2": {
+    "success": true,
+    "first_tick": 419,
+    "release_tick": 405,
+    "still_at_first": 10,
+    "rest_window": 13,
+    "delay_vs_v1": 77
+   },
+   "flip": false
+  },
+  {
+   "seed": 1003,
+   "spawn_in_zone": false,
+   "ticks": 700,
+   "v1": {
+    "success": true,
+    "first_tick": 339
+   },
+   "v2": {
+    "success": true,
+    "first_tick": 422,
+    "release_tick": 405,
+    "still_at_first": 10,
+    "rest_window": 16,
+    "delay_vs_v1": 83
+   },
+   "flip": false
+  },
+  {
+   "seed": 1004,
+   "spawn_in_zone": false,
+   "ticks": 700,
+   "v1": {
+    "success": true,
+    "first_tick": 341
+   },
+   "v2": {
+    "success": true,
+    "first_tick": 421,
+    "release_tick": 405,
+    "still_at_first": 10,
+    "rest_window": 15,
+    "delay_vs_v1": 80
+   },
+   "flip": false
+  },
+  {
+   "seed": 1005,
+   "spawn_in_zone": false,
+   "ticks": 700,
+   "v1": {
+    "success": true,
+    "first_tick": 341
+   },
+   "v2": {
+    "success": true,
+    "first_tick": 421,
+    "release_tick": 405,
+    "still_at_first": 10,
+    "rest_window": 15,
+    "delay_vs_v1": 80
+   },
+   "flip": false
+  },
+  {
+   "seed": 1006,
+   "spawn_in_zone": false,
+   "ticks": 700,
+   "v1": {
+    "success": true,
+    "first_tick": 339
+   },
+   "v2": {
+    "success": true,
+    "first_tick": 420,
+    "release_tick": 405,
+    "still_at_first": 10,
+    "rest_window": 14,
+    "delay_vs_v1": 81
+   },
+   "flip": false
+  },
+  {
+   "seed": 1007,
+   "spawn_in_zone": false,
+   "ticks": 700,
+   "v1": {
+    "success": true,
+    "first_tick": 344
+   },
+   "v2": {
+    "success": true,
+    "first_tick": 419,
+    "release_tick": 405,
+    "still_at_first": 10,
+    "rest_window": 13,
+    "delay_vs_v1": 75
+   },
+   "flip": false
+  },
+  {
+   "seed": 1008,
+   "spawn_in_zone": false,
+   "ticks": 700,
+   "v1": {
+    "success": true,
+    "first_tick": 345
+   },
+   "v2": {
+    "success": true,
+    "first_tick": 420,
+    "release_tick": 405,
+    "still_at_first": 10,
+    "rest_window": 14,
+    "delay_vs_v1": 75
+   },
+   "flip": false
+  },
+  {
+   "seed": 1009,
+   "spawn_in_zone": false,
+   "ticks": 700,
+   "v1": {
+    "success": true,
+    "first_tick": 345
+   },
+   "v2": {
+    "success": true,
+    "first_tick": 418,
+    "release_tick": 405,
+    "still_at_first": 10,
+    "rest_window": 12,
+    "delay_vs_v1": 73
+   },
+   "flip": false
+  },
+  {
+   "seed": 1010,
+   "spawn_in_zone": false,
+   "ticks": 700,
+   "v1": {
+    "success": true,
+    "first_tick": 343
+   },
+   "v2": {
+    "success": true,
+    "first_tick": 420,
+    "release_tick": 405,
+    "still_at_first": 10,
+    "rest_window": 14,
+    "delay_vs_v1": 77
+   },
+   "flip": false
+  },
+  {
+   "seed": 1011,
+   "spawn_in_zone": false,
+   "ticks": 700,
+   "v1": {
+    "success": true,
+    "first_tick": 340
+   },
+   "v2": {
+    "success": true,
+    "first_tick": 421,
+    "release_tick": 405,
+    "still_at_first": 10,
+    "rest_window": 15,
+    "delay_vs_v1": 81
+   },
+   "flip": false
+  }
+ ],
+ "noterm_perturbation_flips": {
+  "seeds": [
+   1000,
+   1001,
+   1002,
+   1003,
+   1004,
+   1005,
+   1006,
+   1007,
+   1008,
+   1009,
+   1010,
+   1011
+  ],
+  "ulp+1": {
+   "v1": [],
+   "v2": []
+  },
+  "ulp-1": {
+   "v1": [],
+   "v2": []
+  },
+  "note": "B 集（1000..1011）不含翻转易感集 66546，故两组扰动在 B 上都不翻；翻转只出现在 A 集。"
+ },
+ "own_set_v2": {
+  "seeds": [
+   1000,
+   1001,
+   1002,
+   1003,
+   1004,
+   1005,
+   1006,
+   1007,
+   1008,
+   1009,
+   1010,
+   1011
+  ],
+  "identity": {
+   "successes": 12
+  },
+  "ulp_plus1": {
+   "successes": 12,
+   "per_episode": [
+    [
+     1000,
+     true,
+     421
+    ],
+    [
+     1001,
+     true,
+     19
+    ],
+    [
+     1002,
+     true,
+     427
+    ],
+    [
+     1003,
+     true,
+     420
+    ],
+    [
+     1004,
+     true,
+     438
+    ],
+    [
+     1005,
+     true,
+     420
+    ],
+    [
+     1006,
+     true,
+     421
+    ],
+    [
+     1007,
+     true,
+     420
+    ],
+    [
+     1008,
+     true,
+     419
+    ],
+    [
+     1009,
+     true,
+     419
+    ],
+    [
+     1010,
+     true,
+     418
+    ],
+    [
+     1011,
+     true,
+     420
+    ]
+   ]
+  },
+  "ulp_minus1": {
+   "successes": 12,
+   "per_episode": [
+    [
+     1000,
+     true,
+     421
+    ],
+    [
+     1001,
+     true,
+     19
+    ],
+    [
+     1002,
+     true,
+     418
+    ],
+    [
+     1003,
+     true,
+     426
+    ],
+    [
+     1004,
+     true,
+     422
+    ],
+    [
+     1005,
+     true,
+     420
+    ],
+    [
+     1006,
+     true,
+     421
+    ],
+    [
+     1007,
+     true,
+     422
+    ],
+    [
+     1008,
+     true,
+     420
+    ],
+    [
+     1009,
+     true,
+     426
+    ],
+    [
+     1010,
+     true,
+     422
+    ],
+    [
+     1011,
+     true,
+     421
+    ]
+   ]
+  },
+  "note": "v2 自身课程集 12/12、两组扰动 0 翻转；但该集含 spawn-in-goal 的 1001、不含 66546，flip_rate 0.000 MUST NOT 当作「v2 更稳」的证据。"
+ },
+ "conclusion": {
+  "v2_flip_rate_le_v1": true,
+  "v2_no_per_episode_loss": true,
+  "detail": "四组（identity / ulp+1 / ulp−1 / 跨目标 wasm）在 A 集上，v2 与 v1 的成功集与翻转集逐集完全相同：恒失败 {66541}、ulp−1 翻 {66546}、跨目标翻 {66546}，flip_rate 并列 0.000 / 0.000 / 0.0833 / 0.0833。v2 既没有新增翻转，也没有救回任何一集。",
+  "side_effect": "切 v2 会改变课程集本身：退化滤器按 step<5 判，v2 最早就 19 步才成功，spawn-in-goal 的 1001 因此留在集内并以 19 步计成功。"
+ },
+ "commands": [
+  "cargo build -q --release -p oriera-agent --example embodied_sim_collect --features rigid3d,cam,spec,urdf",
+  "./target/release/examples/embodied_sim_collect --spec <spec> --episodes 12 --seed0 1000 --out D --trace D/trace.jsonl --gate report",
+  "./target/release/examples/embodied_sim_collect --spec <spec> --episodes 1 --seed S --out D --trace D/trace.jsonl --gate report",
+  "./target/release/examples/embodied_sim_collect --spec <spec> --episodes 12 --seed0 1000 --perturb-ulp 1,1,1 --out D --trace D/trace.jsonl --gate report",
+  "./target/release/examples/embodied_sim_collect --spec <spec> --episodes 12 --seed0 1000 --set task.params.terminate_on_success=false --out D --trace D/trace.jsonl --gate report",
+  "python3 scripts/recompute_success.py --trace D/trace.jsonl --json D/recompute.json",
+  "node examples/15-embodied-sim/tools/dump_episode_trace.mjs --glue <glue> --spec <spec> --seed S --out D/S.jsonl"
+ ],
+ "cross_build_note": "换构建组：target-cpu=native 与基线 release 在这 12 集上逐集结局与步数完全相同（v1 11/12、v2 11/12，均只失败 66541），0 翻转。说明这批集的翻面不由本机 CPU 特性（FMA 等）触发。"
+}

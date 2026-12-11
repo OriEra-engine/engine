@@ -318,7 +318,7 @@ Rapier 的 wasm 绑定声明（D3）说明这条路在物理引擎层面是**被
 | SS-7 可反证 | 部分 | 有任务单测，缺「贴边/滞回」用例 | 随 SS-3 |
 | SS-8 成功率口径 | **满足** | 按集计 success；`eval_report` 有 Wilson 与 `success_once_rate` / `success_at_end_rate` 双列；G-08 已在 CI 上断言「`success_rate` == 逐集布尔均值」，`n=1` 带 `success_rate_note` | 把「报成功率必须带口径」写进评审清单 |
 | DT-1 T1 | **满足** | native `双跑逐位一致`；wasm 12 集 PASS；G-03 证明 `--trace` 旁路不碰数据集与指纹 | 常绿 |
-| DT-2 T2 | **部分** | 自由段 2.15e-5 ✓；`flip_rate` 1/12 ✓（在限内，`scripts/measure_flip_rate.py` 复测：identity→ulp−1 与 identity→wasm 都只有 66546 翻）；接触段 0.163 m ✗ → 已登记 `evidence/known-flips.json`（G-05 校验通过）；12 集 trace 已可一键生成 | 接触段阈值仍需 §5 的判据收紧（`@v2`） |
+| DT-2 T2 | **部分** | 自由段 2.15e-5 ✓；`flip_rate` 1/12 ✓（在限内，`scripts/measure_flip_rate.py` 复测：identity→ulp−1 与 identity→wasm 都只有 66546 翻）；**`@v2` 与 `@v1` 并排实测**：同 seed 集（1000,66538..66548）上 identity / ±1 ulp / 跨目标 wasm / 换构建四组，两族成功集与翻转集逐格相同（`flip_rate` 0.000 / 0.000 / 0.0833 / 0.0833），跨目标 `66546` 在 v2 下同为同一条轨迹、同样失败——见 `evidence/pick-place-v2-decision.json` 与 `docs/SUCCESS-OBSERVABILITY.md` §9；接触段 0.163 m ✗ → 已登记 `evidence/known-flips.json`（G-05 校验通过）；12 集 trace 已可一键生成 | 接触段阈值仍需 §5 的判据收紧（`@v2`）；切 v2 前先改退化滤器（见 §9.7） |
 | DT-3 T3 | **未满足** | en-d 实验反而让 native 翻面 | 独立里程碑 |
 
 ## 9. 附录
