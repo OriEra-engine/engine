@@ -12,6 +12,10 @@
       <h1>危化阀门处置回放</h1>
       <span class="sub">OriEra 世界引擎 · 具身智能垂直切片</span>
     </div>
+    <div class="scene-switch" id="sceneSwitch">
+      <a class="ps" data-s="1" href="?">场景 1 · 单阀</a>
+      <a class="ps" data-s="2" href="?scene=2">场景 2 · 二次泄漏</a>
+    </div>
     <div class="policy-switch" id="policySwitch">
       <a class="ps" data-p="script" href="?">脚本</a>
       <a class="ps" data-p="trained" href="?policy=trained">残差</a>
@@ -38,7 +42,7 @@
         <div class="stat">
           <div class="stat-label">阀开度</div>
           <div class="stat-value"><span id="hudOpen">--</span><span class="unit">°</span></div>
-          <div class="stat-tip">阈值 ≤ 5°</div>
+          <div class="stat-tip" id="hudOpenTip">阈值 ≤ 5°</div>
         </div>
         <div class="stat">
           <div class="stat-label">瞬时流量</div>
@@ -56,6 +60,8 @@
           <div class="stat-tip" id="hudPhase">--</div>
         </div>
       </div>
+
+      <div class="stages" id="stageStrip" hidden></div>
 
       <div class="verdict-box" id="verdictBox">
         <div class="reason-row">
@@ -107,7 +113,7 @@
           <div class="stat-value"><span id="sumExposure">--</span><span class="unit">mg·s/m³</span></div>
         </div>
         <div class="summary-stat">
-          <div class="stat-label">中途反弹</div>
+          <div class="stat-label" id="sumReboundLabel">中途反弹</div>
           <div class="stat-value" id="sumRebound">--</div>
         </div>
       </div>

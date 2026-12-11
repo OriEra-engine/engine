@@ -220,6 +220,62 @@
     }
   }
 
+  // 场景 2 的附属件：支路手轮、风机按钮、支路泄漏锥。
+  // 注意：画面是 x-z 压平示意图（y 轴不显示），支路阀在 y=+0.26，这里只标位置。
+  function drawScene2Aux(row, size) {
+    var bc = meta.branch_center, br = meta.branch_radius;
+    var s = toScreen(bc[0], bc[2], size);
+    var R = (br / WORLD.x) * (size.w - PAD.l - PAD.r);
+    ctx.strokeStyle = '#8fa3b3';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.arc(s[0], s[1], R, 0, Math.PI * 2); ctx.stroke();
+    ctx.lineWidth = 1.5;
+    ctx.save();
+    ctx.translate(s[0], s[1]);
+    ctx.rotate((row.openB * Math.PI) / 180);
+    for (var sp = 0; sp < 3; sp++) {
+      ctx.rotate((Math.PI * 2) / 3);
+      ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(R, 0); ctx.stroke();
+    }
+    ctx.restore();
+    ctx.fillStyle = 'rgba(200,214,226,0.85)';
+    ctx.font = '11px ui-monospace, Menlo, monospace';
+    ctx.fillText('支路阀 ' + fmt(row.openB, 1) + '°', s[0] - R, s[1] - R - 8);
+
+    // 风机按钮
+    var sw = meta.switch_pos;
+    var p = toScreen(sw[0], sw[2], size);
+    ctx.fillStyle = row.fan ? 'rgba(63,185,111,0.85)' : 'rgba(120,132,146,0.85)';
+    ctx.strokeStyle = '#c3cfd8';
+    ctx.beginPath(); ctx.rect(p[0] - 9, p[1] - 6, 18, 12); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = row.fan ? '#4ade80' : '#7f8ea3';
+    ctx.font = '11px ui-monospace, Menlo, monospace';
+    ctx.fillText(row.fan ? '风机 转' : '风机 停', p[0] + 14, p[1] + 4);
+
+    // 支路泄漏锥：朝房间内侧（左上方、采样点方向）扩散，避免被主阀体挡住
+    var inten = Math.max(0, Math.min(1, row.flowBranch / meta.q_rated));
+    if (inten > 0.02) {
+      var a0 = 0.16 + 0.42 * inten;
+      var g = ctx.createLinearGradient(s[0], s[1], s[0] - 96, s[1] - 78);
+      g.addColorStop(0, 'rgba(229,83,75,' + a0 + ')');
+      g.addColorStop(1, 'rgba(229,83,75,0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.moveTo(s[0] - 3, s[1] - 7);
+      ctx.lineTo(s[0] - 96, s[1] - 46);
+      ctx.lineTo(s[0] - 78, s[1] - 96);
+      ctx.lineTo(s[0] + 4, s[1] + 4);
+      ctx.closePath(); ctx.fill();
+      ctx.fillStyle = 'rgba(233,120,110,0.9)';
+      ctx.font = '11px ui-monospace, Menlo, monospace';
+      ctx.fillText('支路泄漏 ' + fmt(row.flowBranch * 1000, 2) + ' L/s（额定 ' + fmt(meta.q_rated * 1000, 1) + '）', 16, 40);
+    }
+    // 页面是 x-z 压平示意图：支路阀的世界 y=+0.26 不显示
+    ctx.fillStyle = 'rgba(150,164,178,0.75)';
+    ctx.font = '10px ui-monospace, Menlo, monospace';
+    ctx.fillText('（x-z 压平：支路阀 y=+' + fmt(meta.branch_center[1], 2) + ' 未显示）', 16, 24);
+  }
+
   function drawArm(row, size) {
     var l1 = meta.l1, l2 = meta.l2, wrist = meta.wrist;
     var a1 = row.arm[1], a2 = row.arm[2];
@@ -283,6 +339,7 @@
     drawSafeZone(size);
     drawSamples(row, size);
     drawValve(row, size);
+    if (meta && meta.scene === 'leak2') drawScene2Aux(row, size);
     drawLeak(row, size);
     drawArm(row, size);
     drawGround(size);
@@ -295,15 +352,38 @@
     el.classList.toggle('fail', !ok);
   }
 
+  // 场景 2 的三段判据条：每段一格，当前段高亮，过了打绿。
+  function renderStages(row, isL2) {
+    var box = $('stageStrip');
+    if (!isL2 || !row.stages) { box.hidden = true; return; }
+    box.hidden = false;
+    var html = '';
+    for (var i = 0; i < row.stages.length; i++) {
+      var st = row.stages[i];
+      var cls = st.ok ? 'stage ok' : (row.stage === i ? 'stage now' : 'stage');
+      html += '<div class="' + cls + '">' +
+        '<div class="si">第 ' + (i + 1) + ' 段</div>' +
+        '<div class="sn">' + st.name + (st.ok ? ' ✓' : '') + '</div>' +
+        '<div class="sh">保持 ' + fmt(st.holdS, 2) + ' / 2.00 s</div>' +
+        '</div>';
+    }
+    if (box.innerHTML !== html) box.innerHTML = html;
+  }
+
   function render() {
     if (!rows.length) return;
     var row = rows[idx];
 
-    $('hudOpen').textContent = fmt(row.open, 2);
+    var isL2 = meta && meta.scene === 'leak2';
+    $('hudOpen').textContent = fmt(isL2 ? row.openMax : row.open, 2);
+    if (isL2) {
+      $('hudOpenTip').textContent = '主 ' + fmt(row.open, 1) + '° · 支路 ' + fmt(row.openB, 1) + '°';
+    }
     $('hudFlow').textContent = fmt(row.flow, 4);
     $('hudFlowRated').textContent = fmt(meta.q_rated, 4);
     var pct = meta.q_rated > 0 ? (row.flow / meta.q_rated) * 100 : 0;
     $('hudFlowPct').textContent = fmt(pct, 1) + '%';
+    renderStages(row, isL2);
 
     var mc = maxConc(row.conc);
     $('hudConc').textContent = fmt(mc.value, 3);
@@ -377,7 +457,11 @@
   }
 
   function nearTick() {
-    if (summary.done_tick == null) return -1;
+    // 截断集没有判定完成时刻：直接落到最后一帧，展示「卡在哪一段」
+    if (summary.done_tick == null) return rows.length - 1;
+    // 场景 2 的判定发生在第三段保持结束时，前一刻就是 done_tick-1；
+    // 场景 1 只有一个保持段，回到保持段的起点前一刻。
+    if (meta && meta.scene === 'leak2') return summary.done_tick - 2;
     return summary.done_tick - meta.hold_ticks - 1;
   }
 
@@ -399,7 +483,12 @@
     }
     $('sumPeak').textContent = fmt(summary.peak_conc_mg_m3, 2);
     $('sumExposure').textContent = fmt(summary.exposure_mg_s_m3, 1);
-    $('sumRebound').textContent = summary.rebound ? '有' : '无';
+    if (meta.scene === 'leak2') {
+      $('sumReboundLabel').textContent = '风机';
+      $('sumRebound').textContent = summary.fan_on ? '已启动' : '未启动';
+    } else {
+      $('sumRebound').textContent = summary.rebound ? '有' : '无';
+    }
     $('sumVerdict').textContent = summary.verdict;
     $('summaryOverlay').hidden = false;
   }
@@ -472,14 +561,25 @@
   // ---------- 启动 ----------
   function init() {
     bindEvents();
-    // 同一 seed 的两份记录：脚本（零残留）与训练出来的残差策略。
+    // 场景 1/2 × 脚本/残差：页面只换记录文件，不算模型、不算判据。
     var q = new URLSearchParams(location.search);
+    var sceneNo = q.get('scene') === '2' ? 2 : 1;
+    var preset2 = q.get('preset') || 'normal';
     var pol = q.get('policy') === 'trained' ? 'trained' : 'script';
-    var traceUrl = q.get('trace') ||
-      (pol === 'trained' ? 'data/trace-trained.json' : 'data/trace.json');
+    var traceUrl = q.get('trace') || (sceneNo === 2
+      ? 'data/scene2/trace-' + preset2 + '.json'
+      : (pol === 'trained' ? 'data/trace-trained.json' : 'data/trace.json'));
     var sw = document.querySelectorAll('#policySwitch .ps');
     for (var i = 0; i < sw.length; i++) {
       if (sw[i].getAttribute('data-p') === pol) sw[i].classList.add('on');
+      if (sceneNo === 2 && sw[i].getAttribute('data-p') === 'trained') {
+        sw[i].classList.add('disabled');
+        sw[i].title = '场景 2 还没有训练权重（训练这条线按计划先停）';
+      }
+    }
+    var ss = document.querySelectorAll('#sceneSwitch .ps');
+    for (var j = 0; j < ss.length; j++) {
+      if (ss[j].getAttribute('data-s') === String(sceneNo)) ss[j].classList.add('on');
     }
     fetch(traceUrl)
       .then(function (res) {
@@ -488,6 +588,7 @@
       })
       .then(function (json) {
         data = json; meta = json.meta; summary = json.summary; rows = json.rows;
+        if (meta.scene === 'leak2') document.body.classList.add('scene2');
         $('metaChips').innerHTML =
           '<span>seed ' + meta.seed + '</span>' +
           '<span>' + rows.length + ' ticks</span>' +
@@ -495,7 +596,8 @@
           '<span>' + summary.verdict + '</span>';
         var tl = $('timeline');
         tl.max = rows.length - 1;
-        if (!isDone()) {
+        // 场景 2 的截断集保留该按钮：跳到最后一帧，看它卡在哪一段
+        if (!isDone() && meta.scene !== 'leak2') {
           var nearBtn = $('btnNear');
           nearBtn.disabled = true;
           nearBtn.classList.add('disabled');
