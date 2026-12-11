@@ -18,7 +18,7 @@ use std::fs;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use oriera_embodied::hazard::{self, HazardConfig, Scenario};
+use oriera_embodied::hazard::{self, HazardConfig, Preset, Scenario};
 
 fn main() -> ExitCode {
     let mut seed: u64 = 7;
@@ -28,6 +28,8 @@ fn main() -> ExitCode {
     let mut tail: u64 = 0;
     // 覆盖初开度（测试用：0° / 30° / 60° / 90° 边界）
     let mut open0: Option<f64> = None;
+    // 难度档：nominal = 加档位之前的默认行为
+    let mut preset = Preset::Nominal;
     let mut argv = std::env::args().skip(1);
     while let Some(a) = argv.next() {
         match a.as_str() {
@@ -52,16 +54,21 @@ fn main() -> ExitCode {
                 Some(v) if (0.0..=90.0).contains(&v) => open0 = Some(v),
                 _ => return usage("--open0 要 0..=90 的度数"),
             },
+            "--preset" => match argv.next().as_deref().and_then(Preset::parse) {
+                Some(p) => preset = p,
+                None => return usage("--preset 只认 nominal|stiff|novent|compound"),
+            },
             "-h" | "--help" => return usage(""),
             other => return usage(&format!("不认识的参数 {other}")),
         }
     }
 
-    let cfg = HazardConfig::default();
+    let mut cfg = HazardConfig::default();
     let mut sc = Scenario::from_seed(seed);
     if let Some(v) = open0 {
         sc.open0_deg = v;
     }
+    preset.apply(&mut cfg, &mut sc);
     let t0 = std::time::Instant::now();
     let budget = ((seconds / hazard::DT).round() as u64).max(1);
     let ep = hazard::run_full(&cfg, &sc, budget, tail);
@@ -81,9 +88,9 @@ fn main() -> ExitCode {
         "{{\"schema\":\"oriera.hazard-valve.trace/1\",\"spec\":{},\
          \"model_note\":\"流体与扩散是一阶简化模型（集中参数、三个采样点、无网格），不是 CFD\",\
          \"judge\":\"开度≤5° ∧ 流量≤额定5% ∧ 三点浓度≤阈值 ∧ 臂在安全位，连续保持 2.0 s\"}}",
-        hazard::spec_snapshot(&cfg, &sc)
+        hazard::spec_snapshot_preset(&cfg, &sc, preset)
     );
-    let summary = format!(
+    let mut summary = format!(
         "{{\"schema\":\"oriera.hazard-valve.summary/1\",\"seed\":{seed},\
          \"ticks\":{},\"duration_s\":{:.3},\"done_tick\":{},\"done_s\":{},\
          \"peak_conc_mg_m3\":{:.4},\"exposure_mg_s_m3\":{:.3},\"rebound\":{},\
@@ -103,6 +110,15 @@ fn main() -> ExitCode {
         ep.verdict,
     );
 
+    // 默认档不写 preset 字段：入库的 seed 7 那份 data/trace.json 因此逐字节不变。
+    if preset != Preset::Nominal {
+        summary = summary.replacen(
+            "\"ticks\"",
+            &format!("\"preset\":\"{}\",\"ticks\"", preset.name()),
+            1,
+        );
+    }
+
     for (name, body) in [
         ("trace.jsonl", &trace),
         ("trace.meta.json", &meta),
@@ -116,12 +132,13 @@ fn main() -> ExitCode {
 
     println!("{}", ep.verdict);
     println!(
-        "峰值 {:.2} mg/m³ · 累计暴露 {:.1} mg·s/m³ · 中途反弹 {} · {} tick · {:.0} ms",
+        "峰值 {:.2} mg/m³ · 累计暴露 {:.1} mg·s/m³ · 中途反弹 {} · {} tick · {:.0} ms（{}）",
         ep.peak_conc,
         ep.exposure,
         if ep.rebound { "有" } else { "无" },
         ep.rows.len(),
-        wall * 1000.0
+        wall * 1000.0,
+        preset.name()
     );
     println!("写出 {}", out.display());
     ExitCode::SUCCESS
@@ -131,6 +148,9 @@ fn usage(msg: &str) -> ExitCode {
     if !msg.is_empty() {
         eprintln!("{msg}");
     }
-    eprintln!("用法: hazard_valve [--seed N] [--out DIR] [--seconds S] [--tail N] [--open0 DEG]");
+    eprintln!(
+        "用法: hazard_valve [--seed N] [--out DIR] [--seconds S] [--tail N] [--open0 DEG] \
+         [--preset nominal|stiff|novent|compound]"
+    );
     ExitCode::from(2)
 }

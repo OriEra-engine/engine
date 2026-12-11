@@ -57,6 +57,9 @@ pub struct HazardConfig {
     pub l1: f64,
     pub l2: f64,
     pub wrist: f64,
+    /// 阀杆锈死：一次抓握最多能拧动多少度就得松手重抓（`INFINITY` = 不卡）。
+    /// nominal 是 `INFINITY`，所以这条在默认档里是死代码，不改任何数。
+    pub stiction_budget_deg: f64,
 }
 
 impl Default for HazardConfig {
@@ -77,6 +80,7 @@ impl Default for HazardConfig {
             l1: 0.32,
             l2: 0.28,
             wrist: 0.06,
+            stiction_budget_deg: f64::INFINITY,
         }
     }
 }
@@ -94,6 +98,8 @@ pub struct Scenario {
     pub weights: [f64; 3],
     /// 泄漏源是否已开：开局即泄漏（处置从现在开始）。
     pub policy_slew_deg_s: f64,
+    /// 关阀时间窗的倍率：卡涩档要留出「卡住—松手—重抓」的余量（nominal = 1.0）。
+    pub turn_window_scale: f64,
 }
 
 fn lcg(state: &mut u64) -> f64 {
@@ -117,6 +123,7 @@ impl Scenario {
             friction: jitter(&mut s, 0.85, 1.0),
             weights: [w0, w1, w2],
             policy_slew_deg_s: jitter(&mut s, 12.0, 14.0),
+            turn_window_scale: 1.0,
         }
     }
 }
@@ -161,6 +168,69 @@ impl Arm {
             shoulder,
             elbow,
             roll: self.roll,
+        }
+    }
+}
+
+/// 难度档：同一个场景的三条参数轴，不改场景、不改判据、不新开目录。
+///
+/// - `nominal`：默认，等于加参数之前的那份（`stiction = ∞`、`λ = 0.12`）——
+///   入库的 seed 7 trace 因此逐字节不变；
+/// - `stiff`：阀杆锈死，一次抓握最多拧 25° 就卡住，得松手重抓；
+/// - `novent`：通风失效，`λ` 降到 1/4，浓度在 90 s 预算内降不到阈值；
+/// - `compound`：卡涩 + 通风失效 + 泄漏源偏向 1 号采样点。
+///
+/// 判定代码一个字没动：档位只改**世界**，不改**尺子**。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Preset {
+    Nominal,
+    Stiff,
+    Novent,
+    Compound,
+}
+
+impl Preset {
+    pub fn parse(name: &str) -> Option<Preset> {
+        match name {
+            "nominal" => Some(Preset::Nominal),
+            "stiff" => Some(Preset::Stiff),
+            "novent" => Some(Preset::Novent),
+            "compound" => Some(Preset::Compound),
+            _ => None,
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Preset::Nominal => "nominal",
+            Preset::Stiff => "stiff",
+            Preset::Novent => "novent",
+            Preset::Compound => "compound",
+        }
+    }
+
+    /// 把档位作用到世界参数上。`Nominal` 是恒等变换。
+    pub fn apply(self, cfg: &mut HazardConfig, sc: &mut Scenario) {
+        match self {
+            Preset::Nominal => {}
+            Preset::Stiff => {
+                cfg.stiction_budget_deg = 15.0;
+                sc.turn_window_scale = 3.0;
+            }
+            Preset::Novent => {
+                cfg.decay_lambda *= 0.25;
+            }
+            Preset::Compound => {
+                cfg.stiction_budget_deg = 12.0;
+                cfg.decay_lambda *= 0.25;
+                // 泄漏源挪向 1 号采样点：近点更浓、远点更淡。
+                sc.weights = [
+                    sc.weights[0] * 1.35,
+                    sc.weights[1] * 0.55,
+                    sc.weights[2] * 0.35,
+                ];
+                sc.turn_window_scale = 3.0;
+            }
         }
     }
 }
@@ -303,6 +373,8 @@ enum Phase {
     Approach,
     Grip,
     Turn,
+    /// 卡涩档专用：阀杆憋住，松手退开几帧再重抓（nominal 永不进入）。
+    Recover,
     Retract,
     Hold,
 }
@@ -313,6 +385,7 @@ impl Phase {
             Phase::Approach => "接近",
             Phase::Grip => "抓住手轮",
             Phase::Turn => "关阀",
+            Phase::Recover => "松手重抓",
             Phase::Retract => "撤离",
             Phase::Hold => "保持",
         }
@@ -358,6 +431,14 @@ pub fn run_full(cfg: &HazardConfig, sc: &Scenario, max_ticks: u64, tail_ticks: u
     let mut done_tick = None;
     let mut seen_all_ok = false;
     let mut rebound = false;
+    // 卡涩档的状态：本抓握已经拧了多少度、憋住多久、松手到哪一 tick
+    let mut bind_travel = 0.0f64;
+    let mut stall_ticks = 0u64;
+    let mut recover_until = 0u64;
+    let mut prev_open = openness;
+    // 关阀窗口里「真正在拧」的 tick 数：松手的那几帧不推进时间表，
+    // 所以卡涩档的每一轮重抓都要真花时间（nominal 没有松手帧，二者恒等）。
+    let mut turn_elapsed = 0u64;
 
     // 策略各段的时长（tick）。关阀速率由手轮摩擦折减——策略给的是目标角，
     // 真正的开度按 `slew` 追，抓不紧就慢一点。
@@ -365,7 +446,11 @@ pub fn run_full(cfg: &HazardConfig, sc: &Scenario, max_ticks: u64, tail_ticks: u
     let grip_ticks = 24u64;
     // +24 tick 的「贴底」：目标角压到 0 之后还要几帧才真的落到底（一阶跟随
     // 不是瞬移），不补这段就停在 0.2° 上——判据过得去，但画面不诚实。
-    let turn_ticks = ((sc.open0_deg / sc.policy_slew_deg_s) * 60.0).ceil() as u64 + 24;
+    // 卡涩档要把「卡住—松手—重抓」的时间也算进窗口（nominal 的 scale = 1.0，
+    // 乘 1.0 再 ceil 是恒等，所以 nominal 的窗口与加档位之前逐 tick 相同）。
+    let turn_ticks = (((sc.open0_deg / sc.policy_slew_deg_s) * 60.0).ceil() * sc.turn_window_scale)
+        .ceil() as u64
+        + 24;
     let retract_ticks = 120u64;
 
     for tick in 0..max_ticks {
@@ -374,7 +459,11 @@ pub fn run_full(cfg: &HazardConfig, sc: &Scenario, max_ticks: u64, tail_ticks: u
         } else if tick < approach_ticks + grip_ticks {
             Phase::Grip
         } else if tick < approach_ticks + grip_ticks + turn_ticks {
-            Phase::Turn
+            if tick < recover_until {
+                Phase::Recover
+            } else {
+                Phase::Turn
+            }
         } else if tick < approach_ticks + grip_ticks + turn_ticks + retract_ticks {
             Phase::Retract
         } else {
@@ -395,9 +484,13 @@ pub fn run_full(cfg: &HazardConfig, sc: &Scenario, max_ticks: u64, tail_ticks: u
             }
             Phase::Turn => {
                 // 每 tick 把「目标开度」按速率往下压，手轮跟着走。
-                let elapsed = (tick - approach_ticks - grip_ticks) as f64;
+                let elapsed = turn_elapsed as f64;
                 let target_open = (sc.open0_deg - sc.policy_slew_deg_s * elapsed * DT).max(0.0);
                 (rim_point(cfg, target_open), target_open, true)
+            }
+            Phase::Recover => {
+                // 松手：抓在同一个轮辐位置，不再给关闭指令（阀杆自锁，轮不动）。
+                (rim_point(cfg, openness), openness, false)
             }
             Phase::Retract => {
                 let t = ((tick - approach_ticks - grip_ticks - turn_ticks) as f64
@@ -421,8 +514,19 @@ pub fn run_full(cfg: &HazardConfig, sc: &Scenario, max_ticks: u64, tail_ticks: u
         if gripping {
             // 抓住时手轮一阶跟随目标角，速率被摩擦折减（阀杆自锁：不抓就不动）。
             let slew = 60.0 * DT * sc.friction; // 每 tick 最大转角（deg）
-            let delta = (wheel_target - openness).clamp(-slew, slew);
+            let mut delta = (wheel_target - openness).clamp(-slew, slew);
+            if delta < 0.0 && cfg.stiction_budget_deg.is_finite() {
+                // 锈死的阀杆：一次抓握只能拧这么多，超出就憋住，等松手重抓。
+                let room = (cfg.stiction_budget_deg - bind_travel).max(0.0);
+                if -delta > room {
+                    delta = -room;
+                }
+                bind_travel += -delta;
+            }
             openness += delta;
+        } else {
+            // 松手即卸力：抓握行程清零（这就是「松手重抓」能接着关的原因）。
+            bind_travel = 0.0;
         }
         openness = openness.clamp(0.0, 90.0);
         flow = cfg.q_rated * (openness / 90.0).clamp(0.0, 1.0);
@@ -431,6 +535,25 @@ pub fn run_full(cfg: &HazardConfig, sc: &Scenario, max_ticks: u64, tail_ticks: u
             conc[i] += (influx - cfg.decay_lambda * conc[i]) * DT;
             conc[i] = conc[i].max(0.0);
         }
+        // 卡涩档：抓着、给了关闭指令、轮却不动 → 憋住了，松手重抓。
+        if phase == Phase::Turn
+            && gripping
+            && (openness - prev_open).abs() < 1e-12
+            && wheel_target < openness - 0.5
+        {
+            stall_ticks += 1;
+            if stall_ticks >= 3 {
+                recover_until = tick + 40;
+                stall_ticks = 0;
+            }
+        } else if phase == Phase::Turn {
+            stall_ticks = 0;
+        }
+        if phase == Phase::Turn {
+            turn_elapsed += 1;
+        }
+        prev_open = openness;
+
         arm = arm.solve(cfg, target);
         arm.roll = openness.to_radians();
         let ee = arm.fk(cfg);
@@ -575,6 +698,32 @@ pub fn spec_snapshot(cfg: &HazardConfig, sc: &Scenario) -> String {
     )
 }
 
+/// 带档位的一份参数快照：`nominal` 与不带档位的 `spec_snapshot` **逐字节相同**
+/// （所以入库的 seed 7 trace 不变），非 nominal 才追加档位与它改动的参数。
+pub fn spec_snapshot_preset(cfg: &HazardConfig, sc: &Scenario, preset: Preset) -> String {
+    let base = spec_snapshot(cfg, sc);
+    if preset == Preset::Nominal {
+        return base;
+    }
+    // 不卡涩的档写 null（`f64::INFINITY` 直接格式化出来是 `inf`，不是合法 JSON）
+    let stiction = if cfg.stiction_budget_deg.is_finite() {
+        format!("{:.3}", cfg.stiction_budget_deg)
+    } else {
+        "null".to_string()
+    };
+    let extra = format!(
+        ",\"preset\":\"{}\",\"stiction_budget_deg\":{},\"turn_window_scale\":{:.3}",
+        preset.name(),
+        stiction,
+        sc.turn_window_scale
+    );
+    let mut out = base;
+    out.pop(); // 去掉结尾的 '}'
+    out.push_str(&extra);
+    out.push('}');
+    out
+}
+
 /// 一行记录 → 一行 JSON（固定 6 位小数：同 seed 两次跑出来的字节必须相同）。
 pub fn row_json(r: &TickRecord) -> String {
     format!(
@@ -616,6 +765,39 @@ pub fn row_json(r: &TickRecord) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn nominal_is_the_pre_preset_baseline() {
+        // 加档位之前 seed 7 的那一集：29.733 s / tick 1784 / 峰值 13.3895。
+        // 档位是恒等变换，这三个数必须原样站着。
+        let ep = run(&HazardConfig::default(), &Scenario::from_seed(7));
+        assert_eq!(ep.done_tick, Some(1784));
+        assert!((ep.peak_conc - 13.3895).abs() < 1e-3, "{}", ep.peak_conc);
+    }
+
+    #[test]
+    fn presets_change_the_world_not_the_ruler() {
+        let mut cfg = HazardConfig::default();
+        let mut sc = Scenario::from_seed(7);
+        Preset::Stiff.apply(&mut cfg, &mut sc);
+        let stiff = run(&cfg, &sc);
+        assert!(
+            stiff.done_tick.is_some(),
+            "卡涩档应当还能关下去：{}",
+            stiff.verdict
+        );
+        assert!(
+            stiff.rows.iter().any(|r| r.phase == "松手重抓"),
+            "卡涩档必须出现松手重抓，否则参数没生效"
+        );
+
+        let mut cfg = HazardConfig::default();
+        let mut sc = Scenario::from_seed(7);
+        Preset::Novent.apply(&mut cfg, &mut sc);
+        let novent = run(&cfg, &sc);
+        assert!(novent.done_tick.is_none(), "通风失效档 90 s 内不该判成");
+        assert!(novent.verdict.contains("浓度"), "{}", novent.verdict);
+    }
 
     #[test]
     fn same_seed_same_bytes() {
