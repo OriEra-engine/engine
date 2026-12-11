@@ -23,6 +23,10 @@ on:
         description: "lerobot-loader 钉的 lerobot 版本（试新版时改这里；0.7.0 = 首个原生把 16-bit PNG 深度解成毫米的版本）"
         type: string
         default: "0.7.0"
+      parallel_full:
+        description: "加跑 parallel-run-full（12 集 v1/v2 双口径全量台账，约 20–40 min；matrix_only=true 时不跑）"
+        type: boolean
+        default: false
 
 # 同分支新推送取消旧跑：省 runner 分钟，也避免旧红掩盖新绿
 # （PLAN-embodied-v3 §二 #18，CI 工程师 P1）。
@@ -452,6 +456,69 @@ jobs:
         with:
           name: wasm-sync
           path: wasm-sync.json
+
+  # v2 并行运行的防腐烂腿：v2 判据不切对外口径，先并行跑（见 SSD-1 DT-5）。
+  # 这条腿每天把「同一批 seed × 两套 spec」的链路走两集，并校验台账 schema 与
+  # DT-5 判读脚本没坏——**report-only**（continue-on-error），数值不作为门禁：
+  # 两集上任何结论都没有统计意义，它防的是链路腐烂，不是防 v2 变差。
+  # 12 集全量用 workflow_dispatch（parallel_full=true）触发，结果附 artifact。
+  parallel-run-smoke:
+    if: inputs.matrix_only != true
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.100.1
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: parallel-run
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install numpy
+      - name: Build collector (release)
+        run: cargo build -q --release -p oriera-agent --example embodied_sim_collect --features rigid3d,cam,spec,urdf
+      - name: 2 集双口径（题面校验 + 首成功 tick，不写台账）
+        run: python3 scripts/parallel_run.py --episodes 2 --dry-run
+      - name: 台账 schema + DT-5 判读（允许空台账）
+        run: python3 scripts/parallel_exit_check.py --allow-empty --json parallel-exit.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: parallel-run-smoke
+          path: parallel-exit.json
+
+  # 12 集全量：手动触发。台账行以 artifact 产出（CI 不写回仓库），
+  # 需要入账时由人把 index.jsonl 的新行 append 到本地并提交。
+  parallel-run-full:
+    if: github.event_name == 'workflow_dispatch' && inputs.parallel_full == true && inputs.matrix_only != true
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.100.1
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: parallel-run
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install numpy
+      - name: Build collector (release)
+        run: cargo build -q --release -p oriera-agent --example embodied_sim_collect --features rigid3d,cam,spec,urdf
+      - name: 12 集双口径 + 追加台账
+        run: python3 scripts/parallel_run.py --workdir out/parallel-run --ledger evidence/parallel-runs/index.jsonl --note "CI 全量 run ${{ github.run_id }}"
+      - name: DT-5 判读（report-only）
+        run: python3 scripts/parallel_exit_check.py --json parallel-exit.json || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: parallel-run-full
+          path: |
+            evidence/parallel-runs/index.jsonl
+            parallel-exit.json
+            out/parallel-run/*/eval_report.json
 
   # 三出口 CI 冒烟腿（PLAN-embodied-v3 §二 #14，QA-5 + DE-2）：采集 →
   # npz → converter → selfcheck → aggregate → plot 的 Python 数据管线

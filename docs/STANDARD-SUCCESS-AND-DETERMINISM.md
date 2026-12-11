@@ -228,6 +228,23 @@ place_success(t) =  d_obj_goal(t) < tol_place                       # 位置
 - MUST NOT 在任何对外材料里暗示 T3，直到 G-03（跨目标 sha256）真的常绿。
 - 验收：BP/README 里的确定性表述 MUST 出现 `T1`/`T2` 字样（评审项，非脚本）。
 
+### DT-5 切换对外口径的退出条件（并行运行，MUST 可机检）
+
+v2 判据**不切对外口径，先并行跑**：同一批 seed、两套 spec、每跑一次记一行账
+（`evidence/parallel-runs/index.jsonl`）。下面五条同时成立，才**允许讨论**切换；讨论之后仍要评审，对外表述仍受 DT-4 约束。
+
+设在窗口里的台账行 MUST 满足：
+
+1. **题面冻结**：窗口内每行的 `seeds` 逐项相同，`spec_hash_v1` / `spec_hash_v2` 各自不变；12 集规模时 `seeds` MUST 等于冻结课程集 `1000, 66538..66548`。MUST NOT 用某一族自己抽出来的集去比另一族。
+2. **无新增翻转集**：每行 `summary.flips` 为空，且窗口内并集为空（`flips` = 同一 seed 上 v1 与 v2 结局不同）。
+3. **无逐集损失**：每行 `summary.losses` 为空（v1 成、v2 败）。
+4. **`success_at_end` 与 `success_once` 的差值稳定且可解释**：等长非终止轨迹上，"首成功过、但末 tick 已出区"的 seed 集在 v1 与 v2 之间 MUST 相同（同一份物理），集数 MUST ≤ `max(1, round(0.1 × episodes))`，且窗口内各行 MUST 相同。
+5. **连续两个迭代**：窗口至少 2 行，且 `git.commit` 或日期不同——同一天同 commit 连跑两次不算两个迭代。
+
+- 机检：`python3 scripts/parallel_exit_check.py`（逐条打印 PASS/FAIL 与 `ALLOW_DISCUSSION` / `BLOCKED`）；CI 的 `parallel-run-smoke` 腿以 `--allow-empty` report-only 跑它，防脚本腐烂。
+- 违反任一条时 MUST NOT 在对外材料里出现「v2 更好/更稳」；v2 数字只出现在技术文档与台账里，并标注「并行运行中」。
+- 本轮（2026-12-11）台账只有首行，MUST 视为「未达条件」。
+
 ## 6. 规范 · CI 门禁
 
 必备门（PR 上 MUST 绿）与报告门（MUST 产出指标，不因数值失败；连续 3 次越过警戒线则升级为必备）。
@@ -241,6 +258,7 @@ place_success(t) =  d_obj_goal(t) < tol_place                       # 位置
 | G-05 | 边界样本台账 | `evidence/known-flips.json` 每条：seed/spec_hash/证据路径/review 日期；条目数 ≤ `floor(N/12)`；路径存在 | report-only（台账已建，1 条） |
 | G-06 | 静止探针 | 对 1 个成功集 + 1 个失败集跑「穿越后继续 120 tick」探针，输出 `‖v_obj‖` 与 `d_obj_goal` | 报告（SS-2 落地后升必备） |
 | G-07 | 容差量级审计 | 全部 `place` spec：`tol / r_obj ∈ [1,2]`，越界必须在 `meta.notes` 有理由 | 必备（待加，当前 `pick_place@v1` = 3.6 会**失败** → 因此先以「审计报告 + 白名单」形态上线，见 §7） |
+| G-09 | `parallel-run-smoke`：2 集双口径可跑通、台账 schema 合法、DT-5 判读脚本可执行（**不看数值**） | report-only（`continue-on-error`）；12 集全量用 `workflow_dispatch`（`parallel_full`） | report-only |
 | G-08 | 成功率口径 | `eval_report.success_rate` == 逐集布尔均值（容差 1e-12）；`n=1` 时 MUST 标注不构成成功率 | report-only（已脚本化；`n=1` 标注字段 `success_rate_note` 已加） |
 
 本轮把 G-02 / G-03 / G-05 / G-08 脚本化成 `scripts/ssd_gates.py`（阈值写死在脚本顶部常量，改阈值 = 改标准），
@@ -371,6 +389,7 @@ python3 examples/15-embodied-sim/tools/compare_traces.py --native out/det/nat/tr
 | DT-2 | T2（跨目标统计一致）四条可测量条件 | 部分 | G-04、G-05（台账已建） |
 | DT-3 | T3（跨目标逐位）四个前置条件，代价已估 | 未满足 | — |
 | DT-4 | 对外表述 MUST 带级数（T1/T2），禁止无级数的「跨平台一致」 | — | 评审项 |
+| DT-5 | 切对外口径的退出条件：题面冻结 / 无新增翻转 / 无逐集损失 / at_end−once 差稳定可解释 / 连续两个迭代 | 未达（台账首行） | `scripts/parallel_exit_check.py`、CI `parallel-run-smoke` |
 
 调研原始数据（38 条，含 permalink 与逐字引用）在 `evidence/ssd-1-survey.json`。
 

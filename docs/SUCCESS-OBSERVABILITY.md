@@ -477,3 +477,19 @@ python3 scripts/reanchor_golden.py --spec crates/oriera-embodied/specs/official/
 
 1. **v1 锚刷新**：锚 `engine_commit 35e3dad`、`transitions 4198`，今日 release 是 `4196`——CI 的 `embodied-fingerprints-matrix` 只在手动触发时跑、`eval.rs` 的锚测试不跑物理，所以这条陈旧不会被拦住（`docs/GOLDEN-RECONCILIATION.md` 已记）。
 2. **「能不能切对外口径」仍不在这两份文档的结论里**：本轮之后 v2 继续并行跑，对外数字仍用 v1，v2 只出现在技术文档与台账里并标注「并行运行中」。
+
+### 10.6 并行运行层（2026-12-11）
+
+前置项做完之后，v2 进入**并行运行**：题面固定、双口径同跑、逐轮记账。
+
+| 件 | 位置 | 作用 |
+| --- | --- | --- |
+| 一条命令双跑 | `scripts/parallel_run.py` | 同一批 seed 跑 v1/v2 终止口径，再跑一份 `terminate_on_success=false` 的等长轨迹取首成功 tick；`--seeds` / `--episodes` / `--no-perturb` |
+| 台账 | `evidence/parallel-runs/index.jsonl` | 一次一行：`date` / `git_commit` / `toolchain` / `spec_hash_v1,v2` / 逐集双套结果 / 汇总成功率 / `flip_rate` |
+| 字段说明与复现 | `evidence/parallel-runs/README.md` | 每个字段什么意思、怎么重放 |
+| 退出条件机检 | `scripts/parallel_exit_check.py` | SSD-1 **DT-5** 的实现：题面冻结 / 无新增翻转 / 无逐集损失 / `at_end−once` 差稳定可解释 / 连续两个迭代 |
+| CI | `parallel-run-smoke`（2 集，report-only）+ `parallel-run-full`（`workflow_dispatch`，12 集附 artifact） | 防链路腐烂，不卡数值 |
+
+题面规则（这也是 `parallel_run.py` 会硬校验的东西）：一律用 **v1 的冻结课程集** `1000, 66538..66548`，**不许**用 v2 自己抽出来的集；两族抽到的 seed 只要有一项不同就直接 FAIL、不写台账。
+
+**首轮结论（12 集）**：v1 11/12、v2 11/12，翻转集 ∅、逐集损失 ∅、救回 ∅；`66541` 两族同时失败（抓取失败）；等长轨迹上 v2 比 v1 多等 73–83 tick（`66538` 346，属正常），静止窗 11–16 tick，`at_end` 未保持的 seed 两族都是 `{1000}`（方块落稳后又滑出区，与本判据无关）。台账只有一行，按 DT-5 仍是「未达条件」，故对外数字不动。
