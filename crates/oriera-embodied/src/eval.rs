@@ -1246,4 +1246,88 @@ mod tests {
         let p = EvalProtocol::course(Some(12), 1000);
         assert_eq!(v2["protocol_parameter_hash"], p.protocol_hash_hex());
     }
+
+    /// `pick_place@v2` 的独立锚（`contracts/golden/embodied_fingerprints.pick_place_v2.json`）
+    /// 自检：它绑在**自己的** spec_hash 上，三口径能互相展开，且与 v1 锚的 v2 轴
+    /// 必然不同（spec_hash 参与折叠）。和上一支测试一样，不跑物理。
+    #[test]
+    fn pick_place_v2_anchor_is_bound_to_its_own_spec_hash() {
+        use crate::spec::SceneSpec;
+        use oriera_subsys::rigid3d::{
+            fingerprint_v2_from_parts, robot_identity_hash, state_hash_from_v1,
+        };
+        let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../contracts/golden/");
+        let read = |name: &str| -> serde_json::Value {
+            serde_json::from_str(
+                &std::fs::read_to_string(format!("{root}{name}")).expect("read anchor"),
+            )
+            .unwrap()
+        };
+        let a = read("embodied_fingerprints.pick_place_v2.json");
+        let v1_anchor = read("embodied_fingerprints.v2.json");
+        let u64s = |v: &serde_json::Value| -> Vec<u64> {
+            v.as_array()
+                .unwrap()
+                .iter()
+                .map(|x| x.as_u64().unwrap())
+                .collect()
+        };
+
+        let spec =
+            SceneSpec::from_json_v2(include_str!("../specs/official/tabletop-4dof-pick-v2.json"))
+                .expect("v2 spec parses");
+        assert_eq!(spec.task.id, "pick_place@v2");
+        assert_eq!(a["spec_hash"], spec.spec_hash_hex());
+        assert_eq!(a["spec_hash"], "6370fe7e8d94ba64");
+        assert_eq!(a["protocol_id"], PROTOCOL_COURSE_V1);
+        // 课程集口径：退化滤器换成「出生点已在目标区」之后，v1/v2 跑同一批 seed。
+        assert_eq!(
+            u64s(&a["seeds"]),
+            vec![1000, 66538, 66539, 66540, 66541, 66542, 66543, 66544, 66545, 66546, 66547, 66548]
+        );
+        assert_eq!(a["successes"], 11, "课程集上只失败 66541（抓取失败）");
+
+        let fps = &a["fingerprints"];
+        let identity = robot_identity_hash(&spec.robot);
+        assert_eq!(a["identity_hash"].as_u64().unwrap(), identity);
+        let states = u64s(&fps["episode_state_hashes"]);
+        let v1v = u64s(&fps["episode_fingerprints_v1"]);
+        let v2v = u64s(&fps["episode_fingerprints_v2"]);
+        assert_eq!((states.len(), v1v.len(), v2v.len()), (12, 12, 12));
+        // episode id 由 (spec_hash, seed) 定名，换族就换 id，不许和 v1 的 12 个 id 撞。
+        let ids: Vec<&str> = fps["episode_ids"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|x| x.as_str().unwrap())
+            .collect();
+        assert_eq!(ids.len(), 12);
+        assert!(ids.iter().all(|id| id.starts_with("oriera.episode/1:")));
+        let r = &spec.robot;
+        for i in 0..12 {
+            assert_eq!(
+                state_hash_from_v1(v1v[i], r.joints[0].kp, r.joints[0].kd, r.mass_scale),
+                states[i],
+                "episode {i}: state hash must unfold from v1"
+            );
+            assert_eq!(
+                fingerprint_v2_from_parts(states[i], identity, Some(spec.spec_hash())),
+                v2v[i],
+                "episode {i}: v2 must be parts(state, identity, spec_hash)"
+            );
+        }
+        // 两族锚互不替代：同一批 seed、不同 spec_hash ⇒ v2 轴不可能相等。
+        assert_ne!(
+            u64s(&v1_anchor["fingerprints"]["episode_fingerprints_v2"]),
+            v2v,
+            "v1 锚与 v2 锚的 v2 轴必须不同（spec_hash 参与折叠）"
+        );
+        // 锚里记的复现命令必须指向 v2 的 spec 文件（否则照抄会跑错族）。
+        let cmd = a["command"].as_str().unwrap();
+        assert!(
+            cmd.contains("--spec crates/oriera-embodied/specs/official/tabletop-4dof-pick-v2.json"),
+            "锚内 command 必须写明 --spec（实际：{cmd}）"
+        );
+        assert!(cmd.contains("--release"), "锚内 command 必须写明 profile");
+    }
 }

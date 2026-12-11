@@ -3129,12 +3129,32 @@ fn main() {
             features: feat.into(),
             backend: feat.into(),
             dt: spec.dt,
-            command: format!(
-                "cargo run -p oriera-agent --example embodied_sim_collect --features rigid3d,cam,spec,urdf -- --task {} --episodes {} --seed {} --fingerprints <FILE>",
-                task_base(&spec.task.id),
-                protocol.episodes,
-                protocol.seed0
-            ),
+            // 复现命令必须是**这次真的**跑法：用 spec 文件时不写 `--spec` 会让
+            // 别人照抄出一条跑别的任务族的命令；debug 与 release 的物理读数
+            // 不保证逐位相同（同 seed 会分叉），所以 profile 也写进来。
+            command: {
+                let mut c = String::from(
+                    "cargo run -q -p oriera-agent --example embodied_sim_collect \
+                     --features rigid3d,cam,spec,urdf",
+                );
+                if !cfg!(debug_assertions) {
+                    c.push_str(" --release");
+                }
+                c.push_str(" -- ");
+                match &args.spec {
+                    Some(p) => c.push_str(&format!("--spec {p} ")),
+                    None => c.push_str(&format!("--task {} ", task_base(&spec.task.id))),
+                }
+                c.push_str(&format!(
+                    "--episodes {} --seed0 {} ",
+                    protocol.episodes, protocol.seed0
+                ));
+                if args.cam {
+                    c.push_str("--cam ");
+                }
+                c.push_str("--fingerprints <FILE>");
+                c
+            },
             spec_hash: spec_hash.clone(),
             protocol_id: protocol.id.clone(),
             protocol_parameter_hash: protocol.protocol_hash_hex(),
