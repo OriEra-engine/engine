@@ -19,6 +19,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use oriera_embodied::hazard::{self, HazardConfig, Preset, Scenario};
+use oriera_embodied::hazard_policy::ResidualPolicy;
 
 fn main() -> ExitCode {
     let mut seed: u64 = 7;
@@ -32,6 +33,9 @@ fn main() -> ExitCode {
     let mut lambda: Option<f64> = None;
     // 难度档：nominal = 加档位之前的默认行为
     let mut preset = Preset::Nominal;
+    // 挂一份训练出来的残差策略（页面 `?policy=trained` 读的就是它跑出来的 trace）
+    let mut policy: Option<ResidualPolicy> = None;
+    let mut policy_path: Option<PathBuf> = None;
     let mut argv = std::env::args().skip(1);
     while let Some(a) = argv.next() {
         match a.as_str() {
@@ -64,6 +68,10 @@ fn main() -> ExitCode {
                 Some(p) => preset = p,
                 None => return usage("--preset 只认 nominal|stiff|novent|compound|marginal"),
             },
+            "--policy" => match argv.next() {
+                Some(v) => policy_path = Some(PathBuf::from(v)),
+                None => return usage("--policy 要一个 JSON 路径"),
+            },
             "-h" | "--help" => return usage(""),
             other => return usage(&format!("不认识的参数 {other}")),
         }
@@ -80,7 +88,23 @@ fn main() -> ExitCode {
     }
     let t0 = std::time::Instant::now();
     let budget = ((seconds / hazard::DT).round() as u64).max(1);
-    let ep = hazard::run_full(&cfg, &sc, budget, tail);
+    if let Some(p) = &policy_path {
+        let txt = match fs::read_to_string(p) {
+            Ok(t) => t,
+            Err(e) => {
+                eprintln!("读不到策略 {}: {e}", p.display());
+                return ExitCode::FAILURE;
+            }
+        };
+        match ResidualPolicy::from_json(&txt) {
+            Some(rp) => policy = Some(rp),
+            None => {
+                eprintln!("策略解析失败 {}", p.display());
+                return ExitCode::FAILURE;
+            }
+        }
+    }
+    let ep = hazard::run_full_with(&cfg, &sc, budget, tail, policy.as_ref());
     let wall = t0.elapsed().as_secs_f64();
 
     if let Err(e) = fs::create_dir_all(&out) {
@@ -119,6 +143,10 @@ fn main() -> ExitCode {
         ep.verdict,
     );
 
+    // 挂了残差策略才写这两个字段，不挂的产物保持原样。
+    if policy.is_some() {
+        summary = summary.replacen("\"ticks\"", "\"policy\":\"residual-trained\",\"ticks\"", 1);
+    }
     // 默认档不写 preset 字段：入库的 seed 7 那份 data/trace.json 因此逐字节不变。
     if preset != Preset::Nominal {
         summary = summary.replacen(

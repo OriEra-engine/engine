@@ -472,7 +472,15 @@
   // ---------- 启动 ----------
   function init() {
     bindEvents();
-    var traceUrl = new URLSearchParams(location.search).get('trace') || 'data/trace.json';
+    // 同一 seed 的两份记录：脚本（零残留）与训练出来的残差策略。
+    var q = new URLSearchParams(location.search);
+    var pol = q.get('policy') === 'trained' ? 'trained' : 'script';
+    var traceUrl = q.get('trace') ||
+      (pol === 'trained' ? 'data/trace-trained.json' : 'data/trace.json');
+    var sw = document.querySelectorAll('#policySwitch .ps');
+    for (var i = 0; i < sw.length; i++) {
+      if (sw[i].getAttribute('data-p') === pol) sw[i].classList.add('on');
+    }
     fetch(traceUrl)
       .then(function (res) {
         if (!res.ok) throw new Error('HTTP ' + res.status);

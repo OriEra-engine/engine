@@ -42,6 +42,9 @@ pub mod eval;
 /// 泄漏 + 四条件判定。纯 f64、零外部依赖、不挂 feature——它是一条可回放的
 /// 竖切内核，不是新判据族，也不参与 pick_place 的锚。
 pub mod hazard;
+/// 残差策略（40→24→4，1084 参数）：脚本动作 + 小网络输出，ARS 训练、JSON 导出。
+/// 与 `hazard` 同层、同样不挂 feature。
+pub mod hazard_policy;
 /// DLS 数值 IK（M2）：任意 N-DoF RobotSpec 的末端位置 + 工具朝向——
 /// Panda 7 轴等非 4 轴构型的脚本/数值基线共用。纯浮点，无物理依赖。
 #[cfg(feature = "spec")]

@@ -314,3 +314,11 @@ body {
   .canvas-panel { min-height: 320px; }
   .cfd-note { margin-left: 0; }
 }
+
+/* 脚本 / 残差 两份记录的切换 */
+.policy-switch { display: flex; gap: 4px; align-items: center; }
+.policy-switch .ps {
+  font-size: 12px; line-height: 1; padding: 5px 10px; border-radius: 999px;
+  color: #8b95a7; text-decoration: none; border: 1px solid rgba(255, 255, 255, 0.12);
+}
+.policy-switch .ps.on { color: #06121f; background: #6ee7ff; border-color: #6ee7ff; font-weight: 600; }
