@@ -24,6 +24,10 @@ fn main() -> ExitCode {
     let mut seed: u64 = 7;
     let mut out = PathBuf::from("out/hazard-valve");
     let mut seconds: f64 = 90.0;
+    // 判成之后再多看几 tick（测试用：pick_place 就是在「判成那一刻」之后翻的）
+    let mut tail: u64 = 0;
+    // 覆盖初开度（测试用：0° / 30° / 60° / 90° 边界）
+    let mut open0: Option<f64> = None;
     let mut argv = std::env::args().skip(1);
     while let Some(a) = argv.next() {
         match a.as_str() {
@@ -40,16 +44,27 @@ fn main() -> ExitCode {
                 Some(v) if v > 0.0 => seconds = v,
                 _ => return usage("--seconds 要一个正数"),
             },
+            "--tail" => match argv.next().and_then(|v| v.parse::<u64>().ok()) {
+                Some(v) => tail = v,
+                None => return usage("--tail 要一个非负整数（tick 数）"),
+            },
+            "--open0" => match argv.next().and_then(|v| v.parse::<f64>().ok()) {
+                Some(v) if (0.0..=90.0).contains(&v) => open0 = Some(v),
+                _ => return usage("--open0 要 0..=90 的度数"),
+            },
             "-h" | "--help" => return usage(""),
             other => return usage(&format!("不认识的参数 {other}")),
         }
     }
 
     let cfg = HazardConfig::default();
-    let sc = Scenario::from_seed(seed);
+    let mut sc = Scenario::from_seed(seed);
+    if let Some(v) = open0 {
+        sc.open0_deg = v;
+    }
     let t0 = std::time::Instant::now();
     let budget = ((seconds / hazard::DT).round() as u64).max(1);
-    let ep = hazard::run_with_budget(&cfg, &sc, budget);
+    let ep = hazard::run_full(&cfg, &sc, budget, tail);
     let wall = t0.elapsed().as_secs_f64();
 
     if let Err(e) = fs::create_dir_all(&out) {
@@ -116,6 +131,6 @@ fn usage(msg: &str) -> ExitCode {
     if !msg.is_empty() {
         eprintln!("{msg}");
     }
-    eprintln!("用法: hazard_valve [--seed N] [--out DIR] [--seconds S]");
+    eprintln!("用法: hazard_valve [--seed N] [--out DIR] [--seconds S] [--tail N] [--open0 DEG]");
     ExitCode::from(2)
 }

@@ -327,6 +327,15 @@ pub fn run(cfg: &HazardConfig, sc: &Scenario) -> Episode {
 /// 带 tick 预算的 `run`：预算内没判成时 `done_tick = None`，`verdict` 写最后那一帧
 /// 卡在哪一条——「跑挂能看到卡在哪」就是靠这一支演示的（`--seconds 15`）。
 pub fn run_with_budget(cfg: &HazardConfig, sc: &Scenario, max_ticks: u64) -> Episode {
+    run_full(cfg, sc, max_ticks, 0)
+}
+
+/// `run_with_budget` + 「判成之后再多看 `tail_ticks`」。
+///
+/// pick_place 的教训：判成那一刻不等于之后还成立。这一支让一集在判成后继续
+/// 跑 `tail_ticks` 个 tick（策略停在安全位、阀自锁），测试就能逐帧检查四条
+/// 是否还成立、浓度是否回升。`tail_ticks = 0` 时与 `run_with_budget` 逐字节相同。
+pub fn run_full(cfg: &HazardConfig, sc: &Scenario, max_ticks: u64, tail_ticks: u64) -> Episode {
     let mut arm = Arm {
         yaw: 0.0,
         shoulder: 1.1,
@@ -486,8 +495,10 @@ pub fn run_with_budget(cfg: &HazardConfig, sc: &Scenario, max_ticks: u64) -> Epi
         };
         rows.push(rec);
 
-        if done_tick.is_some() {
-            break;
+        if let Some(d) = done_tick {
+            if tick >= d + tail_ticks {
+                break;
+            }
         }
     }
 
