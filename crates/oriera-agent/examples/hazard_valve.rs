@@ -1,0 +1,122 @@
+//! `hazard_valve` — 危化泄漏处置切片（`examples/16-hazard-valve`）的一次采集。
+//!
+//! 一条命令跑完一集，落三样东西到 `--out`：
+//!
+//! - `trace.jsonl`：逐 tick 的四数读数 + 逐条判据 + 当时那句人话理由
+//!   （页面的时间轴就拖在这份文件上，页面不算模型、不算判据）；
+//! - `summary.json`：结算（耗时 / 峰值浓度 / 累计暴露 / 中途反弹 / 卡在哪一条）；
+//! - `trace.meta.json`：seed、步长、阈值、场景常数——页面顶部挂的那份说明。
+//!
+//! 用法：
+//! ```text
+//! cargo run -q -p oriera-agent --example hazard_valve -- --seed 7 --out out/hazard-7
+//! ```
+//!
+//! 确定性：同 seed 两次跑出来 `trace.jsonl` 逐字节相同（`cmp` 就能验）。
+
+use std::fs;
+use std::path::PathBuf;
+use std::process::ExitCode;
+
+use oriera_embodied::hazard::{self, HazardConfig, Scenario};
+
+fn main() -> ExitCode {
+    let mut seed: u64 = 7;
+    let mut out = PathBuf::from("out/hazard-valve");
+    let mut seconds: f64 = 90.0;
+    let mut argv = std::env::args().skip(1);
+    while let Some(a) = argv.next() {
+        match a.as_str() {
+            "--seed" => match argv.next().and_then(|v| v.parse().ok()) {
+                Some(v) => seed = v,
+                None => return usage("--seed 要一个整数"),
+            },
+            "--out" => match argv.next() {
+                Some(v) => out = PathBuf::from(v),
+                None => return usage("--out 要一个目录"),
+            },
+            "--seconds" => match argv.next().and_then(|v| v.parse::<f64>().ok()) {
+                // 演示「跑到一半就停、卡在哪条」用：--seconds 15
+                Some(v) if v > 0.0 => seconds = v,
+                _ => return usage("--seconds 要一个正数"),
+            },
+            "-h" | "--help" => return usage(""),
+            other => return usage(&format!("不认识的参数 {other}")),
+        }
+    }
+
+    let cfg = HazardConfig::default();
+    let sc = Scenario::from_seed(seed);
+    let t0 = std::time::Instant::now();
+    let budget = ((seconds / hazard::DT).round() as u64).max(1);
+    let ep = hazard::run_with_budget(&cfg, &sc, budget);
+    let wall = t0.elapsed().as_secs_f64();
+
+    if let Err(e) = fs::create_dir_all(&out) {
+        eprintln!("建目录失败 {}: {e}", out.display());
+        return ExitCode::FAILURE;
+    }
+
+    let mut trace = String::with_capacity(ep.rows.len() * 220);
+    for r in &ep.rows {
+        trace.push_str(&hazard::row_json(r));
+        trace.push('\n');
+    }
+    let meta = format!(
+        "{{\"schema\":\"oriera.hazard-valve.trace/1\",\"spec\":{},\
+         \"model_note\":\"流体与扩散是一阶简化模型（集中参数、三个采样点、无网格），不是 CFD\",\
+         \"judge\":\"开度≤5° ∧ 流量≤额定5% ∧ 三点浓度≤阈值 ∧ 臂在安全位，连续保持 2.0 s\"}}",
+        hazard::spec_snapshot(&cfg, &sc)
+    );
+    let summary = format!(
+        "{{\"schema\":\"oriera.hazard-valve.summary/1\",\"seed\":{seed},\
+         \"ticks\":{},\"duration_s\":{:.3},\"done_tick\":{},\"done_s\":{},\
+         \"peak_conc_mg_m3\":{:.4},\"exposure_mg_s_m3\":{:.3},\"rebound\":{},\
+         \"hold_ticks\":{},\"verdict\":\"{}\",\"wall_s\":{:.4}}}",
+        ep.rows.len(),
+        ep.rows.last().map(|r| r.t).unwrap_or(0.0),
+        ep.done_tick
+            .map(|t| t.to_string())
+            .unwrap_or_else(|| "null".into()),
+        ep.done_tick
+            .map(|t| format!("{:.3}", t as f64 * hazard::DT))
+            .unwrap_or_else(|| "null".into()),
+        ep.peak_conc,
+        ep.exposure,
+        ep.rebound,
+        hazard::HOLD_TICKS,
+        ep.verdict,
+        wall
+    );
+
+    for (name, body) in [
+        ("trace.jsonl", &trace),
+        ("trace.meta.json", &meta),
+        ("summary.json", &summary),
+    ] {
+        if let Err(e) = fs::write(out.join(name), body) {
+            eprintln!("写 {name} 失败: {e}");
+            return ExitCode::FAILURE;
+        }
+    }
+
+    println!("{}", ep.verdict);
+    println!(
+        "峰值 {:.2} mg/m³ · 累计暴露 {:.1} mg·s/m³ · 中途反弹 {} · {} tick · {:.0} ms",
+        ep.peak_conc,
+        ep.exposure,
+        if ep.rebound { "有" } else { "无" },
+        ep.rows.len(),
+        wall * 1000.0
+    );
+    println!("写出 {}", out.display());
+    ExitCode::SUCCESS
+}
+
+fn usage(msg: &str) -> ExitCode {
+    if !msg.is_empty() {
+        eprintln!("{msg}");
+    }
+    eprintln!("用法: hazard_valve [--seed N] [--out DIR] [--seconds S]");
+    ExitCode::from(2)
+}

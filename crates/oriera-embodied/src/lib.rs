@@ -38,6 +38,10 @@ pub mod embodied_env;
 /// (`rigid3d` + `json`, i.e. the `spec` feature).
 #[cfg(feature = "spec")]
 pub mod eval;
+/// 危化泄漏处置切片（`examples/16-hazard-valve`）：4-DOF 臂 + 手轮阀 + 集中参数
+/// 泄漏 + 四条件判定。纯 f64、零外部依赖、不挂 feature——它是一条可回放的
+/// 竖切内核，不是新判据族，也不参与 pick_place 的锚。
+pub mod hazard;
 /// DLS 数值 IK（M2）：任意 N-DoF RobotSpec 的末端位置 + 工具朝向——
 /// Panda 7 轴等非 4 轴构型的脚本/数值基线共用。纯浮点，无物理依赖。
 #[cfg(feature = "spec")]
