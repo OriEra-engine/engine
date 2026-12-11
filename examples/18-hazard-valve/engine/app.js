@@ -1,4 +1,4 @@
-/* OriEra 16-hazard-valve · 纯回放器（所有判定数字来自 rows，页面不重算） */
+/* OriEra 18-hazard-valve · 纯回放器（所有判定数字来自 rows，页面不重算） */
 (function () {
   'use strict';
 

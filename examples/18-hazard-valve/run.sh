@@ -9,7 +9,7 @@ ROOT="$(cd ../.. && pwd)"
 
 (cd "$ROOT" && cargo run -q --release -p oriera-agent \
     --example hazard_valve -- --seed "$SEED" --seconds "$SECONDS" \
-      --out "examples/16-hazard-valve/out")
+      --out "examples/18-hazard-valve/out")
 
 python3 scripts/pack.py out data/trace.json
 echo

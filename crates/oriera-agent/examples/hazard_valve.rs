@@ -1,4 +1,4 @@
-//! `hazard_valve` — 危化泄漏处置切片（`examples/16-hazard-valve`）的一次采集。
+//! `hazard_valve` — 危化泄漏处置切片（`examples/18-hazard-valve`）的一次采集。
 //!
 //! 一条命令跑完一集，落三样东西到 `--out`：
 //!
@@ -72,7 +72,7 @@ fn main() -> ExitCode {
         "{{\"schema\":\"oriera.hazard-valve.summary/1\",\"seed\":{seed},\
          \"ticks\":{},\"duration_s\":{:.3},\"done_tick\":{},\"done_s\":{},\
          \"peak_conc_mg_m3\":{:.4},\"exposure_mg_s_m3\":{:.3},\"rebound\":{},\
-         \"hold_ticks\":{},\"verdict\":\"{}\",\"wall_s\":{:.4}}}",
+         \"hold_ticks\":{},\"verdict\":\"{}\"}}",
         ep.rows.len(),
         ep.rows.last().map(|r| r.t).unwrap_or(0.0),
         ep.done_tick
@@ -86,7 +86,6 @@ fn main() -> ExitCode {
         ep.rebound,
         hazard::HOLD_TICKS,
         ep.verdict,
-        wall
     );
 
     for (name, body) in [
