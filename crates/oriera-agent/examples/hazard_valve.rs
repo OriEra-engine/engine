@@ -28,6 +28,8 @@ fn main() -> ExitCode {
     let mut tail: u64 = 0;
     // 覆盖初开度（测试用：0° / 30° / 60° / 90° 边界）
     let mut open0: Option<f64> = None;
+    // 扫 λ 边界用：压过档位给的衰减系数，只为把曲线画出来，不改档位定义。
+    let mut lambda: Option<f64> = None;
     // 难度档：nominal = 加档位之前的默认行为
     let mut preset = Preset::Nominal;
     let mut argv = std::env::args().skip(1);
@@ -54,9 +56,13 @@ fn main() -> ExitCode {
                 Some(v) if (0.0..=90.0).contains(&v) => open0 = Some(v),
                 _ => return usage("--open0 要 0..=90 的度数"),
             },
+            "--lambda" => match argv.next().and_then(|v| v.parse::<f64>().ok()) {
+                Some(v) if v > 0.0 && v.is_finite() => lambda = Some(v),
+                _ => return usage("--lambda 要一个正数"),
+            },
             "--preset" => match argv.next().as_deref().and_then(Preset::parse) {
                 Some(p) => preset = p,
-                None => return usage("--preset 只认 nominal|stiff|novent|compound"),
+                None => return usage("--preset 只认 nominal|stiff|novent|compound|marginal"),
             },
             "-h" | "--help" => return usage(""),
             other => return usage(&format!("不认识的参数 {other}")),
@@ -69,6 +75,9 @@ fn main() -> ExitCode {
         sc.open0_deg = v;
     }
     preset.apply(&mut cfg, &mut sc);
+    if let Some(v) = lambda {
+        cfg.decay_lambda = v;
+    }
     let t0 = std::time::Instant::now();
     let budget = ((seconds / hazard::DT).round() as u64).max(1);
     let ep = hazard::run_full(&cfg, &sc, budget, tail);
@@ -150,7 +159,7 @@ fn usage(msg: &str) -> ExitCode {
     }
     eprintln!(
         "用法: hazard_valve [--seed N] [--out DIR] [--seconds S] [--tail N] [--open0 DEG] \
-         [--preset nominal|stiff|novent|compound]"
+         [--preset nominal|stiff|novent|compound|marginal] [--lambda L]"
     );
     ExitCode::from(2)
 }
