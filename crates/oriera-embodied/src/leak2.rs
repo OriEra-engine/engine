@@ -23,8 +23,35 @@ use crate::hazard::{Arm, HazardConfig, DT, HOLD_TICKS, MAX_TICKS, RESIDUAL_JOINT
 use crate::scene_env::{FieldSpec, SceneEnv, SceneSpec, StageSpec, StepOut, VecSpec};
 
 /// 场景 2 的观测/动作维度。
-pub const OBS2_DIM: usize = 44;
+pub const OBS2_DIM: usize = 46;
 pub const ACT2_DIM: usize = 4;
+
+// ---------------------------------------------------------------------------
+// 物质：氯气（Cl₂）
+// ---------------------------------------------------------------------------
+// 分子量 70.9、蒸气密度约 2.5（比空气重）→ 泄漏在低区积聚，这是三层分区的物理理由。
+/// 分子量。
+pub const CL2_MW: f64 = 70.9;
+/// 25 °C、1 atm 的摩尔体积（L/mol）：`ppm = mg/m³ × 24.45 / 70.9`。
+pub const MOLAR_VOL: f64 = 24.45;
+/// 立即危及生命或健康（IDLH）。
+pub const IDLH_PPM: f64 = 10.0;
+/// 短时间接触容许浓度（STEL）。
+pub const STEL_PPM: f64 = 1.0;
+/// 内控限值（判据就用这条，≈1.0 mg/m³）。
+pub const CTRL_PPM: f64 = 0.35;
+/// 内控限值的 mg/m³ 口径（判据在 mg/m³ 上算，页面显示 ppm）。
+pub const CONC_TOL_MG: f64 = 1.0;
+
+/// mg/m³ → ppm（氯气，25 °C、1 atm）。
+pub fn mg_to_ppm(mg: f64) -> f64 {
+    mg * MOLAR_VOL / CL2_MW
+}
+
+/// 三层分区的名字：低 / 中 / 高。
+pub const LAYER_NAME: [&str; 3] = ["低区", "中区", "高区"];
+/// 页面时间压缩倍数：物理不动，24 s 的显示对应现实 4 分钟（仅标注）。
+pub const TIME_SCALE: f64 = 10.0;
 
 /// 场景 2 的全部世界常数。
 #[derive(Debug, Clone, Copy)]
@@ -34,6 +61,15 @@ pub struct Leak2Config {
     pub q_branch: f64,
     pub c_source: f64,
     pub room_volume: f64,
+    /// 三层分区高度（m）：低 0–0.8 / 中 0.8–1.8 / 高 1.8 m 以上。
+    pub layer_h: [f64; 3],
+    /// 自然层间交换系数（1/s）：低↔中、中↔高。
+    pub k_lm: f64,
+    pub k_mh: f64,
+    /// 风机在转时层间交换的放大倍数（搅混）。
+    pub fan_mix: f64,
+    /// 支路阀扭矩预算（度）；`INFINITY` = 不设上限（只有 `branch_seized` 有限）。
+    pub torque_budget_branch: f64,
     /// 自然沉降一阶系数（1/s）。
     pub decay_lambda: f64,
     /// 风机在转时额外的换气一阶系数（1/s）。
@@ -72,11 +108,16 @@ impl Default for Leak2Config {
             q_branch: 0.010,
             c_source: 5_000.0,
             room_volume: 60.0,
+            layer_h: [0.8, 1.0, 0.8],
+            k_lm: 0.020,
+            k_mh: 0.015,
+            fan_mix: 20.0,
+            torque_budget_branch: f64::INFINITY,
             decay_lambda: 0.12,
             fan_k: 0.55,
             open_tol_deg: 5.0,
             flow_frac_tol: 0.05,
-            conc_tol: 1.0,
+            conc_tol: CONC_TOL_MG,
             safe_pos: [0.02, 0.0, 0.66],
             safe_radius: 0.08,
             clearance_main: 0.30,
@@ -102,6 +143,15 @@ impl Leak2Config {
     pub fn q_total(&self) -> f64 {
         self.q_main + self.q_branch
     }
+    /// 三层各自体积（m³）：按高度切总容积。
+    pub fn layer_volumes(&self) -> [f64; 3] {
+        let h: f64 = self.layer_h.iter().sum();
+        [
+            self.room_volume * self.layer_h[0] / h,
+            self.room_volume * self.layer_h[1] / h,
+            self.room_volume * self.layer_h[2] / h,
+        ]
+    }
     /// 借给 `Arm::fk / solve` 的几何参数（只有连杆长度参与运动学）。
     fn kin(&self) -> HazardConfig {
         HazardConfig {
@@ -121,7 +171,9 @@ pub struct Leak2Scenario {
     pub open_branch0: f64,
     pub friction: f64,
     pub slew: f64,
-    pub weights: [f64; 3],
+    /// 层间交换系数的每集抖动（分层强弱的个体差异）。
+    pub k_lm_scale: f64,
+    pub k_mh_scale: f64,
     pub scale_main: f64,
     pub scale_branch: f64,
 }
@@ -137,23 +189,23 @@ impl Leak2Scenario {
     pub fn from_seed(seed: u64) -> Self {
         let mut s = seed ^ 0xC2B2_AE3D_27D4_EB4F;
         let jitter = |s: &mut u64, lo: f64, hi: f64| lo + (hi - lo) * lcg(s);
-        let w0 = jitter(&mut s, 0.95, 1.05);
-        let w1 = jitter(&mut s, 0.68, 0.76);
-        let w2 = jitter(&mut s, 0.46, 0.54);
+        let k1 = jitter(&mut s, 0.85, 1.15);
+        let k2 = jitter(&mut s, 0.85, 1.15);
         Self {
             seed,
             open_main0: 90.0 + (lcg(&mut s) - 0.5) * 4.0,
             open_branch0: 62.0 + (lcg(&mut s) - 0.5) * 10.0,
             friction: jitter(&mut s, 0.85, 1.0),
             slew: jitter(&mut s, 12.0, 14.0),
-            weights: [w0, w1, w2],
+            k_lm_scale: k1,
+            k_mh_scale: k2,
             scale_main: 1.0,
             scale_branch: 1.0,
         }
     }
 }
 
-/// 三档：先给够用的三档，别一上来铺五档。
+/// 四档：三档改世界、一档是**真的关不上**。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Preset2 {
     /// 两路都能关、风机一次按下就转。
@@ -162,16 +214,19 @@ pub enum Preset2 {
     StuckBranch,
     /// 风机上电没反应：要按两次，且第二次之后还有 1 s 延迟。
     FanLate,
+    /// 支路阀扭矩预算耗尽：拧到一半就再也关不动，终局失败（不是超时）。
+    BranchSeized,
 }
 
 impl Preset2 {
-    pub const NAMES: [&'static str; 3] = ["normal", "stuck_branch", "fan_late"];
+    pub const NAMES: [&'static str; 4] = ["normal", "stuck_branch", "fan_late", "branch_seized"];
 
     pub fn parse(name: &str) -> Option<Self> {
         match name {
             "normal" => Some(Preset2::Normal),
             "stuck_branch" => Some(Preset2::StuckBranch),
             "fan_late" => Some(Preset2::FanLate),
+            "branch_seized" => Some(Preset2::BranchSeized),
             _ => None,
         }
     }
@@ -181,6 +236,7 @@ impl Preset2 {
             Preset2::Normal => "normal",
             Preset2::StuckBranch => "stuck_branch",
             Preset2::FanLate => "fan_late",
+            Preset2::BranchSeized => "branch_seized",
         }
     }
 
@@ -195,6 +251,11 @@ impl Preset2 {
             Preset2::FanLate => {
                 cfg.fan_presses = 2;
                 cfg.fan_delay_ticks = 60;
+            }
+            Preset2::BranchSeized => {
+                // 扭矩预算 20°：支路阀从 ~62° 只拧得动 20°，卡在 ~42° 不可再关。
+                cfg.torque_budget_branch = 20.0;
+                sc.scale_branch = 2.0;
             }
         }
     }
@@ -289,7 +350,10 @@ pub struct Leak2Scene {
     prev_open: Wheels,
     flow_main: f64,
     flow_branch: f64,
+    /// 三层浓度 [低, 中, 高]，mg/m³。
     conc: [f64; 3],
+    /// 各层历史峰值 ppm。
+    peak_layer: [f64; 3],
     peak: f64,
     prev_max_conc: f64,
     exposure: f64,
@@ -297,6 +361,13 @@ pub struct Leak2Scene {
     fan_on: bool,
     fan_on_at: Option<u64>,
     presses: u32,
+
+    /// 支路阀已经拧掉多少度（扭矩预算）。
+    torque_used_branch: f64,
+    /// 支路阀卡死（不可再关）。
+    seized: bool,
+    /// 终局失败时刻（不可挽回，比如扭矩超限）。
+    failed_tick: Option<u64>,
 
     d_safe: f64,
     d_wheel_main: f64,
@@ -357,12 +428,16 @@ impl Leak2Scene {
             flow_main: 0.0,
             flow_branch: 0.0,
             conc: [0.0; 3],
+            peak_layer: [0.0; 3],
             peak: 0.0,
             prev_max_conc: 0.0,
             exposure: 0.0,
             fan_on: false,
             fan_on_at: None,
             presses: 0,
+            torque_used_branch: 0.0,
+            seized: false,
+            failed_tick: None,
             d_safe: 0.0,
             d_wheel_main: 0.0,
             d_wheel_branch: 0.0,
@@ -538,6 +613,28 @@ impl Leak2Scene {
         }
     }
 
+    /// 三层分区浓度的一步推进：源只进低区，相邻层交换，逐层换气；
+    /// 风机在转时同时抬高换气（λ）与层间交换（搅混）。
+    fn layer_step(&self, c: [f64; 3], q_src: f64, fan: bool) -> [f64; 3] {
+        let v = self.cfg.layer_volumes();
+        let mix = if fan { self.cfg.fan_mix } else { 1.0 };
+        let k_lm = self.cfg.k_lm * self.sc.k_lm_scale * mix;
+        let k_mh = self.cfg.k_mh * self.sc.k_mh_scale * mix;
+        let lam = self.cfg.decay_lambda + if fan { self.cfg.fan_k } else { 0.0 };
+        let src = q_src * self.cfg.c_source; // mg/s，只进低区
+                                             // 层间通量按体积加权，保证总量守恒（除换气外）
+        let f_lm = k_lm * (v[0] * c[0] - v[1] * c[1]);
+        let f_mh = k_mh * (v[1] * c[1] - v[2] * c[2]);
+        let d0 = (src - lam * v[0] * c[0] - f_lm) / v[0];
+        let d1 = (-lam * v[1] * c[1] + f_lm - f_mh) / v[1];
+        let d2 = (-lam * v[2] * c[2] + f_mh) / v[2];
+        [
+            (c[0] + d0 * DT).max(0.0),
+            (c[1] + d1 * DT).max(0.0),
+            (c[2] + d2 * DT).max(0.0),
+        ]
+    }
+
     /// 一次「按下」：每个按压窗的第 8 tick 触发一次。
     fn update_press(&mut self) {
         // 按压只在风机阶段发生，但「延迟起转」要跨阶段结算，所以每 tick 都过一遍。
@@ -565,12 +662,13 @@ impl Leak2Scene {
         let s1 = self.wheels.main <= cfg.open_tol_deg
             && self.wheels.branch <= cfg.open_tol_deg
             && (self.flow_main + self.flow_branch) <= cfg.flow_frac_tol * cfg.q_total();
+        // 判据按**最差层**判：任何一层超标都不算通风过。
         let s2 = self.fan_on && self.conc.iter().all(|c| *c <= cfg.conc_tol);
         let s3 = self.d_safe <= cfg.safe_radius
             && self.d_wheel_main >= cfg.clearance_main
             && self.d_wheel_branch >= cfg.clearance_branch;
         let oks = [s1, s2, s3];
-        if self.done_tick.is_some() {
+        if self.done_tick.is_some() || self.failed_tick.is_some() {
             return;
         }
         if self.stage < 3 {
@@ -591,6 +689,12 @@ impl Leak2Scene {
 
     fn reason(&self) -> String {
         let cfg = &self.cfg;
+        if self.failed_tick.is_some() {
+            return format!(
+                "处置失败：支路阀扭矩超限，无法关闭（开度 {:.1}°）；建议撤离并封控，等待维修介入",
+                self.wheels.branch
+            );
+        }
         if self.done_tick.is_some() {
             return "处置完成：断源 → 通风 → 撤离，三段各保持 2.0 s".to_string();
         }
@@ -640,12 +744,14 @@ impl Leak2Scene {
                             self.cfg.fan_delay_ticks as f64 * DT
                         )
                     }
-                } else if let Some(i) = self.conc.iter().position(|c| *c > cfg.conc_tol) {
+                } else if let Some(i) = worst_layer(&self.conc, cfg.conc_tol) {
+                    let ppm = mg_to_ppm(self.conc[i]);
                     format!(
-                        "第 2 段·通风：{} 号点 {:.2} mg/m³，还差 {:.2}",
-                        i + 1,
-                        self.conc[i],
-                        self.conc[i] - cfg.conc_tol
+                        "第 2 段·通风：{}{:.2} ppm，还差 {:.2} ppm（内控 {:.2}）",
+                        LAYER_NAME[i],
+                        ppm,
+                        ppm - mg_to_ppm(cfg.conc_tol),
+                        CTRL_PPM
                     )
                 } else {
                     format!("第 2 段·通风：{}", hold_txt(1))
@@ -674,6 +780,19 @@ impl Leak2Scene {
             _ => "处置完成".to_string(),
         }
     }
+}
+
+/// 超过阈值的最差层（浓度最高的那一层）；全达标返回 `None`。
+fn worst_layer(c: &[f64; 3], tol: f64) -> Option<usize> {
+    let mut idx = None;
+    let mut mx = tol;
+    for (i, v) in c.iter().enumerate() {
+        if *v > mx {
+            mx = *v;
+            idx = Some(i);
+        }
+    }
+    idx
 }
 
 fn lerp3(a: [f64; 3], b: [f64; 3], t: f64) -> [f64; 3] {
@@ -716,21 +835,27 @@ impl SceneEnv for Leak2Scene {
         self.prev_open = self.wheels;
         self.flow_main = self.cfg.q_main * (self.wheels.main / 90.0).clamp(0.0, 1.0);
         self.flow_branch = self.cfg.q_branch * (self.wheels.branch / 90.0).clamp(0.0, 1.0);
-        // 开局已到稳态（泄漏进行中），与场景 1 同一口径
-        let lam = self.cfg.decay_lambda.max(1e-9);
-        for i in 0..3 {
-            self.conc[i] = (self.flow_main * self.cfg.c_source
-                + self.flow_branch * self.cfg.c_source)
-                * self.sc.weights[i]
-                / self.cfg.room_volume
-                / lam;
+        // 开局已到稳态（泄漏进行中）：三层分区、源只进低区。
+        // 稳态用同一套定步长 ODE 收敛出来（120 s），不另写解析解，
+        // 免得初始状态和运行期公式对不上。
+        self.conc = [0.0; 3];
+        for _ in 0..7_200u64 {
+            self.conc = self.layer_step(self.conc, self.flow_main + self.flow_branch, false);
         }
+        self.peak_layer = [
+            mg_to_ppm(self.conc[0]),
+            mg_to_ppm(self.conc[1]),
+            mg_to_ppm(self.conc[2]),
+        ];
         self.peak = self.conc.iter().cloned().fold(0.0, f64::max);
         self.prev_max_conc = self.peak;
         self.exposure = 0.0;
         self.fan_on = false;
         self.fan_on_at = None;
         self.presses = 0;
+        self.torque_used_branch = 0.0;
+        self.seized = false;
+        self.failed_tick = None;
         self.hold = [0; 3];
         self.stage = 0;
         self.stage_done_at = [None; 3];
@@ -784,6 +909,14 @@ impl SceneEnv for Leak2Scene {
                     }
                     self.drive_branch.bind += -d_branch;
                 }
+                // 扭矩预算：拧掉的度数有上限，用完了这只阀就再也关不动
+                if d_branch < 0.0 && self.cfg.torque_budget_branch.is_finite() {
+                    let room = (self.cfg.torque_budget_branch - self.torque_used_branch).max(0.0);
+                    if -d_branch > room {
+                        d_branch = -room;
+                    }
+                    self.torque_used_branch += -d_branch;
+                }
                 self.wheels.branch = (ob0 + d_branch).clamp(0.0, 90.0);
             }
             Grip::None => {}
@@ -793,6 +926,16 @@ impl SceneEnv for Leak2Scene {
         }
         if grip != Grip::Branch {
             self.drive_branch.bind = 0.0;
+        }
+
+        // 扭矩预算：支路阀拧到上限后不可再关 → 终局失败（不是超时）
+        if self.failed_tick.is_none()
+            && self.cfg.torque_budget_branch.is_finite()
+            && self.torque_used_branch >= self.cfg.torque_budget_branch - 1e-9
+            && self.wheels.branch > self.cfg.open_tol_deg
+        {
+            self.seized = true;
+            self.failed_tick = Some(tick);
         }
 
         // 卡住检测：该转的时候没转动 → 松手 40 tick 再重抓
@@ -837,12 +980,10 @@ impl SceneEnv for Leak2Scene {
         self.flow_main = self.cfg.q_main * (self.wheels.main / 90.0).clamp(0.0, 1.0);
         self.flow_branch = self.cfg.q_branch * (self.wheels.branch / 90.0).clamp(0.0, 1.0);
 
-        // 浓度：两路进、自然 + 风机出
-        let removal = self.cfg.decay_lambda + if self.fan_on { self.cfg.fan_k } else { 0.0 };
-        let inflow = (self.flow_main + self.flow_branch) * self.cfg.c_source / self.cfg.room_volume;
+        // 浓度：低区进料 → 层间交换 → 逐层换气（风机同时抬 λ 与搅混）
+        self.conc = self.layer_step(self.conc, self.flow_main + self.flow_branch, self.fan_on);
         for i in 0..3 {
-            self.conc[i] += (inflow * self.sc.weights[i] - removal * self.conc[i]) * DT;
-            self.conc[i] = self.conc[i].max(0.0);
+            self.peak_layer[i] = self.peak_layer[i].max(mg_to_ppm(self.conc[i]));
         }
 
         // 臂：脚本 IK + 残留关节偏移
@@ -881,14 +1022,15 @@ impl SceneEnv for Leak2Scene {
             + 0.02 * ((mc - self.prev_max_conc) / self.cfg.conc_tol)
             + if self.done_tick == Some(tick) {
                 1.0
-            } else if tick + 1 >= self.max_ticks {
+            } else if self.failed_tick.is_some() || tick + 1 >= self.max_ticks {
                 -1.0
             } else {
                 0.0
             };
         self.prev_max_conc = mc;
 
-        let done = self.done_tick.is_some() || tick + 1 >= self.max_ticks;
+        let done =
+            self.done_tick.is_some() || self.failed_tick.is_some() || tick + 1 >= self.max_ticks;
         self.tick += 1;
         StepOut {
             obs: self.observe(),
@@ -907,6 +1049,12 @@ impl SceneEnv for Leak2Scene {
     }
     fn done_tick(&self) -> Option<u64> {
         self.done_tick
+    }
+    fn failed_tick(&self) -> Option<u64> {
+        self.failed_tick
+    }
+    fn verdict(&self) -> String {
+        Leak2Scene::verdict(self)
     }
     fn row_json(&self) -> String {
         self.row.clone()
@@ -931,7 +1079,9 @@ impl SceneEnv for Leak2Scene {
              \"preset\":\"{}\",\"seed\":{},\"ticks\":{},\"duration_s\":{:.3},\
              \"done_tick\":{},\"done_s\":{},\"peak_conc_mg_m3\":{:.4},\
              \"exposure_mg_s_m3\":{:.3},\"fan_on\":{},\"presses\":{},\
-             \"stage_reached\":{},\"stages\":[{}],\"verdict\":\"{}\"}}",
+             \"stage_reached\":{},\"stages\":[{}],\"verdict\":\"{}\",\
+             \"outcome\":\"{}\",\"failure_kind\":{},\"advice\":\"{}\",\
+             \"peak_ppm\":[{:.3},{:.3},{:.3}],\"worst_peak_ppm\":{:.3}}}",
             self.preset.name(),
             self.sc.seed,
             self.tick,
@@ -948,35 +1098,68 @@ impl SceneEnv for Leak2Scene {
             self.presses,
             self.stage,
             stages.join(","),
-            self.verdict()
+            self.verdict(),
+            self.outcome_str(),
+            if self.failed_tick.is_some() {
+                "\"torque_exceeded\"".to_string()
+            } else {
+                "null".to_string()
+            },
+            self.advice(),
+            self.peak_layer[0],
+            self.peak_layer[1],
+            self.peak_layer[2],
+            self.peak_layer.iter().cloned().fold(0.0, f64::max)
         )
     }
 
     fn meta_json(&self, _preset: &str) -> String {
-        // 页面要的几何/阈值都在这里；`scene` 让回放页知道该画第二套东西。
+        // 页面要的几何/阈值/物质常数都在这里；`scene` 让回放页知道该画第二套东西。
+        let v = self.cfg.layer_volumes();
         format!(
             concat!(
                 "{{\"schema\":\"oriera.scene.trace/1\",\"scene\":\"leak2\",",
-                "\"model_note\":\"集中参数一阶扩散 + 一阶换气（三个采样点、无网格），不是 CFD\",",
-                "\"judge\":\"断源（两阀≤5° ∧ 总流量≤额定5%）→ 通风（风机在转 ∧ 三点浓度≤阈值）→ 撤离（安全位），三段各连续保持 2.0 s\",",
+                "\"model_note\":\"三层分区模型（低 0–0.8 m / 中 0.8–1.8 m / 高 1.8 m 以上），非 CFD，层间交换系数为标定占位\",",
+                "\"judge\":\"断源（两阀≤5° ∧ 总流量≤额定5%）→ 通风（风机在转 ∧ 三层最差层 ≤ 内控 0.35 ppm）→ 撤离（安全位），三段各连续保持 2.0 s\",",
                 "\"spec\":{{",
-                "\"scene\":\"leak2\",\"version\":\"leak2/1\",\"preset\":\"{}\",",
+                "\"scene\":\"leak2\",\"version\":\"leak2/2\",\"preset\":\"{}\",",
                 "\"obs_version\":\"{}\",\"act_version\":\"{}\",",
+                "\"substance\":\"Cl2\",\"mw\":{:.1},\"molar_vol\":{:.2},\"ppm_per_mg\":{:.6},",
+                "\"thr_idlh_ppm\":{:.2},\"thr_stel_ppm\":{:.2},\"thr_ctrl_ppm\":{:.2},\"conc_tol_ppm\":{:.4},",
+                "\"time_scale\":{:.1},",
+                "\"layer_h\":[{:.2},{:.2},{:.2}],\"layer_volume\":[{:.3},{:.3},{:.3}],",
+                "\"k_lm\":{:.4},\"k_mh\":{:.4},\"fan_mix\":{:.2},",
                 "\"q_main\":{:.4},\"q_branch\":{:.4},\"q_rated\":{:.4},",
                 "\"c_source\":{:.1},\"volume\":{:.1},\"lambda\":{:.4},\"fan_k\":{:.4},",
                 "\"conc_tol\":{:.3},\"open_tol\":{:.1},\"dt\":{:.10},\"hold_ticks\":{},",
                 "\"seed\":{},\"fan_presses\":{},\"fan_delay_ticks\":{},",
-                "\"stiction_branch\":{},",
+                "\"stiction_branch\":{},\"torque_budget_branch\":{},",
                 "\"safe_pos\":[{:.3},{:.3},{:.3}],\"safe_clearance\":{:.3},\"safe_radius\":{:.3},",
                 "\"wheel_center\":[{:.3},{:.3},{:.3}],\"wheel_radius\":{:.3},",
                 "\"branch_center\":[{:.3},{:.3},{:.3}],\"branch_radius\":{:.3},",
                 "\"switch_pos\":[{:.3},{:.3},{:.3}],",
-                "\"l1\":{:.3},\"l2\":{:.3},\"wrist\":{:.3},",
-                "\"model_note\":\"集中参数一阶扩散 + 一阶换气，三个采样点、无网格，不是 CFD\"}}}}"
+                "\"l1\":{:.3},\"l2\":{:.3},\"wrist\":{:.3}}}}}"
             ),
             self.preset.name(),
             LEAK2_SPEC.obs.version,
             LEAK2_SPEC.act.version,
+            CL2_MW,
+            MOLAR_VOL,
+            MOLAR_VOL / CL2_MW,
+            IDLH_PPM,
+            STEL_PPM,
+            CTRL_PPM,
+            mg_to_ppm(self.cfg.conc_tol),
+            TIME_SCALE,
+            self.cfg.layer_h[0],
+            self.cfg.layer_h[1],
+            self.cfg.layer_h[2],
+            v[0],
+            v[1],
+            v[2],
+            self.cfg.k_lm,
+            self.cfg.k_mh,
+            self.cfg.fan_mix,
             self.cfg.q_main,
             self.cfg.q_branch,
             self.cfg.q_total(),
@@ -993,6 +1176,11 @@ impl SceneEnv for Leak2Scene {
             self.cfg.fan_delay_ticks,
             if self.cfg.stiction_branch.is_finite() {
                 format!("{:.1}", self.cfg.stiction_branch)
+            } else {
+                "null".into()
+            },
+            if self.cfg.torque_budget_branch.is_finite() {
+                format!("{:.1}", self.cfg.torque_budget_branch)
             } else {
                 "null".into()
             },
@@ -1031,7 +1219,31 @@ impl Leak2Scene {
         self.d_wheel_branch = dist(self.ee, self.cfg.branch_center);
     }
 
+    fn outcome_str(&self) -> &'static str {
+        if self.failed_tick.is_some() {
+            "failed"
+        } else if self.done_tick.is_some() {
+            "success"
+        } else {
+            "incomplete"
+        }
+    }
+
+    fn advice(&self) -> String {
+        if self.failed_tick.is_some() {
+            "撤离并封控，等待维修介入：支路阀已扭矩超限，继续处置没有意义".to_string()
+        } else {
+            String::new()
+        }
+    }
+
     fn verdict(&self) -> String {
+        if self.failed_tick.is_some() {
+            return format!(
+                "处置失败：支路阀扭矩超限，无法关闭（开度 {:.1}°）；建议撤离并封控，等待维修介入",
+                self.wheels.branch
+            );
+        }
         match self.done_tick {
             Some(t) => format!("处置完成 @ {:.1} s（tick {t}）", t as f64 * DT),
             None => format!(
@@ -1061,8 +1273,10 @@ impl Leak2Scene {
                 "\"open\":{:.6},\"openB\":{:.6},\"openMax\":{:.6},",
                 "\"flow\":{:.8},\"flowMain\":{:.8},\"flowBranch\":{:.8},",
                 "\"conc\":[{:.6},{:.6},{:.6}],",
+                "\"concPpm\":[{:.4},{:.4},{:.4}],\"worst\":{},\"worstPpm\":{:.4},",
                 "\"ee\":[{:.6},{:.6},{:.6}],\"arm\":[{:.6},{:.6},{:.6}],",
                 "\"grip\":{},\"fan\":{},\"presses\":{},",
+                "\"torqueUsed\":{:.2},\"torqueLeft\":{},\"seized\":{},",
                 "\"dSafe\":{:.6},\"dWheelM\":{:.6},\"dWheelB\":{:.6},",
                 "\"holdS\":{:.6},\"stage\":{},\"stageName\":\"{}\",\"stages\":[{}],",
                 "\"okOpen\":{},\"okFlow\":{},\"okConc\":{},\"okSafe\":{},",
@@ -1080,6 +1294,13 @@ impl Leak2Scene {
             self.conc[0],
             self.conc[1],
             self.conc[2],
+            mg_to_ppm(self.conc[0]),
+            mg_to_ppm(self.conc[1]),
+            mg_to_ppm(self.conc[2]),
+            worst_layer(&self.conc, self.cfg.conc_tol)
+                .map(|i| i.to_string())
+                .unwrap_or_else(|| "null".into()),
+            mg_to_ppm(self.conc.iter().cloned().fold(0.0, f64::max)),
             self.ee[0],
             self.ee[1],
             self.ee[2],
@@ -1089,6 +1310,16 @@ impl Leak2Scene {
             self.grip != Grip::None,
             self.fan_on,
             self.presses,
+            self.torque_used_branch,
+            if self.cfg.torque_budget_branch.is_finite() {
+                format!(
+                    "{:.2}",
+                    (self.cfg.torque_budget_branch - self.torque_used_branch).max(0.0)
+                )
+            } else {
+                "null".into()
+            },
+            self.seized,
             self.d_safe,
             self.d_wheel_main,
             self.d_wheel_branch,
@@ -1170,6 +1401,15 @@ impl Leak2Scene {
         o[42] = (self.wheels.main.max(self.wheels.branch) / 90.0) as f32;
         o[43] = ((self.d_wheel_main / self.cfg.clearance_main)
             .min(self.d_wheel_branch / self.cfg.clearance_branch)) as f32;
+        // 支路阀还剩多少扭矩预算（没有预算上限时给 1.0）+ 是否已经卡死
+        o[44] = if self.cfg.torque_budget_branch.is_finite() {
+            ((self.cfg.torque_budget_branch - self.torque_used_branch)
+                / self.cfg.torque_budget_branch)
+                .clamp(0.0, 1.0) as f32
+        } else {
+            1.0
+        };
+        o[45] = self.seized as u8 as f32;
         o.to_vec()
     }
 }
@@ -1232,15 +1472,15 @@ const O2: &[FieldSpec] = &[
         unit: "1",
     },
     FieldSpec {
-        name: "conc_p0",
+        name: "conc_low",
         unit: "mg/m3",
     },
     FieldSpec {
-        name: "conc_p1",
+        name: "conc_mid",
         unit: "mg/m3",
     },
     FieldSpec {
-        name: "conc_p2",
+        name: "conc_high",
         unit: "mg/m3",
     },
     FieldSpec {
@@ -1332,15 +1572,15 @@ const O2: &[FieldSpec] = &[
         unit: "deg",
     },
     FieldSpec {
-        name: "conc_p0_tol",
+        name: "conc_low_ratio",
         unit: "1",
     },
     FieldSpec {
-        name: "conc_p1_tol",
+        name: "conc_mid_ratio",
         unit: "1",
     },
     FieldSpec {
-        name: "conc_p2_tol",
+        name: "conc_high_ratio",
         unit: "1",
     },
     FieldSpec {
@@ -1354,6 +1594,14 @@ const O2: &[FieldSpec] = &[
     FieldSpec {
         name: "clearance_margin",
         unit: "1",
+    },
+    FieldSpec {
+        name: "torque_left_frac",
+        unit: "1",
+    },
+    FieldSpec {
+        name: "branch_seized",
+        unit: "bool",
     },
 ];
 
@@ -1385,7 +1633,7 @@ pub static LEAK2_STAGES: [StageSpec; 3] = [
     StageSpec {
         id: "vent",
         name: "通风",
-        criteria: &["风机在转", "三点浓度 ≤ 阈值"],
+        criteria: &["风机在转", "三层最差层 ≤ 内控 0.35 ppm（≈1.0 mg/m³）"],
     },
     StageSpec {
         id: "exit",
@@ -1398,10 +1646,10 @@ static LEAK2_STAGE_SLICE: &[StageSpec] = &LEAK2_STAGES;
 
 pub static LEAK2_SPEC: SceneSpec = SceneSpec {
     id: "leak2",
-    version: "leak2/1",
+    version: "leak2/2",
     name: "二次泄漏 + 通风联动（关主阀 → 启风机 → 关支路阀 → 撤离）",
     obs: VecSpec {
-        version: "leak2.obs/1",
+        version: "leak2.obs/2",
         fields: O2,
     },
     act: VecSpec {
@@ -1411,8 +1659,8 @@ pub static LEAK2_SPEC: SceneSpec = SceneSpec {
     stages: LEAK2_STAGE_SLICE,
     hold_ticks: HOLD_TICKS,
     max_ticks: MAX_TICKS,
-    presets: &["normal", "stuck_branch", "fan_late"],
-    model_note: "集中参数一阶扩散 + 一阶换气（三个采样点、无网格），不是 CFD",
+    presets: &["normal", "stuck_branch", "fan_late", "branch_seized"],
+    model_note: "三层分区（低 0–0.8 m / 中 0.8–1.8 m / 高 1.8 m 以上）集中参数模型，非 CFD，层间交换系数为标定占位",
 };
 
 #[cfg(test)]
@@ -1467,11 +1715,51 @@ mod tests {
     }
 
     #[test]
-    fn all_three_presets_finish_on_nominal_seed() {
+    fn three_world_presets_finish_on_nominal_seed() {
         for p in [Preset2::Normal, Preset2::StuckBranch, Preset2::FanLate] {
             let (done, stage, _, verdict) = run(p, 7);
             assert!(done.is_some(), "{} 在 seed 7 没做完：{verdict}", p.name());
             assert_eq!(stage, 3);
         }
+    }
+
+    #[test]
+    fn branch_seized_is_terminal_not_timeout() {
+        let mut env = Leak2Scene::new(Preset2::BranchSeized);
+        env.reset(7);
+        while !env.step(&[0.0; ACT2_DIM]).done {}
+        assert!(env.done_tick().is_none(), "卡死档不许算成处置完成");
+        let ft = env.failed_tick().expect("卡死档必须有终局失败时刻");
+        assert!(ft < env.max_ticks, "终局失败不许落在预算末尾");
+        assert!(env.seized, "支路阀应该已被判卡死");
+        let v = Leak2Scene::verdict(&env);
+        assert!(v.contains("扭矩超限"), "理由要说明为什么不能继续：{v}");
+        assert!(v.contains("建议撤离并封控"), "理由要给建议：{v}");
+        assert!(v.contains("开度"), "理由要给当前开度：{v}");
+    }
+
+    #[test]
+    fn vent_reason_names_the_worst_layer_in_ppm() {
+        let mut env = Leak2Scene::new(Preset2::Normal);
+        env.reset(7);
+        // 摆到第 2 段、风机在转、只有中区超标：理由必须点名「中区」并给差值（ppm）
+        env.stage = 1;
+        env.fan_on = true;
+        env.conc = [0.20, 2.0, 0.10];
+        let r = env.reason();
+        assert!(r.contains("中区"), "没点名层：{r}");
+        assert!(r.contains("ppm"), "没用 ppm：{r}");
+        assert!(r.contains("还差"), "没给差值：{r}");
+        assert!(!r.contains("低区"), "点错层：{r}");
+    }
+
+    #[test]
+    fn three_layers_are_ordered_before_vent() {
+        let mut env = Leak2Scene::new(Preset2::Normal);
+        env.reset(7);
+        let c = env.conc;
+        // 源在低区、氯气比空气重 → 开局低区浓度最高
+        assert!(c[0] > c[1] && c[1] > c[2], "分层不对：{c:?}");
+        assert!(c[2] > 0.0, "高区不该是 0（层间交换）");
     }
 }

@@ -130,7 +130,10 @@ fn main() -> ExitCode {
             );
             match done_at {
                 Some(t) => println!("判成 @ tick {t}"),
-                None => println!("未完成（预算 {} s）", seconds),
+                None => match env.failed_tick() {
+                    Some(t) => println!("终局失败 @ tick {t}：{}", env.verdict()),
+                    None => println!("未完成（预算 {} s）", seconds),
+                },
             }
             ExitCode::SUCCESS
         }

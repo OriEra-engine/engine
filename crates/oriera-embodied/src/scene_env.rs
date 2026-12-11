@@ -89,6 +89,15 @@ pub trait SceneEnv {
     fn tick(&self) -> u64;
     fn max_ticks(&self) -> u64;
     fn done_tick(&self) -> Option<u64>;
+    /// 终局失败的时刻（不可挽回，比如硬件卡死）。成功看 `done_tick`，
+    /// 两个都为 `None` 才是「跑完预算还没做完」。默认：本场景没有终局失败。
+    fn failed_tick(&self) -> Option<u64> {
+        None
+    }
+    /// 一集的结论（一句话）。CLI 直接打印；默认空串。
+    fn verdict(&self) -> String {
+        String::new()
+    }
     /// 刚才那一 tick 的记录行（JSON，一行）。
     fn row_json(&self) -> String;
     /// 结算（JSON）。
@@ -415,7 +424,7 @@ pub fn build(scene: &str, preset: &str) -> Result<Box<dyn SceneEnv>, String> {
         }
         "leak2" => {
             let p = crate::leak2::Preset2::parse(preset).ok_or_else(|| {
-                format!("场景 leak2 认识 normal|stuck_branch|fan_late，收到 {preset}")
+                format!("场景 leak2 认识 normal|stuck_branch|fan_late|branch_seized，收到 {preset}")
             })?;
             Ok(Box::new(crate::leak2::Leak2Scene::new(p)))
         }
