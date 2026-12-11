@@ -1355,6 +1355,66 @@ impl TableTopEnv {
         self.goal
     }
 
+    /// 这一集在「还没执行任何动作」的那一帧就已经算解完了吗——**退化滤器的物理
+    /// 判据**（课程集口径）。
+    ///
+    /// 按任务类别分派，两族都只读 reset 后那一帧、都不看步数：
+    ///
+    /// - `place` 族：问「方块出生即在目标区内」，公式与 `tasks::obj_in_zone` 相同
+    ///   （3D 中心距 `< goal_xz_tol` 且高度在 `goal_y_min..goal_y_max` 带内）。
+    ///   **不能**直接问 `success()`：`@v2` 的成功还要求松爪 + 静止窗，而 reset
+    ///   帧夹爪是闭合的，问 `success()` 会永远为假，等于把滤器关掉。
+    /// - 其余类别（`reach` / `pass-through`）：它们的判据本来就是瞬时量
+    ///   （`d_ee_obj < reach_radius`），reset 帧就能判，直接问 `success()`。
+    ///   这里曾一律套用 place 的公式，`reach` 的立方体出生带与「目标区」重叠，
+    ///   一集都留不下、退化重抽 300 次打满——类别混用会把滤器变成一个死循环。
+    ///
+    /// 为什么不用步数：`step < 5` 与判据版本耦合——`@v2` 最早也要等静止窗
+    /// 满（spawn-in-goal 的种子它到 step 19 才成立），同一个种子在 `@v1`
+    /// 下被剔除、在 `@v2` 下被当成功收下，课程集会静默换集。
+    pub fn spawn_in_goal_zone(&self) -> bool {
+        match self.task_impl.class() {
+            TaskClass::Place => {
+                let p = &self.task_params;
+                let o = self.cube_pos();
+                let d = ((o[0] - self.goal[0]).powi(2)
+                    + (o[1] - self.goal[1]).powi(2)
+                    + (o[2] - self.goal[2]).powi(2))
+                .sqrt();
+                d < p.goal_xz_tol && o[1] > p.goal_y_min && o[1] < p.goal_y_max
+            }
+            // 瞬时判据（reach / pass-through）：reset 帧就是它要判的那一帧。
+            // 这里只读世界状态，不推进物理、不改计数器。
+            _ => {
+                let ee = self.ee_pos();
+                let obj = self.cube_pos();
+                let dist = |a: [f32; 3], b: [f32; 3]| {
+                    ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2)).sqrt()
+                };
+                let prop1 = self
+                    .obj1
+                    .and_then(|e| self.world.get::<Pose3>(e))
+                    .map(|p| p.pos)
+                    .unwrap_or([0.0; 3]);
+                let s = StepState {
+                    ee,
+                    obj_pos: obj,
+                    goal: self.goal,
+                    holding: self.holding(),
+                    was_holding: self.was_holding,
+                    d_ee_obj: dist(ee, obj),
+                    d_obj_goal: dist(obj, self.goal),
+                    gripper: self.gripper_target(),
+                    still_steps: self.obj_still_steps,
+                    ever_holding: self.ever_holding,
+                    prop1_pos: prop1,
+                    obj_start: self.obj_start,
+                };
+                self.task_impl.success(&s)
+            }
+        }
+    }
+
     /// Whether the gripper currently holds the cube.
     pub fn holding(&self) -> bool {
         self.was_holding
@@ -1568,6 +1628,50 @@ mod tests {
         let mut e = TableTopEnv::new();
         e.task = task;
         e
+    }
+
+    /// 退化滤器换成物理判据（迁移前置项 1）的钉子：`spawn_in_goal_zone()`
+    /// 只看「reset 那一帧物体是否已在区内」，因此它必须
+    /// (a) 在已知的 spawn-in-goal 种子上为真——这正是 `step < 5` 规则意外
+    ///     放行的那一个（`@v2` 下它到 step 19 才成功）；
+    /// (b) 在课程集上的正常种子上为假——否则 v1 的 12 集会整批被重抽。
+    #[test]
+    fn spawn_in_goal_zone_is_physical_not_step_budget() {
+        let mut env = env_with_task(TaskKind::PickPlace);
+        for seed in [1000u64, 66538, 66541, 66546, 66548] {
+            env.reset(seed);
+            assert!(
+                !env.spawn_in_goal_zone(),
+                "seed {seed} 出生在区外，必须留在课程集里"
+            );
+        }
+        env.reset(1001);
+        assert!(
+            env.spawn_in_goal_zone(),
+            "seed 1001 出生即在区内：退化判据必须认出来，与判据版本无关"
+        );
+        // 判据版本换掉不该影响这个事实（同一份出生帧）。
+        let _ = env.set_task_id("pick_place@v2");
+        env.reset(1001);
+        assert!(env.spawn_in_goal_zone(), "@v2 下同一个种子同样出生在区内");
+        env.reset(1000);
+        assert!(!env.spawn_in_goal_zone(), "@v2 下 seed 1000 同样在区外");
+    }
+
+    /// 退化判据必须按任务类别分派：`reach` 的判据是「末端已在半径内」这种瞬时量，
+    /// 套用 place 的「方块在目标区」会把它整批剔掉（实测：退化重抽 300 次打满，
+    /// 一集都收不下）。这里钉住「reach 的常见种子不会被误判为退化」。
+    #[test]
+    fn spawn_in_goal_zone_dispatches_by_task_class() {
+        let mut env = env_with_task(TaskKind::Reach);
+        for seed in [1000u64, 1001, 1002] {
+            env.reset(seed);
+            assert!(
+                !env.spawn_in_goal_zone(),
+                "reach seed {seed}: 起始末端不在半径内，不能被判成退化"
+            );
+        }
+        assert_eq!(env.task_class(), TaskClass::Reach);
     }
 
     #[test]

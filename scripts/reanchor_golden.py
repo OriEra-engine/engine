@@ -23,6 +23,19 @@
     python scripts/reanchor_golden.py --write        # 确认重锚（备份 + 写入）
     python scripts/reanchor_golden.py --episodes 12 --seed0 1000
 
+    # 给另一个任务族（判据版本）立独立锚——v1 的锚不受影响：
+    python scripts/reanchor_golden.py --cam \
+        --spec crates/oriera-embodied/specs/official/tabletop-4dof-pick-v2.json \
+        --anchor contracts/golden/embodied_fingerprints.pick_place_v2.json \
+        --bootstrap --write
+
+三个多出来的旋钮：
+  --spec FILE    用 spec 文件跑（默认 `--task pick_place`，即 v1 金标那份）
+  --anchor FILE  锚路径（默认 contracts/golden/embodied_fingerprints.v2.json）
+  --bootstrap    锚文件不存在时**新建**：没有可比对象，因此不做 diff，
+                 直接落新锚（已有文件时拒绝，避免误覆盖）
+  --cam          与现有锚对齐的 features 字段（`rigid3d+cam`）；不改变指纹
+
 退出码：0 = no drift（锚未漂移，无需重锚）；1 = 有 drift 且未 --write
 （先走 physics-behavior-change 流程确认变化是有意的，再带 --write 重跑）；
 2 = 命令/环境错误。`--write` 在 no drift 时拒绝写入（无事可重锚）。
@@ -46,10 +59,9 @@ ANCHOR_V2 = REPO / "contracts" / "golden" / "embodied_fingerprints.v2.json"
 ANCHOR_PRE = REPO / "contracts" / "golden" / "embodied_fingerprints.pre-m0a.json"
 OUT = REPO / "out" / "reanchor"
 
-COLLECT_CMD = [
+COLLECT_BASE = [
     "cargo", "run", "-q", "-p", "oriera-agent", "--example", "embodied_sim_collect",
     "--features", "rigid3d,cam,spec,urdf", "--",
-    "--task", "pick_place",
 ]
 
 sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -60,19 +72,34 @@ def log(msg: str) -> None:
     print(msg, flush=True)
 
 
-def run_collect(episodes: int, seed0: int) -> Path:
-    """跑 collect 12 集，--fingerprints 写草稿，返回草稿路径。"""
+def run_collect(episodes: int, seed0: int, spec: str | None,
+                cam: bool, tag: str, release: bool = True) -> Path:
+    """跑 collect 12 集，--fingerprints 写草稿，返回草稿路径。
+
+    `tag` 让不同任务族的产物互不覆盖（v1 用 `v1`，别的族用锚文件名主干）。
+    """
     OUT.mkdir(parents=True, exist_ok=True)
-    draft = OUT / "anchor-draft.json"
-    run_dir = OUT / "run"
-    cmd = COLLECT_CMD + [
+    draft = OUT / f"anchor-draft-{tag}.json"
+    run_dir = OUT / f"run-{tag}"
+    # profile 也是锚的一部分：同一份代码 debug / release 会走出不同的轨迹
+    # （实测 12 集里 spawn/接触段数值分叉，successes 11 vs 12），所以默认
+    # 用 release 采锚，并把 `--release` 写进锚内的复现命令。
+    cmd = ["cargo", "run"]
+    if release:
+        cmd.append("--release")
+    cmd += COLLECT_BASE[2:]  # -q -p oriera-agent --example …
+    cmd += (["--spec", spec] if spec else ["--task", "pick_place"])
+    if cam:
+        cmd.append("--cam")
+    cmd += [
         "--seed", str(seed0),
         "--episodes", str(episodes),
         "--fingerprints", str(draft),
         "--out", str(run_dir),
     ]
     # 种子语义：--seed 显式给定时 episodes 从 seed0 起抽；锚的种子带是
-    # seed0=1000 + 退化重抽 displaced band（+65536/重抽次）——收集器自洽。
+    # seed0=1000 + 退化重抽 displaced band（+65536/重抽次）——收集器自洽，
+    # 与判据版本无关（退化判据看出生帧，不看步数）。
     log(f"[collect] {' '.join(cmd)}")
     for attempt in range(4):
         p = subprocess.run(cmd, cwd=str(REPO), capture_output=True, text=True,
@@ -183,20 +210,63 @@ def main() -> int:
                     help="旧锚备份 .bak 后写入新锚（默认 dry-run 零写入）")
     ap.add_argument("--episodes", type=int, default=12)
     ap.add_argument("--seed0", type=int, default=1000)
+    ap.add_argument("--spec", help="用 spec 文件跑（默认 --task pick_place，即 v1 金标那族）")
+    ap.add_argument("--anchor", help=f"锚路径（默认 {ANCHOR_V2.relative_to(REPO)}）")
+    ap.add_argument("--bootstrap", action="store_true",
+                    help="锚文件不存在时新建（不做 diff；已存在则拒绝）")
+    ap.add_argument("--cam", action="store_true",
+                    help="与现有锚对齐的 features 字段（rigid3d+cam）；不改变指纹")
+    ap.add_argument("--debug", action="store_true",
+                    help="用 debug 构建采锚（默认 release；debug 与 release 轨迹不保证相同）")
     args = ap.parse_args()
 
-    if not ANCHOR_V2.exists() or not ANCHOR_PRE.exists():
-        log(f"错误：金标锚缺失（{ANCHOR_V2} / {ANCHOR_PRE}）")
+    anchor_path = Path(args.anchor) if args.anchor else ANCHOR_V2
+    if not anchor_path.is_absolute():
+        anchor_path = (REPO / anchor_path).resolve()
+    tag = "v1" if anchor_path == ANCHOR_V2 else anchor_path.stem
+    spec_label = args.spec or "task pick_place（v1 默认）"
+
+    if not ANCHOR_PRE.exists():
+        log(f"错误：pre-m0a 锚缺失（{ANCHOR_PRE}）")
         return 2
-
+    bootstrapping = not anchor_path.exists()
+    if bootstrapping and not args.bootstrap:
+        log(f"错误：锚不存在（{anchor_path}）；要新建一个任务族的锚请加 --bootstrap")
+        return 2
+    if bootstrapping and args.bootstrap and not args.write:
+        log(f"错误：--bootstrap 是写入动作（会新建 {anchor_path.name}），必须与 --write 同用")
+        return 2
     log("== 指纹金标重锚 ==")
-    log(f"模式：{'WRITE（备份 + 写入）' if args.write else 'DRY-RUN（零写入）'}")
+    log(f"模式：{'WRITE（备份 + 写入）' if args.write else 'DRY-RUN（零写入）'}"
+        f"{'（bootstrap：新建锚）' if bootstrapping else ''}")
+    log(f"目标锚：{anchor_path.relative_to(REPO) if anchor_path.is_relative_to(REPO) else anchor_path}")
+    log(f"采集对象：{spec_label}")
 
-    draft_path = run_collect(args.episodes, args.seed0)
+    draft_path = run_collect(args.episodes, args.seed0, args.spec, args.cam, tag,
+                             release=not args.debug)
     draft = load(draft_path)
-    anchor = load(ANCHOR_V2)
     pre = load(ANCHOR_PRE)
 
+    if bootstrapping:
+        # 没有可比对象：不做 diff，先把「这一族的 12 集长什么样」打印出来，
+        # 再落锚。仍然要求 spec_hash 与 spec 文件一致（防止拿错 spec）。
+        log("")
+        log("## bootstrap：无现锚可比，记录本次三口径的头部读数")
+        log(f"  spec_hash: {draft.get('spec_hash')}")
+        log(f"  seeds: {draft.get('seeds')}")
+        log(f"  成功率: {draft.get('successes')}/{len(draft.get('seeds') or [])}"
+            f"（transitions {draft.get('transitions')}）")
+        log(f"  identity_hash: {draft.get('identity_hash')}")
+        anchor_path.parent.mkdir(parents=True, exist_ok=True)
+        anchor_path.write_text(
+            json.dumps(draft, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        log("")
+        log(f"[write] 新锚已写入 → {anchor_path}")
+        log("[note] bootstrap 不挂 physics-behavior-change：这是新增一族的锚，")
+        log("       不是旧锚漂移。旧锚（v1）逐字节未动。")
+        return 0
+
+    anchor = load(anchor_path)
     seeds = draft.get("seeds", [])
     lines: list[str] = []
     drifted = False
@@ -215,18 +285,29 @@ def main() -> int:
             log(l)
         if bad:
             drifted = True
-    # pre-m0a 连续性：v1 折叠轴必须与 pre-m0a 锚逐位一致（除非这次变化
-    # 连 v1 折叠口径都动了——那要连 pre-m0a 一起处置，见 PR 模板提醒）。
-    pre_lines, pre_bad = diff_axis("v1 ↔ pre-m0a 锚", view(draft, "episode_fingerprints_v1"),
-                                   [str(x) for x in pre.get("episode_state_hashes", [])],
-                                   seeds)
-    for l in pre_lines:
-        log(l)
-    lines += pre_lines
-    pre_drifted = bool(pre_bad)
+    # pre-m0a 连续性：只对 v1 那一族有意义（pre-m0a 锚描述的就是 v1 的状态
+    # 哈希轴）。另一族（如 pick_place@v2）与它没有可比对象，直接跳过并在日志
+    # 里说明，而不是拿一个错轴的 diff 假装连续。
+    # 连续性轴只属于「默认那份」（`--task pick_place`，即 pre-m0a 描述的那一族）；
+    # pre-m0a 锚里没有 spec_hash 字段，不能拿它做判据。
+    is_v1_family = args.spec is None
+    pre_drifted = False
+    if is_v1_family:
+        pre_lines, pre_bad = diff_axis(
+            "v1 ↔ pre-m0a 锚", view(draft, "episode_fingerprints_v1"),
+            [str(x) for x in pre.get("episode_state_hashes", [])], seeds)
+        for l in pre_lines:
+            log(l)
+        lines += pre_lines
+        pre_drifted = bool(pre_bad)
+    else:
+        msg = ("  v1 ↔ pre-m0a 锚：跳过（本族 spec_hash "
+               f"{draft.get('spec_hash')} ≠ pre-m0a {pre.get('spec_hash')}，无连续轴可比）")
+        log(msg)
+        lines.append(msg)
     succ_run = draft.get("successes")
     succ_anchor = anchor.get("successes")
-    log(f"  成功率: anchor {succ_anchor}/12 → run {succ_run}/12"
+    log(f"  成功率: anchor {succ_anchor}/{len(seeds)} → run {succ_run}/{len(seeds)}"
         f"（pre-m0a v1 连续性: {'漂移' if pre_drifted else '一致'}）")
     if succ_run != succ_anchor:
         drifted = True
@@ -253,13 +334,13 @@ def main() -> int:
     if not args.write:
         return 1
 
-    backup = ANCHOR_V2.with_suffix(ANCHOR_V2.suffix + ".bak")
-    shutil.copy2(ANCHOR_V2, backup)
+    backup = anchor_path.with_suffix(anchor_path.suffix + ".bak")
+    shutil.copy2(anchor_path, backup)
     log("")
     log(f"[write] 旧锚已备份 → {backup}")
-    ANCHOR_V2.write_text(
+    anchor_path.write_text(
         json.dumps(draft, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    log(f"[write] 新锚已写入 → {ANCHOR_V2}")
+    log(f"[write] 新锚已写入 → {anchor_path}")
     if pre_drifted:
         log("[note] v1 折叠轴相对 pre-m0a 锚也漂移——pre-m0a 锚是否随动重锚，")
         log("       需在 PR 里单独说明（本脚本按任务定义只写 v2 锚）。")

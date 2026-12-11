@@ -1643,8 +1643,9 @@ impl TraceSink {
 
 /// One episode, exactly as the pre-M0b loop drove it: env.reset(seed),
 /// the policy (P1-B1: scripted analytic-IK phases or the settle+track
-/// smoke), dataset rows+frames, the degenerate check (spawn-in-goal
-/// ends on step ~1 → discard, redraw). When `ds` is `None` the episode
+/// smoke), dataset rows+frames, the degenerate check (spawn already
+/// inside the goal zone → discard, redraw — a physical test on the
+/// reset frame, not a step budget). When `ds` is `None` the episode
 /// runs "dry" (the `sample` determinism re-check).
 ///
 /// `sig`（P2 `--failure-phases`）= `Some` 时从 env 只读通道（TCP / 物体 /
@@ -1666,6 +1667,15 @@ fn run_episode_once(
     mut trace: Option<&mut TraceSink>,
 ) -> Result<EpisodeOutcome, String> {
     let mut obs = env.reset(seed);
+    // 退化滤器（课程集口径）：判据是**出生点已经在目标区内**这个物理事实，
+    // 不看这一集跑了多少步、也不看它属于哪个判据版本。旧规则 `step < 5`
+    // 与判据版本耦合：`@v2` 最早也要等静止窗满（spawn-in-goal 的种子到
+    // step 19 才成立），同一个种子在 `@v1` 下被剔除、在 `@v2` 下被当成功
+    // 收下，课程集会静默从「1000 + 66538..66548」变成「1000..1011」。
+    // 放在写 trace / 开数据集之前：退化集不进任何产物。
+    if env.spawn_in_goal_zone() {
+        return Ok(EpisodeOutcome::Degenerate);
+    }
     if let Some(t) = trace.as_deref_mut() {
         t.row(
             env,
@@ -1734,15 +1744,9 @@ fn run_episode_once(
         }
         step += 1;
     }
-    // Degenerate filter: a spawn landing in the goal zone ends on
-    // step ~1 and would enter the dataset as a 1-row/1-frame entry
-    // (round-2 finding) — discard and re-draw the seed.
-    if step < 5 {
-        if let Some(ds) = ds {
-            ds.drop_episode();
-        }
-        return Ok(EpisodeOutcome::Degenerate);
-    }
+    // 退化集已经在 reset 之后按物理判据剔除（见函数开头），这里不再按步数判：
+    // 一个「出生在区外、又在前 5 步内结束」的集在物理上不该出现，若出现，
+    // 它是应当被报出来的失败（带 steps 与 reward），而不是被静默丢弃。
     let fp = env.fingerprint();
     let rand = env.randomization_receipt().to_string();
     if std::env::var("ORIERA_SIM_DEBUG").is_ok() {
@@ -3125,12 +3129,32 @@ fn main() {
             features: feat.into(),
             backend: feat.into(),
             dt: spec.dt,
-            command: format!(
-                "cargo run -p oriera-agent --example embodied_sim_collect --features rigid3d,cam,spec,urdf -- --task {} --episodes {} --seed {} --fingerprints <FILE>",
-                task_base(&spec.task.id),
-                protocol.episodes,
-                protocol.seed0
-            ),
+            // 复现命令必须是**这次真的**跑法：用 spec 文件时不写 `--spec` 会让
+            // 别人照抄出一条跑别的任务族的命令；debug 与 release 的物理读数
+            // 不保证逐位相同（同 seed 会分叉），所以 profile 也写进来。
+            command: {
+                let mut c = String::from(
+                    "cargo run -q -p oriera-agent --example embodied_sim_collect \
+                     --features rigid3d,cam,spec,urdf",
+                );
+                if !cfg!(debug_assertions) {
+                    c.push_str(" --release");
+                }
+                c.push_str(" -- ");
+                match &args.spec {
+                    Some(p) => c.push_str(&format!("--spec {p} ")),
+                    None => c.push_str(&format!("--task {} ", task_base(&spec.task.id))),
+                }
+                c.push_str(&format!(
+                    "--episodes {} --seed0 {} ",
+                    protocol.episodes, protocol.seed0
+                ));
+                if args.cam {
+                    c.push_str("--cam ");
+                }
+                c.push_str("--fingerprints <FILE>");
+                c
+            },
             spec_hash: spec_hash.clone(),
             protocol_id: protocol.id.clone(),
             protocol_parameter_hash: protocol.protocol_hash_hex(),

@@ -221,6 +221,16 @@ def main(argv: list[str] | None = None) -> int:
             if not args.keep and out_dir.exists():
                 subprocess.run(["rm", "-rf", str(out_dir)], check=True)
 
+    for spec in args.cell or []:
+        name, _, path = spec.partition("=")
+        p = Path(path)
+        if not p.exists():
+            raise SystemExit(f"--cell {name}：报告不存在 {p}")
+        cells.append(
+            cell_from_report(name.strip(), json.loads(p.read_text(encoding="utf-8")), str(p))
+        )
+        print(f"  ✓ {name.strip()}: 读回 {p}")
+
     if args.wasm_glue:
         ref_cell = next((c for c in cells if c["name"] == args.reference), None)
         if ref_cell is None:
@@ -281,16 +291,6 @@ def main(argv: list[str] | None = None) -> int:
         }
         cells.append(cell)
         print(f"  ✓ wasm: 成功率 {cell['success_rate']:.1%}（{cell['successes']}/{cell['episodes']}）")
-
-    for spec in args.cell or []:
-        name, _, path = spec.partition("=")
-        p = Path(path)
-        if not p.exists():
-            raise SystemExit(f"--cell {name}：报告不存在 {p}")
-        cells.append(
-            cell_from_report(name.strip(), json.loads(p.read_text(encoding="utf-8")), str(p))
-        )
-        print(f"  ✓ {name.strip()}: 读回 {p}")
 
     ref = next((c for c in cells if c["name"] == args.reference), None)
     if ref is None:

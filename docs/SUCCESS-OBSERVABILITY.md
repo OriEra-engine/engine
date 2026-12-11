@@ -34,6 +34,8 @@ SSD-1 回答「判据应该长什么样」（SS-1 ~ SS-8、DT-1 ~ DT-4）；本�
 
 ## 3. 三个工具
 
+> 只想看「12 集现在什么结果」，别读这一节，直接跑 §11.1 那一条命令（`scripts/pick_place_table.py`）。下面三个是它和 CI 底下的零件。
+
 ### 3.1 `scripts/recompute_success.py`：离线重算成功判据
 
 **解决什么问题**
@@ -210,9 +212,11 @@ python3 scripts/ssd_gates.py --only G-02,G-08 --strict
 ## 7. 局限与下一步
 
 1. **在 v1 终止的轨迹上读 v2 分属于误用**：v1 在首次入区那一 tick 就切断轨迹，静止窗所需的后续 tick 不存在；v2 读数 MUST 取自「按 v2 自己的判据终止」的轨迹（`tabletop-4dof-pick-v2.json`），或取自 `terminate_on_success=false` 的等长轨迹（见 3.1、§9）。
-2. **非终止轨迹的退化滤器失效**：集不会「在 5 步内结束」，引擎的 `step < 5` 剔除规则不再触发；需要 spawn-in-goal 口径（前 5 tick 已在区里）单独识别并排除，汇总已给出 `excluding_spawn_in_zone` 子口径。
+2. **退化滤器曾把课程集悄悄换掉（已修）**：旧规则按 `step < 5` 判「生成即入区」，而 v2 最早要等到 step 19，于是 spawn-in-goal 的 `1001` 在 v2 下不被剔除、位移带 `66538..66548` 一次没被抽到，v2 的「12 集」实际是 `1000..1011`（§9.5）。现已换成物理判据 `spawn_in_zone`（只看出生帧），两族跑同一批 seed，见 §10.1。
 3. **离线重算器只覆盖部分判据**：目前覆盖 place 族的区判据 + 释放/静止两半；`drawer` 的 `pull_distance`、`push` 的 `ever_holding` 等半边判据还没进重算器。**加新任务族 MUST 先扩重算器**，再在该族上跑离线对照；重算器没覆盖的判据，离线读数 MUST NOT 对外引用。
-4. **本轮不做「是否切 v2」的决策**：不动判据、不定阈值；本文的双口径对照与 `flip_rate` 证据是下一步的输入。是否把对外成功率口径切到 v2 形态，按 SSD-1 §7.2 与 SS-2 的迁移路径单独评审。
+4. **读数绑定 profile**：debug 与 release 的物理读数不保证逐位相同（v1 12 集：debug 12/12、`transitions 3847`；release 11/12、`4196`，同 seed 轨迹会分叉）。任何锚、`flip_rate`、`eval_report` 都 MUST 标名 profile，跨 profile 读数 MUST NOT 并列比较。见 §10.4。
+
+5. **本轮不做「是否切 v2」的决策**：不动判据、不定阈值；本文的双口径对照与 `flip_rate` 证据是下一步的输入。是否把对外成功率口径切到 v2 形态，按 SSD-1 §7.2 与 SS-2 的迁移路径单独评审。
 
 ## 8. 与其它文档的关系
 
@@ -228,7 +232,7 @@ python3 scripts/ssd_gates.py --only G-02,G-08 --strict
 
 - v2 有自己的 spec（`crates/oriera-embodied/specs/official/tabletop-4dof-pick-v2.json`）与 `spec_hash = 6370fe7e8d94ba64`，`pick_place@v1` 的 spec、锚、指纹 MUST 保持逐字节不变；本轮核过：`spec_hash` 仍是 `c90869dcf6a04875`，12 集 `eval_report` 逐集步数与 `evidence/flip-rate-pick-place.json` 一致。
 - 判据代码本来就是两族并存（`PickPlaceTask` / `PickPlaceTaskV2`，`crates/oriera-embodied/src/embodied_env/tasks.rs`），本轮 MUST NOT 新增或修改任何谓词与阈值；所有改动都在「怎么量」与「怎么报」上。
-- v2 的锚尚未单独立账（`scripts/reanchor_golden.py` 目前只认 `pick_place` 一份锚），见 §9.8。
+- v2 的锚在本轮之后已单独立账：`contracts/golden/embodied_fingerprints.pick_place_v2.json`（`spec_hash 6370fe7e8d94ba64`、12 集 11 成、`transitions 5323`），与 v1 锚分文件存放，见 §10.2。
 
 ### 9.2 v1 / v2 差异表
 
@@ -261,24 +265,24 @@ python3 scripts/ssd_gates.py --only G-02,G-08 --strict
 
 ### 9.4 12 集逐集对照
 
-**同一轨迹**（`terminate_on_success=false`，12 集 `1000..1011`，v1/v2 在同一份 trace 上离线打分）：
+**同一轨迹**（`terminate_on_success=false`，A 集 `1000, 66538..66548`，v1/v2 在同一份 trace 上离线打分；证据 `evidence/success-recompute-noterm-aset.json`）：
 
 | seed | v1 首成功 tick | v2 首成功 tick | 多等（tick） | 松爪 tick | 静止窗（tick） | 判定时 `still` | 是否翻转 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | 1000 | 343 | 420 | 77 | 405 | 14 | 10 | 否 |
-| 1001（spawn-in-goal） | 0 | 18 | 18 | — | — | 10 | 否 |
-| 1002 | 342 | 419 | 77 | 405 | 13 | 10 | 否 |
-| 1003 | 339 | 422 | 83 | 405 | 16 | 10 | 否 |
-| 1004 | 341 | 421 | 80 | 405 | 15 | 10 | 否 |
-| 1005 | 341 | 421 | 80 | 405 | 15 | 10 | 否 |
-| 1006 | 339 | 420 | 81 | 405 | 14 | 10 | 否 |
-| 1007 | 344 | 419 | 75 | 405 | 13 | 10 | 否 |
-| 1008 | 345 | 420 | 75 | 405 | 14 | 10 | 否 |
-| 1009 | 345 | 418 | 73 | 405 | 12 | 10 | 否 |
-| 1010 | 343 | 420 | 77 | 405 | 14 | 10 | 否 |
-| 1011 | 340 | 421 | 81 | 405 | 15 | 10 | 否 |
+| 66538 | 72 | 418 | 346 | 405 | 12 | 10 | 否 |
+| 66539 | 339 | 422 | 83 | 405 | 16 | 10 | 否 |
+| 66540 | 344 | 417 | 73 | 405 | 11 | 10 | 否 |
+| 66541 | — | — | — | 405 | — | — | 否（两族都没抓住） |
+| 66542 | 341 | 420 | 79 | 405 | 14 | 10 | 否 |
+| 66543 | 347 | 420 | 73 | 405 | 14 | 10 | 否 |
+| 66544 | 337 | 420 | 83 | 405 | 14 | 10 | 否 |
+| 66545 | 339 | 421 | 82 | 405 | 15 | 10 | 否 |
+| 66546 | 341 | 418 | 77 | 405 | 12 | 10 | 否 |
+| 66547 | 340 | 419 | 79 | 405 | 13 | 10 | 否 |
+| 66548 | 342 | 417 | 75 | 405 | 11 | 10 | 否 |
 
-读法：「多等」= v2 首成功 tick − v1 首成功 tick，73–83 tick 之间；「松爪 tick」是成功之前最后一次 `grip` 从 ≥0.5 掉到 <0.5 的下降沿，12 集全部落在 405（同一相位机，与 seed 无关）；「静止窗」= 首成功 tick − 松爪 tick，12–16 tick，比 `rest_steps = 10` 多出来的 2–6 tick 是松爪后方块还在微动、静止计数被反复复位的那一段。**没有一集因为「多等了 10 个 tick」从成功变失败或反过来。**
+读法：「多等」= v2 首成功 tick − v1 首成功 tick，除 `66538` 外都在 73–83 tick 之间（`66538` 的 346 属于正常：这一集 v1 在 72 tick 就摸到区里，v2 要等方块落稳到 418 tick）；「松爪 tick」是成功之前最后一次 `grip` 从 ≥0.5 掉到 <0.5 的下降沿，12 集全部落在 405（同一相位机，与 seed 无关）；「静止窗」= 首成功 tick − 松爪 tick，12–16 tick，比 `rest_steps = 10` 多出来的 2–6 tick 是松爪后方块还在微动、静止计数被反复复位的那一段。**没有一集因为「多等了 10 个 tick」从成功变失败或反过来。**
 
 **端到端**（各自按自己的判据终止，同一批 A 集 seed）：
 
@@ -311,7 +315,7 @@ python3 scripts/ssd_gates.py --only G-02,G-08 --strict
 
 1. 报「v2 成功率」时 MUST 说明用的是哪个集；跨族比较 MUST 固定 seed 集合（本节全部用 A 集）。
 2. v2 在自己那个集上 `ulp ±1` 两组扰动都是 0 翻转（12/12），但那个集既含 spawn-in-goal、又不含翻转易感集 `66546`，**`flip_rate = 0.000` MUST NOT 被引用为「v2 更稳」的证据**。
-3. 这条副作用本身是切 v2 的前置条件，见 §9.7 迁移路径第 1 条。
+3. 这条副作用本身是切 v2 的前置条件，见 §9.7 迁移路径第 1 条；它已在 §10.1 修掉，本节读数保留为「修之前长什么样」的记录。
 
 ### 9.6 跨目标：wasm 侧一个真 bug，以及它的修复
 
@@ -335,7 +339,7 @@ if !self.env.task_id().starts_with("pick_place@") { return None; }
 
 v1 路径逐位不变，实测复核：seed 1000 仍是 344 步、`fp_v2 = 11670307030126929583`（改前改后同值）。
 
-修好后 wasm 侧的 v2 读数（A 集，`glue` 由本次源码重建，vendor 目录里的 glue 未动）：
+修好后 wasm 侧的 v2 读数（A 集，`glue` 由本次源码重建；当时 vendor 目录里的 glue 未动，已在 §10.3 重打并复测，读数一致）：
 
 - v2 10/12，翻转集 `{66546}`——与 v1 的跨目标翻转集完全相同；
 - seed `66546` 在 v2 spec 与 v1 spec 下是**同一条轨迹**（两侧 `fp` 都是 `14360577835134782900`），两族都判失败：跨目标翻面的原因是方块物理上落到区外，静止窗无从补救。
@@ -357,6 +361,182 @@ v1 路径逐位不变，实测复核：seed 1000 仍是 344 步、`fp_v2 = 11670
 
 ### 9.8 本轮未做 / 下一轮
 
-1. **v2 的单独立锚没做**：`scripts/reanchor_golden.py` 现在硬接 `pick_place` + `embodied_fingerprints.v2.json`，要给它扩 `--spec` / `--anchor` 与「新锚 bootstrap」才能落 `embodied_fingerprints.pick_place_v2.json`。在此之前 v2 没有自己的金标锚，MUST NOT 对外宣称 v2 已入金标。
-2. **vendor glue 未重生成**：§9.6 的修复在源码里，`examples/15-embodied-sim/vendor/oriera/` 的 glue 仍是旧构建；下次按 `docs/WASM-RENDERER.md` §2 重打时一并带上。本节的跨目标读数是用按本次源码现打的 glue 测的，这一点在引用数字时必须说明。
+1. ~~**v2 的单独立锚没做**~~ → 已做，见 §10.2。
+2. ~~**vendor glue 未重生成**~~ → 已重打，见 §10.3。
 3. **静止判据的黑暗面**：`still` 只问「速度低于 `rest_speed`」，不问「有没有被驱动过」。§9.6 那个冻结仿真之所以危险，正是因为一个不动的方块天然满足静止条件；`min_separation = 0.12 >= goal_xz_tol = 0.09` 目前挡住了「生成即入区」的情形，但这条依赖是隐式的，SS-7 的可反证用例应当把它钉住。
+
+## 10. v2 迁移前置项（2026-12-11）
+
+§9 的结论是「v2 不更差」，但当时有三个洞：退化滤器按步数判、v2 没有自己的锚、浏览器 demo 的产物还停在旧源码。这一节记这三件事的状态，以及它们带来的口径约束。**边界不变：本轮没有改任何 success 谓词与阈值，也没有动 v1 的 spec、锚、指纹（逐字节核对过）。**
+
+| 前置项 | 状态 | 证据 |
+| --- | --- | --- |
+| ① 退化滤器换物理判据 | **已改**，v1 课程集不变、v2 与之对齐（§10.1） | `evidence/course-set-degenerate-filter.json` |
+| ② v2 独立锚 | **已立**，与 v1 锚分文件（§10.2） | `contracts/golden/embodied_fingerprints.pick_place_v2.json` |
+| ③ vendor glue 重打 | **已重打**，符号面 35/35，跨目标读数复测一致（§10.3） | `out/wasm-sync/report-*.json`、§10.3 表 |
+| ④ 读数绑 profile | 已写进锚与脚本（§10.4） | 锚内 `command` 字段 |
+| ⑤ v1 锚刷新 | **未做**（违反本轮「v1 锚不动」的约束，另案） | `docs/GOLDEN-RECONCILIATION.md` |
+
+### 10.1 退化滤器：判「出生点是否已在区里」，不判步数
+
+旧规则在 `run_episode_once` 末尾按 `step < 5` 判「生成即入区」并 drop 重抽。它把「判据版本」偷带进了**课程集**：v2 最早要等到静止窗（spawn-in-goal 的 `1001` 在 v2 下 step 19 才成功），`19 >= 5` 不触发剔除，于是 `1001` 留下、位移带 `66538..66548` 一次没被抽到——v2 的「12 集」变成 `1000..1011`（§9.5）。这就是上一轮那个「12/12」的全部来源。
+
+新判据 `TableTopEnv::spawn_in_goal_zone()`（`crates/oriera-embodied/src/embodied_env/env.rs`）：取 `reset(seed)` 之后、尚未 `step` 的那一帧，用与 `tasks::obj_in_zone` 完全相同的公式（3D 中心距 `< goal_xz_tol` 且 `obj_pos[1] ∈ [goal_y_min, goal_y_max]`）判一次。它只读、不参与成功判定，也与 episode 长度、判据版本无关。采集器在 `reset` 之后、写 trace/开数据集之前判退化。
+
+实测（release，`course@v1`，12 集，`seed0=1000`，见 `evidence/course-set-degenerate-filter.json`）：
+
+| seed | v1 结果 / 步数 | v2 结果 / 步数 |
+| --- | --- | --- |
+| 1000 | 成功 / 344 | 成功 / 421 |
+| 66538 | 成功 / 73 | 成功 / 419 |
+| 66539 | 成功 / 340 | 成功 / 423 |
+| 66540 | 成功 / 345 | 成功 / 418 |
+| 66541 | **失败 / 700** | **失败 / 700** |
+| 66542 | 成功 / 342 | 成功 / 421 |
+| 66543 | 成功 / 348 | 成功 / 421 |
+| 66544 | 成功 / 338 | 成功 / 421 |
+| 66545 | 成功 / 340 | 成功 / 422 |
+| 66546 | 成功 / 342 | 成功 / 419 |
+| 66547 | 成功 / 341 | 成功 / 420 |
+| 66548 | 成功 / 343 | 成功 / 418 |
+
+- **v1 课程集不变**：仍是 `1000, 66538..66548`，逐集步数与 `evidence/flip-rate-pick-place.json` 的 A 集逐位相同（344 / 73 / 340 / 345 / 700 / 342 / 348 / 338 / 340 / 342 / 341 / 343），11/12，唯一失败 `66541`。
+- **v2 课程集与之对齐**：同一批 12 个 seed，11/12，失败同一集 `66541`。
+- 非终止轨迹（`terminate_on_success=false`）也随之落到同一批集：`degenerate_seeds` 为空、`spawn_in_zone_seeds` 为空、`still_max_mismatch = 0`（`evidence/success-recompute-noterm-aset.json`）。
+
+**口径约束（可机检）**：报「12 集成功率」时 MUST 同时给出 seed 列表；v1/v2 跨族比较 MUST 用同一 seed 列表。若某天两族的课程集再次不同，MUST 在 `evidence/` 里显式列出差异 seed 与原因，MUST NOT 只报成功率——「静默换集」是本轮要消灭的失败模式本身。
+
+### 10.2 v2 独立锚
+
+`spec_hash` 参与 v2 指纹的折叠，所以同一 seed 在两族下的 episode id 与 v2 轴必然不同：v1 的锚不能用来证明「v2 也对」。v2 的锚只能由它自己的 spec 生成：
+
+| 字段 | 值 |
+| --- | --- |
+| 文件 | `contracts/golden/embodied_fingerprints.pick_place_v2.json` |
+| `task_id` | `pick_place@v2`（spec 自带） |
+| `spec_hash` | `6370fe7e8d94ba64` |
+| 课程集 | `1000, 66538..66548`（12 集） |
+| `successes` / `transitions` | `11` / `5323` |
+| `features` / profile | `rigid3d+cam` / release |
+| `engine_commit` | `3f8a3361459d`（生成时的 HEAD，非本提交自身的哈希） |
+
+12 个 episode id（由 `spec_hash + seed` 定名，换族就换 id；命名口径与 v1 锚不同）：
+
+| seed | episode id |
+| --- | --- |
+| 1000 | `oriera.episode/1:281cd71faf747952` |
+| 66538 | `oriera.episode/1:3092d36551add5e2` |
+| 66539 | `oriera.episode/1:17c68da519806d9d` |
+| 66540 | `oriera.episode/1:0bcc48dbcb231c9a` |
+| 66541 | `oriera.episode/1:7cd0a11e5b55404a` |
+| 66542 | `oriera.episode/1:81988276dcc3180e` |
+| 66543 | `oriera.episode/1:c84c4eb593d3ff25` |
+| 66544 | `oriera.episode/1:4f1b4c1ff37c5bbb` |
+| 66545 | `oriera.episode/1:92bf15459190203c` |
+| 66546 | `oriera.episode/1:ac4462e884ee39db` |
+| 66547 | `oriera.episode/1:9bd2682c1ea425ac` |
+| 66548 | `oriera.episode/1:e4d7796b0f0bdc48` |
+
+锚的自检（`crates/oriera-embodied/src/eval.rs` 的 `pick_place_v2_anchor_is_bound_to_its_own_spec_hash`，不跑物理）：`spec_hash` 必须等于 spec 文件算出来的哈希；`state → v1 → v2` 三口径逐集互推；与 v1 锚的 v2 轴不等；锚内 `command` 必须写明 `--spec` 与 `--release`。
+
+复现：
+
+```bash
+python3 scripts/reanchor_golden.py --spec crates/oriera-embodied/specs/official/tabletop-4dof-pick-v2.json \
+    --bootstrap --anchor contracts/golden/embodied_fingerprints.pick_place_v2.json --write
+```
+
+**v1 锚逐字节未动**（sha256 核对）：`embodied_fingerprints.v2.json` = `07f986d3…41b3`、`embodied_fingerprints.pre-m0a.json` = `23563d47…167`。但两锚的 `engine_commit` 不同（v1 锚是 `35e3dad`、今日 release 现跑 `transitions 4196` 而锚里是 `4198`），**它们 MUST NOT 被当作「同一条轨迹」的互证**；v1 锚的刷新见 `docs/GOLDEN-RECONCILIATION.md` 的待办。
+
+### 10.3 vendor glue 重打
+
+`examples/15-embodied-sim/vendor/oriera/` 里的预编译产物是 demo 的物理、判定、指纹的唯一来源。§9.6 的 `baseline_action` 修复此前只在源码里，产物没跟上——仓库里的 demo 与源码是两套行为。
+
+| 项 | 结果 |
+| --- | --- |
+| 重建（`scripts/wasm_sync.py`，体积档 `opt-level=z / lto=fat / panic=abort / strip`） | OK，wasm-bindgen `0.2.130`（与 `Cargo.lock` 同版） |
+| 导出面 | vendor 35 = rebuilt 35，无漂移 |
+| 重打后再跑 `--skip-build` | 重建与入库产物同尺寸（wasm `1849450 B`、glue `28145 B`） |
+| 第二轮重打（同日，给 HUD 加只读访问器 `judge_json`，见 §11.3） | 导出面 vendor 36 = rebuilt 36；wasm `1850599 B`、glue `29021 B`，`--skip-build` 同尺寸 |
+| wasm 内双跑逐位一致 | PASS（`tools/wasm_golden_check.mjs`） |
+| 跨目标 v2（A 集） | **10/12，翻转集 `{66546}`，`flip_rate` 0.0833** —— 与 §9.6 记录一致 |
+| `66546` 两侧指纹 | v1 spec 与 v2 spec 都是 `14360577835134782900`（同一条轨迹，都判失败） |
+| v1 侧跨目标 | 10/12、翻 `{66546}`，未见变化；seed 1000 仍 344 步、`fp_v2 = 11670307030126929583` |
+
+配套修了 `scripts/measure_flip_rate.py` 的一个可用性坑：`--cell`（直接喂已有报告当一格）原来在 wasm 块之后解析，导致「参照格来自已有报告」走不通；而脚本自己跑的 native 格固定注入 `--task`，`--task` 又会把 spec 的 `task.id` 改回 v1——拿它代跑 v2 会静默跑成 v1。v2 的 native 参照格因此必须由 `--spec` 单独跑出来再喂进去。
+
+### 10.4 读数必须标 profile
+
+同一份源码，debug 与 release 的物理读数不同：
+
+| profile | v1 12 集 | `transitions` |
+| --- | --- | --- |
+| debug（`cargo run`） | 12/12（`66541` 在 debug 下过了） | 3847 |
+| release | 11/12 | 4196（锚里是 4198，锚更旧） |
+
+所以：锚 MUST 绑定 profile 并在 `command` 里写明（本轮已写入 `--release`）；`reanchor_golden.py` 的默认已从 debug 改为 `--release`（`--debug` 可退回）；`flip_rate`、`eval_report`、锚三者之间 MUST NOT 跨 profile 并列。
+
+### 10.5 仍未做
+
+1. **v1 锚刷新**：锚 `engine_commit 35e3dad`、`transitions 4198`，今日 release 是 `4196`——CI 的 `embodied-fingerprints-matrix` 只在手动触发时跑、`eval.rs` 的锚测试不跑物理，所以这条陈旧不会被拦住（`docs/GOLDEN-RECONCILIATION.md` 已记）。
+2. **「能不能切对外口径」仍不在这两份文档的结论里**：v2 目前只是技术对照（§11.2 的静态表 + `pick_place@v2` 独立锚），对外数字仍用 v1。不做逐轮台账——要看现状就重跑 §11.1 那一条命令。
+
+## 11. 实用入口与静态对照（2026-12-11）
+
+这一节是新口径：**不要台账，只要能用的东西**。三件事——一条命令出表、浏览器里肉眼能看见判定、一张静态对照表。
+
+### 11.1 一条命令出结果
+
+```bash
+# 默认就是 v2：12 集，人读表打到 stdout（不加 --out 则采集目录用完即删）
+python3 scripts/pick_place_table.py
+
+# 加 v1 历史对照列（`@v1` 只是对照参数，默认任务仍是 v2）
+python3 scripts/pick_place_table.py --v1
+
+# 想留下采集产物（trace / recompute / eval_report）就指定目录
+python3 scripts/pick_place_table.py --v1 --out out/table-2026-12-11
+```
+
+表的四列语义：**结果** = 终止口径（`terminate_on_success=true`）那一跑的 `success`；**首成功 tick / 静止窗** = 同一批 seed 的 700 tick 等长轨迹（`terminate_on_success=false`）上离线重算出来的；**失败原因** = 脚本按 trace 自己算的四档文案（未进区 / 进了又出 / 松爪不达标 / 停稳不够），不是引擎吐的错误码。
+
+实现上它串三次采集 + 一次 `scripts/recompute_success.py`，物理逐 tick 相同、不改任何判据。`--task pick_place@v2` 在 CLI 上不生效（只吃 `TaskKind`，会解析回 v1），脚本内部走的是 `--spec`。
+
+### 11.2 v1 vs v2 静态对照
+
+数据基准：release、A 集 `1000, 66538..66548`、12 集。**这一节是静态快照，不是趋势**——要看最新就重跑 §11.1。
+
+| 指标 | v1 | v2 |
+| --- | --- | --- |
+| 成功率（12 集） | 11/12（91.7%） | 11/12（91.7%） |
+| 失败集 | `{66541}` | `{66541}` |
+| 结局翻转集（同一批 seed） | ∅ | ∅ |
+| 步数：最短 / 中位 / 平均 / 最长（成功集） | 73 / 342 / 317.8 / 348 | 418 / 421 / 420.3 / 423 |
+| 首成功 tick（等长轨迹重算） | 344 / 73 / 340 / 345 / 342 / 348 / 338 / 340 / 342 / 341 / 343 | 420 / 418 / 422 / 417 / 420 / 420 / 420 / 421 / 418 / 419 / 417 |
+| 静止窗（首成功后连续静止 tick，成功集） | —（v1 无此判据） | 14 / 12 / 16 / 11 / 14 / 14 / 14 / 15 / 12 / 13 / 11 |
+| 非终止轨迹 `success_once` / `success_at_end` | 11 once、10 at_end | 11 once、10 at_end |
+
+三件事值得记住：
+
+1. **成功率两边一模一样，但步数分布不一样**：v1 最短 73 步（`66538` 出生点离目标很近），v2 最短 418 步——因为 v2 要多等「松爪 + 静止 10 tick」。v1 的 73 步与 344 步在 v2 下被压成 418~423 的窄带，代价是**每一集都至少多花约 75 tick**。这不是变差，是判据多做了两件事。
+2. **翻转集只有在扰动/换构建下才非空**：native 同一批 seed 两边都翻不了；跨目标（wasm）与 −1 ulp 扰动下都是 `{66546}`、`flip_rate 0.0833`，v1/v2 逐格相等（§9.3、§9.6）。
+3. **失败原因可以定位到物理量**：`66541` 在两个口径下都失败，原因是方块从未进目标区——`d_min 0.157 m > tol 0.090 m`。这类原因现在直接印在表里，不用再去翻 trace。
+
+### 11.3 浏览器 demo 里能看见判定
+
+`examples/15-embodied-sim` 的 HUD 现在有一行判定，**不是只有 success 布尔**：
+
+```
+判定：不成立 · 在容差内 ✗ 0.143/0.090m · 已松爪 ✓ 0.00<0.50 · 停稳 ✗ 7/10（v1 判据只看第一盏；后两盏是 v2 要的条件）
+上一集（tick 394）：成立（v1 入区即算） · 在容差内 ✓ 0.083/0.090m · 已松爪 ✗ 1.00<0.50 · 停稳 ✗ 0/10
+```
+
+- 三盏灯的数据来自 wasm 新增的只读访问器 `judge_json()`（`crates/oriera-wasm/src/core.rs`），公式与 `tasks::obj_in_zone` / `released_and_resting` 逐字对应，**不复用也不改 `step()` 的判据**，只是把同一份读数摊开。
+- 「上一集」那行是必需的：成功那一 tick 紧跟着就 `envReset`，实时行永远来不及显示「成立」，不留这一行的话人眼看不到成功长什么样。上面那条实测记录正好说明 v2 想解决什么——v1 判成立的那一帧，夹爪还闭着（`1.00 > 0.50`）、静止窗 0 tick。
+- 用 v2 spec 打开（`?spec=…tabletop-4dof-pick-v2.json`）时脚注消失、`criteria` 变成 `v2`，三盏灯全齐才成立。
+
+### 11.4 这一轮的边界
+
+- **没有台账**：不落 JSONL、不加 `DT-5` 退出条件、不加常驻 CI 门。历史对照就是 §11.2 这一张表，加 §11.1 能重跑的命令。
+- **判据一字未改**：v1 / v2 的成功谓词表达式与阈值都没动；v1 金标锚与指纹逐字节不变（`contracts/golden/embodied_fingerprints.v2.json` 仍是 `07f986d3…b41b3`）。
+- **对外口径仍是 v1**：本节的 v2 数字只用于技术对照，不作为对外成功率。

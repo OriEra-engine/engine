@@ -1,0 +1,191 @@
+{
+  "schema": "oriera.course-set/1",
+  "title": "退化滤器改判物理判据后的 v1/v2 课程集对照",
+  "date": "2026-12-11",
+  "git_commit": "f77fb2f",
+  "toolchain": {
+    "rustc": "1.100.1",
+    "profile": "release",
+    "features": "rigid3d,cam,spec,urdf"
+  },
+  "protocol": "course@v1 · episodes=12 · seed0=1000 · reset_ulp=0,0,0",
+  "old_rule": {
+    "criterion": "episode 在 step < 5 内结束即判退化并 drop",
+    "consequence": "v2 下最早成功在 step 19，spawn-in-goal 的 seed 1001 不被剔除，位移带 66538..66548 一次没被抽到 → v2 课程集静默变成 1000..1011"
+  },
+  "new_rule": {
+    "criterion": "spawn_in_zone：reset 后、未 step 的那一帧是否已在目标区（3D 中心距 < goal_xz_tol 且 y ∈ [goal_y_min, goal_y_max]）",
+    "why": "与判据版本、episode 长度都无关；只看出生帧"
+  },
+  "v1": {
+    "spec_hash": "c90869dcf6a04875",
+    "seeds": [
+      1000,
+      66538,
+      66539,
+      66540,
+      66541,
+      66542,
+      66543,
+      66544,
+      66545,
+      66546,
+      66547,
+      66548
+    ],
+    "successes": 11,
+    "per_episode": [
+      {
+        "seed": 1000,
+        "success": true,
+        "steps": 344
+      },
+      {
+        "seed": 66538,
+        "success": true,
+        "steps": 73
+      },
+      {
+        "seed": 66539,
+        "success": true,
+        "steps": 340
+      },
+      {
+        "seed": 66540,
+        "success": true,
+        "steps": 345
+      },
+      {
+        "seed": 66541,
+        "success": false,
+        "steps": 700
+      },
+      {
+        "seed": 66542,
+        "success": true,
+        "steps": 342
+      },
+      {
+        "seed": 66543,
+        "success": true,
+        "steps": 348
+      },
+      {
+        "seed": 66544,
+        "success": true,
+        "steps": 338
+      },
+      {
+        "seed": 66545,
+        "success": true,
+        "steps": 340
+      },
+      {
+        "seed": 66546,
+        "success": true,
+        "steps": 342
+      },
+      {
+        "seed": 66547,
+        "success": true,
+        "steps": 341
+      },
+      {
+        "seed": 66548,
+        "success": true,
+        "steps": 343
+      }
+    ]
+  },
+  "v2": {
+    "spec_hash": "6370fe7e8d94ba64",
+    "seeds": [
+      1000,
+      66538,
+      66539,
+      66540,
+      66541,
+      66542,
+      66543,
+      66544,
+      66545,
+      66546,
+      66547,
+      66548
+    ],
+    "successes": 11,
+    "per_episode": [
+      {
+        "seed": 1000,
+        "success": true,
+        "steps": 421
+      },
+      {
+        "seed": 66538,
+        "success": true,
+        "steps": 419
+      },
+      {
+        "seed": 66539,
+        "success": true,
+        "steps": 423
+      },
+      {
+        "seed": 66540,
+        "success": true,
+        "steps": 418
+      },
+      {
+        "seed": 66541,
+        "success": false,
+        "steps": 700
+      },
+      {
+        "seed": 66542,
+        "success": true,
+        "steps": 421
+      },
+      {
+        "seed": 66543,
+        "success": true,
+        "steps": 421
+      },
+      {
+        "seed": 66544,
+        "success": true,
+        "steps": 421
+      },
+      {
+        "seed": 66545,
+        "success": true,
+        "steps": 422
+      },
+      {
+        "seed": 66546,
+        "success": true,
+        "steps": 419
+      },
+      {
+        "seed": 66547,
+        "success": true,
+        "steps": 420
+      },
+      {
+        "seed": 66548,
+        "success": true,
+        "steps": 418
+      }
+    ]
+  },
+  "relation": {
+    "same_course_set": true,
+    "only_in_v1": [],
+    "only_in_v2": [],
+    "note": "两族现在跑同一批 12 个 seed；v1 课程集与 evidence/flip-rate-pick-place.json 的 A 集逐 seed 相同、逐集步数也相同"
+  },
+  "commands": [
+    "cargo build -q --release -p oriera-agent --example embodied_sim_collect --features rigid3d,cam,spec,urdf",
+    "./target/release/examples/embodied_sim_collect --task pick_place --episodes 12 --seed0 1000 --out D --gate report",
+    "./target/release/examples/embodied_sim_collect --spec crates/oriera-embodied/specs/official/tabletop-4dof-pick-v2.json --episodes 12 --seed0 1000 --out D --gate report"
+  ]
+}

@@ -7,6 +7,9 @@
 
 - `v1`（瞬时区判据）：`d_obj_goal < goal_xz_tol && goal_y_min < obj_y < goal_y_max`
   —— 就是 `pick_place@v1` 的 `success()`，历史金标用的口径。
+- `v3`（v2 + 撤离）：`v2 && d_ee_obj >= clear_dist`，与 `pick_place@v3` 的
+  `success()` 同构——「放完还得把手拿开」，否则手臂贴着方块也算成功、回撤时把
+  方块扫出区（seed 1000）。
 - `v2`（区判据 + 释放 + 静止）：`obj_in_zone && grip < release_below &&
   still_steps >= rest_steps`，与 `pick_place@v2` 的 `success()` 同构（`obj_in_zone`
   = v1 那半个区判据，`released_and_resting` = 另半个）。其中 `still_steps` 由本
@@ -47,6 +50,7 @@ SCHEMA = "oriera.success-recompute/1"
 REST_SPEED_DEFAULT = 0.01
 REST_STEPS_DEFAULT = 10
 RELEASE_BELOW_DEFAULT = 0.5
+CLEAR_DIST_DEFAULT = 0.08
 
 
 def f32(x) -> np.float32:
@@ -122,6 +126,7 @@ def judge_episode(block: list[dict], meta: dict) -> dict:
     rest_speed = float(params.get("rest_speed", REST_SPEED_DEFAULT))
     rest_steps = int(params.get("rest_steps", REST_STEPS_DEFAULT))
     release_below = float(params.get("release_below", RELEASE_BELOW_DEFAULT))
+    clear_dist = float(params.get("clear_dist", CLEAR_DIST_DEFAULT))
     dt = float(meta.get("dt", 1.0 / 60.0))
 
     still = speed_and_still(block, dt, rest_speed)
@@ -130,11 +135,13 @@ def judge_episode(block: list[dict], meta: dict) -> dict:
 
     v1: list[bool] = []
     v2: list[bool] = []
+    v3: list[bool] = []
     v2_release: list[bool] = []  # 只问「松爪了没」，不含区判据与静止
     for i, row in enumerate(block):
         if i == 0:  # reset 态不是转移，判据不评
             v1.append(False)
             v2.append(False)
+            v3.append(False)
             v2_release.append(False)
             continue
         y = float(row["cube"][1])
@@ -144,7 +151,10 @@ def judge_episode(block: list[dict], meta: dict) -> dict:
         grip = row.get("grip")
         released = bool(grip is not None and float(grip) < release_below)
         v2_release.append(released)
-        v2.append(bool(in_zone and released and still[i] >= rest_steps))
+        v2_ok = bool(in_zone and released and still[i] >= rest_steps)
+        v2.append(v2_ok)
+        clear = row.get("d_ee_obj")
+        v3.append(bool(v2_ok and clear is not None and float(clear) >= clear_dist))
 
     def first(pred: list[bool]) -> int | None:
         for i, ok in enumerate(pred):
@@ -221,6 +231,25 @@ def judge_episode(block: list[dict], meta: dict) -> dict:
                 else None
             ),
         },
+        "v3": {
+            "once": any(v3),
+            "at_end": v3[-1],
+            "first_step": first(v3),
+            "success_ticks": sum(v3),
+            "longest_run": longest_run(v3),
+            "delay_vs_v2": (
+                int(first(v3)) - int(first(v2))
+                if first(v3) is not None and first(v2) is not None
+                else None
+            ),
+            # v2 判成那一刻末端到方块的距离（v3 要求 ≥ clear_dist）
+            "clear_at_v2_first": (
+                float(block[first(v2)]["d_ee_obj"])  # type: ignore[index]
+                if first(v2) is not None and block[first(v2)].get("d_ee_obj") is not None
+                else None
+            ),
+            "clear_dist": clear_dist,
+        },
     }
 
 
@@ -233,7 +262,7 @@ def summarize(all_eps: list[dict]) -> dict:
         "degenerate_seeds": [e["seed"] for e in degenerate],
         "blocks_in_trace": len(all_eps),
     }
-    for key in ("v1", "v2"):
+    for key in ("v1", "v2", "v3"):
         once = sum(1 for e in eps if e[key]["once"])
         at_end = sum(1 for e in eps if e[key]["at_end"])
         out[key] = {
@@ -270,6 +299,25 @@ def summarize(all_eps: list[dict]) -> dict:
             "--set task.params.terminate_on_success=false 的轨迹才可比"
         ),
     }
+    out["v2_vs_v3"] = {
+        "flips": [
+            {
+                "seed": e["seed"],
+                "v2_once": e["v2"]["once"],
+                "v3_once": e["v3"]["once"],
+                "clear_at_v2_first": e["v3"]["clear_at_v2_first"],
+            }
+            for e in comparable
+            if e["v2"]["once"] != e["v3"]["once"]
+        ],
+        "flip_rate": (
+            sum(1 for e in comparable if e["v2"]["once"] != e["v3"]["once"])
+            / len(comparable)
+            if comparable
+            else None
+        ),
+        "clear_dist": (eps[0]["v3"]["clear_dist"] if eps else None),
+    }
     spawn = [e for e in eps if e["spawn_in_zone"]]
     out["spawn_in_zone_seeds"] = [e["seed"] for e in spawn]
     if spawn:
@@ -292,8 +340,8 @@ def summarize(all_eps: list[dict]) -> dict:
 def markdown(eps: list[dict], summary: dict, meta: dict) -> str:
     head = (
         "| seed | ticks | v1 once | v1 at_end | v1 首 tick | v2 once | v2 at_end "
-        "| v2 首 tick | v1 run | v2 run | 截断 |\n"
-        "|---:|---:|:--:|:--:|---:|:--:|:--:|---:|---:|---:|:--:|\n"
+        "| v2 首 tick | v3 once | v3 at_end | v3 首 tick | v1 run | v2 run | v3 run | 截断 |\n"
+        "|---:|---:|:--:|:--:|---:|:--:|:--:|---:|:--:|:--:|---:|---:|---:|---:|:--:|\n"
     )
 
     def cell(v: bool) -> str:
@@ -304,7 +352,9 @@ def markdown(eps: list[dict], summary: dict, meta: dict) -> str:
         f"| {e['v1']['first_step'] if e['v1']['first_step'] is not None else '—'} "
         f"| {cell(e['v2']['once'])} | {cell(e['v2']['at_end'])} "
         f"| {e['v2']['first_step'] if e['v2']['first_step'] is not None else '—'} "
-        f"| {e['v1']['longest_run']} | {e['v2']['longest_run']} "
+        f"| {cell(e['v3']['once'])} | {cell(e['v3']['at_end'])} "
+        f"| {e['v3']['first_step'] if e['v3']['first_step'] is not None else '—'} "
+        f"| {e['v1']['longest_run']} | {e['v2']['longest_run']} | {e['v3']['longest_run']} "
         f"| {'是' if e['truncated_by_terminate'] else '否'} |\n"
         for e in eps
     )
@@ -318,6 +368,10 @@ def markdown(eps: list[dict], summary: dict, meta: dict) -> str:
         f"- v1 `once {s['v1']['successes_once']}/{s['episodes']}`"
         f"（{s['v1']['success_once_rate']:.1%}）· at_end `{s['v1']['successes_at_end']}"
         f"/{s['episodes']}`（{s['v1']['success_at_end_rate']:.1%}）\n"
+        f"- v3 `once {s['v3']['successes_once']}/{s['episodes']}`"
+        f"（{s['v3']['success_once_rate']:.1%}）· at_end `{s['v3']['successes_at_end']}"
+        f"/{s['episodes']}`（{s['v3']['success_at_end_rate']:.1%}）· clear_dist "
+        f"{s['v2_vs_v3']['clear_dist']}\n"
         f"- v2 `once {s['v2']['successes_once']}/{s['episodes']}`"
         f"（{s['v2']['success_once_rate']:.1%}）· at_end `{s['v2']['successes_at_end']}"
         f"/{s['episodes']}`（{s['v2']['success_at_end_rate']:.1%}）\n"
@@ -327,6 +381,13 @@ def markdown(eps: list[dict], summary: dict, meta: dict) -> str:
             f"{'：' + str([f['seed'] for f in s['v1_vs_v2']['flips']]) if s['v1_vs_v2']['flips'] else ''}\n"
             if s["v1_vs_v2"]["comparable"]
             else f"- v1→v2 不可比：{s['v1_vs_v2']['note']}\n"
+        )
+        + (
+            f"- v2→v3 翻转 {len(s['v2_vs_v3']['flips'])}/{s['v1_vs_v2']['comparable_episodes']}"
+            f"（flip_rate {s['v2_vs_v3']['flip_rate']:.3f}）"
+            f"{'：' + str([f['seed'] for f in s['v2_vs_v3']['flips']]) if s['v2_vs_v3']['flips'] else ''}\n"
+            if s["v1_vs_v2"]["comparable"]
+            else f"- v2→v3 不可比：{s['v1_vs_v2']['note']}\n"
         )
         + (
             f"- spawn-in-goal（终止模式下会重抽）：{s['spawn_in_zone_seeds']}"
@@ -384,6 +445,7 @@ def main(argv: list[str] | None = None) -> int:
                     "rest_speed",
                     "rest_steps",
                     "release_below",
+                    "clear_dist",
                 )
             },
             "summary": summary,
