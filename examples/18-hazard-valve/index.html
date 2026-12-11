@@ -21,8 +21,11 @@
       <a class="ps" data-p="trained" href="?policy=trained">残差</a>
     </div>
     <div class="meta-chips" id="metaChips"></div>
-    <div class="cfd-note" title="模型口径">
+    <div class="cfd-note" title="模型口径" id="cfdNote">
       流体与扩散是一阶简化模型（集中参数、三个采样点、无网格），不是 CFD
+    </div>
+    <div class="tc-note" id="timeNote" hidden title="时间压缩标注">
+      时间压缩 ×10 · 画面 24 s ≈ 现实 4 分钟
     </div>
   </header>
 
@@ -50,8 +53,8 @@
           <div class="stat-tip">额定 <span id="hudFlowRated">--</span> · <span id="hudFlowPct">--</span></div>
         </div>
         <div class="stat">
-          <div class="stat-label">房间浓度（最高采样点）</div>
-          <div class="stat-value"><span id="hudConc">--</span><span class="unit">mg/m³</span></div>
+          <div class="stat-label" id="hudConcLabel">房间浓度（最高采样点）</div>
+          <div class="stat-value"><span id="hudConc">--</span><span class="unit" id="hudConcUnit">mg/m³</span></div>
           <div class="stat-tip" id="hudConcPoint">--</div>
         </div>
         <div class="stat">
@@ -60,6 +63,8 @@
           <div class="stat-tip" id="hudPhase">--</div>
         </div>
       </div>
+
+      <div class="layers" id="layerBars" hidden></div>
 
       <div class="stages" id="stageStrip" hidden></div>
 
@@ -106,10 +111,10 @@
         </div>
         <div class="summary-stat">
           <div class="stat-label">峰值浓度</div>
-          <div class="stat-value"><span id="sumPeak">--</span><span class="unit">mg/m³</span></div>
+          <div class="stat-value"><span id="sumPeak">--</span><span class="unit" id="sumPeakUnit">mg/m³</span></div>
         </div>
         <div class="summary-stat">
-          <div class="stat-label">累计暴露（三点之和）</div>
+          <div class="stat-label" id="sumExposureLabel">累计暴露（三点之和）</div>
           <div class="stat-value"><span id="sumExposure">--</span><span class="unit">mg·s/m³</span></div>
         </div>
         <div class="summary-stat">
@@ -118,6 +123,7 @@
         </div>
       </div>
       <p class="summary-verdict" id="sumVerdict">--</p>
+      <p class="summary-advice" id="sumAdvice" hidden></p>
       <button class="btn primary" id="btnCloseSummary">关闭回放</button>
     </div>
   </div>

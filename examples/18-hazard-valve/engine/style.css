@@ -339,3 +339,82 @@ body {
 .stage.now .sn { color: #6ee7ff; }
 .stage.ok { border-color: rgba(63, 185, 111, .55); background: rgba(20, 45, 32, .55); }
 .stage.ok .sn { color: #4ade80; }
+
+
+/* ---------- 场景 2：三层浓度条 + 三条标准线 + 时间压缩标注 ---------- */
+.tc-note {
+  font-size: 11px;
+  color: #ffd08a;
+  border: 1px solid rgba(233, 161, 59, 0.45);
+  background: rgba(233, 161, 59, 0.10);
+  border-radius: 999px;
+  padding: 4px 10px;
+  white-space: nowrap;
+}
+
+.layers {
+  background: #141a20;
+  border: 1px solid #222c35;
+  border-radius: 10px;
+  padding: 10px 12px 8px;
+  margin-bottom: 10px;
+}
+.layers .lhead {
+  display: flex;
+  justify-content: space-between;
+  font-size: 10.5px;
+  color: #7f8ea3;
+  margin-bottom: 8px;
+  font-family: ui-monospace, Menlo, monospace;
+}
+.lrow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 7px;
+  font-family: ui-monospace, Menlo, monospace;
+  font-size: 11px;
+}
+.lrow .lname { width: 30px; color: #c8d4de; }
+.ltrack {
+  position: relative;
+  flex: 1;
+  height: 12px;
+  background: #0c1116;
+  border: 1px solid #1d262e;
+  border-radius: 3px;
+  overflow: hidden;
+}
+.ltrack .lfill {
+  position: absolute;
+  left: 0; top: 0; bottom: 0;
+  width: 0%;
+  background: #3fbf8f;
+  transition: width 80ms linear;
+}
+.lrow.warn .lfill { background: #e9a13b; }
+.lrow.over .lfill { background: #e9863b; }
+.lrow.bad .lfill { background: #e5534b; }
+.lrow.bad .lname { color: #ff9b93; }
+.ltrack .lthr {
+  position: absolute;
+  top: -2px; bottom: -2px;
+  width: 1px;
+  background: rgba(200, 214, 226, 0.45);
+}
+.ltrack .lthr.ctrl { background: rgba(63, 191, 143, 0.85); }
+.ltrack .lthr.stel { background: rgba(233, 161, 59, 0.85); }
+.ltrack .lthr.idlh { background: rgba(229, 83, 75, 0.95); }
+.lrow .lval { width: 68px; text-align: right; color: #dbe6ef; }
+.lrow.over .lval { color: #ffb3ad; }
+
+.summary-advice {
+  margin: 2px 0 14px;
+  padding: 10px 12px;
+  border-left: 3px solid #e5534b;
+  background: rgba(229, 83, 75, 0.10);
+  color: #ffcfc9;
+  font-size: 12.5px;
+  line-height: 1.6;
+  border-radius: 0 6px 6px 0;
+}
