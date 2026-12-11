@@ -49,6 +49,7 @@ pub mod hazard_policy;
 /// Panda 7 轴等非 4 轴构型的脚本/数值基线共用。纯浮点，无物理依赖。
 #[cfg(feature = "spec")]
 pub mod ik;
+pub mod leak2;
 #[cfg(feature = "rigid3d")]
 pub mod lerobot;
 /// Run provenance manifests (M0b P-3): `run_manifest.json` writers and
@@ -57,6 +58,7 @@ pub mod lerobot;
 pub mod manifest;
 #[cfg(feature = "urdf")]
 pub mod meshres;
+pub mod scene_env;
 /// 语义场景层（`oriera.scene/1`）：运行时状态 → 带稳定 id / 关系 / 可供性
 /// 的有向图快照，整数微米 + house 折叠摘要。只读，不进指纹。契约见
 /// `docs/SEMANTIC-SCENE.md`。

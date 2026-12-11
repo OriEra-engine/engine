@@ -424,7 +424,7 @@ pub const OBS_DIM: usize = 40;
 
 /// 残留动作的物理上限（再乘网络输出的 [-1,1]）：
 /// 关节 ±0.05 rad/tick、手轮 ±1.0 °/tick。超出的部分直接裁掉。
-const RESIDUAL_JOINT_RAD: f64 = 0.05;
+pub const RESIDUAL_JOINT_RAD: f64 = 0.05;
 const RESIDUAL_OPEN_DEG: f64 = 1.0;
 
 /// 一步的判定信息：训练也能看见「为什么没过」。
