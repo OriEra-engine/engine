@@ -317,9 +317,20 @@ Rapier 的 wasm 绑定声明（D3）说明这条路在物理引擎层面是**被
 | SS-6 高度带一致 | 部分 | `goal_y_min = 0.5` = 桌面；但 0.12 带宽未被判据使用 | `@v2` 重定义 |
 | SS-7 可反证 | 部分 | 有任务单测，缺「贴边/滞回」用例 | 随 SS-3 |
 | SS-8 成功率口径 | **满足** | 按集计 success；`eval_report` 有 Wilson 与 `success_once_rate` / `success_at_end_rate` 双列；G-08 已在 CI 上断言「`success_rate` == 逐集布尔均值」，`n=1` 带 `success_rate_note` | 把「报成功率必须带口径」写进评审清单 |
+| SS-8b 课程集口径 | **满足** | 退化滤器从 `step < 5` 改判物理判据 `spawn_in_zone`（只读 reset 后未 step 的那一帧，与判据版本、episode 长度无关）：v1 课程集仍是 `1000, 66538..66548`，逐集步数与 `evidence/flip-rate-pick-place.json` 逐位相同；v2 课程集与之对齐同一批 12 个 seed（11/12，失败同为 `66541`）。证据 `evidence/course-set-degenerate-filter.json` | 报成功率 MUST 附 seed 列表；两族集不同 MUST 显式列出差异（`docs/SUCCESS-OBSERVABILITY.md` §10.1） |
 | DT-1 T1 | **满足** | native `双跑逐位一致`；wasm 12 集 PASS；G-03 证明 `--trace` 旁路不碰数据集与指纹 | 常绿 |
-| DT-2 T2 | **部分** | 自由段 2.15e-5 ✓；`flip_rate` 1/12 ✓（在限内，`scripts/measure_flip_rate.py` 复测：identity→ulp−1 与 identity→wasm 都只有 66546 翻）；**`@v2` 与 `@v1` 并排实测**：同 seed 集（1000,66538..66548）上 identity / ±1 ulp / 跨目标 wasm / 换构建四组，两族成功集与翻转集逐格相同（`flip_rate` 0.000 / 0.000 / 0.0833 / 0.0833），跨目标 `66546` 在 v2 下同为同一条轨迹、同样失败——见 `evidence/pick-place-v2-decision.json` 与 `docs/SUCCESS-OBSERVABILITY.md` §9；接触段 0.163 m ✗ → 已登记 `evidence/known-flips.json`（G-05 校验通过）；12 集 trace 已可一键生成 | 接触段阈值仍需 §5 的判据收紧（`@v2`）；切 v2 前先改退化滤器（见 §9.7） |
+| DT-1b 指纹金标账 | **v2 已分账；v1 锚较旧（未动）** | v2：`contracts/golden/embodied_fingerprints.pick_place_v2.json`，`spec_hash 6370fe7e8d94ba64`、12 集 11 成、`transitions 5323`、`features rigid3d+cam`、release profile，自检 `pick_place_v2_anchor_is_bound_to_its_own_spec_hash`；v1 锚 `embodied_fingerprints.v2.json` 逐字节未动（`engine_commit 35e3dad`、`transitions 4198`，今日 release 现跑 `4196`） | 刷新 v1 锚（`docs/GOLDEN-RECONCILIATION.md`）；两锚 `engine_commit` 不同，MUST NOT 互证「同一条轨迹」 |
+| DT-2 T2 | **部分** | 自由段 2.15e-5 ✓；`flip_rate` 1/12 ✓（在限内，`scripts/measure_flip_rate.py` 复测：identity→ulp−1 与 identity→wasm 都只有 66546 翻）；**`@v2` 与 `@v1` 并排实测**：同 seed 集（1000,66538..66548）上 identity / ±1 ulp / 跨目标 wasm / 换构建四组，两族成功集与翻转集逐格相同（`flip_rate` 0.000 / 0.000 / 0.0833 / 0.0833），跨目标 `66546` 在 v2 下同为同一条轨迹、同样失败——见 `evidence/pick-place-v2-decision.json` 与 `docs/SUCCESS-OBSERVABILITY.md` §9；接触段 0.163 m ✗ → 已登记 `evidence/known-flips.json`（G-05 校验通过）；12 集 trace 已可一键生成 | 接触段阈值仍需 §5 的判据收紧（`@v2`）；退化滤器已改物理判据、v2 已独立立锚（§8.1），下一步是并行台账，不在本标准内定切口径 |
 | DT-3 T3 | **未满足** | en-d 实验反而让 native 翻面 | 独立里程碑 |
+
+### 8.1 v2 锚与课程集口径（2026-12-11）
+
+两族的分账方式，细则见 `docs/SUCCESS-OBSERVABILITY.md` §10：
+
+1. **锚按族分文件，MUST NOT 共用**。`spec_hash` 参与 v2 指纹折叠，同一 seed 在两族下的 episode id 与 v2 轴必然不同（实测 `1000` 在 v2 下是 `oriera.episode/1:281cd71faf747952`）。v1 用 `embodied_fingerprints.v2.json`，v2 用 `embodied_fingerprints.pick_place_v2.json`；拿一族锚证明另一族「也一致」属于误用。
+2. **锚 MUST 标 profile**。debug 与 release 的物理读数不同（v1 12 集 debug 12/12、`transitions 3847`；release 11/12、`4196`），锚内 `command` 必须写明 `--release` 或用 `--debug` 显式声明。
+3. **课程集 MUST 由物理判据决定**。退化/生成即入区的判据是「reset 后未 step 的那一帧是否已在区里」（`spawn_in_zone`），不是「episode 在几 tick 内结束」。按步数判会把判据版本偷带进课程集：v2 触发晚，spawn-in-goal 的集不被剔除，位移带抽不到，课程集静默换成 `1000..1011`。
+4. **两族课程集 MUST 逐 seed 对齐后才可比较**。当前同为 `1000, 66538..66548`。任何一次比较 MUST 记录 seed 列表；集合变化 MUST 显式列出，MUST NOT 只报成功率。
 
 ## 9. 附录
 

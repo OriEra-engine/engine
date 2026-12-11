@@ -1,0 +1,382 @@
+{
+  "schema": "oriera.success-recompute/1",
+  "task_id": "pick_place@v1",
+  "task_class": "place",
+  "success_criteria": "v1",
+  "terminate_on_success": false,
+  "spec_hash": "08cdbc1deb032368",
+  "reset_ulp": [
+    0,
+    0,
+    0
+  ],
+  "params": {
+    "goal_xz_tol": 0.09000000357627869,
+    "goal_y_min": 0.5,
+    "goal_y_max": 0.6200000047683716,
+    "rest_speed": 0.009999999776482582,
+    "rest_steps": 10,
+    "release_below": 0.5
+  },
+  "summary": {
+    "episodes": 12,
+    "degenerate_seeds": [],
+    "blocks_in_trace": 12,
+    "v1": {
+      "successes_once": 11,
+      "successes_at_end": 10,
+      "success_once_rate": 0.9166666666666666,
+      "success_at_end_rate": 0.8333333333333334
+    },
+    "v2": {
+      "successes_once": 11,
+      "successes_at_end": 10,
+      "success_once_rate": 0.9166666666666666,
+      "success_at_end_rate": 0.8333333333333334
+    },
+    "v1_vs_v2": {
+      "comparable": true,
+      "comparable_episodes": 12,
+      "flips": [],
+      "flip_rate": 0.0,
+      "note": "同轨迹双口径"
+    },
+    "spawn_in_zone_seeds": [],
+    "ruler_check": {
+      "still_max_mismatch": 0,
+      "ok": true,
+      "note": "still 计数与引擎记录逐 tick 对齐；非 0 说明尺子与引擎不同刻度"
+    }
+  },
+  "per_episode": [
+    {
+      "seed": 1000,
+      "degenerate": false,
+      "spawn_in_zone": false,
+      "ticks": 700,
+      "truncated_by_terminate": false,
+      "still_max_mismatch": 0,
+      "still_max_recorded": 218,
+      "v1": {
+        "once": true,
+        "at_end": false,
+        "first_step": 343,
+        "success_ticks": 101,
+        "longest_run": 101
+      },
+      "v2": {
+        "once": true,
+        "at_end": false,
+        "first_step": 420,
+        "success_ticks": 20,
+        "longest_run": 20,
+        "release_first_step": 405,
+        "still_at_first": 10,
+        "rest_window": 14,
+        "delay_vs_v1": 77
+      }
+    },
+    {
+      "seed": 66538,
+      "degenerate": false,
+      "spawn_in_zone": false,
+      "ticks": 700,
+      "truncated_by_terminate": false,
+      "still_max_mismatch": 0,
+      "still_max_recorded": 259,
+      "v1": {
+        "once": true,
+        "at_end": true,
+        "first_step": 72,
+        "success_ticks": 358,
+        "longest_run": 357
+      },
+      "v2": {
+        "once": true,
+        "at_end": true,
+        "first_step": 418,
+        "success_ticks": 272,
+        "longest_run": 250,
+        "release_first_step": 405,
+        "still_at_first": 10,
+        "rest_window": 12,
+        "delay_vs_v1": 346
+      }
+    },
+    {
+      "seed": 66539,
+      "degenerate": false,
+      "spawn_in_zone": false,
+      "ticks": 700,
+      "truncated_by_terminate": false,
+      "still_max_mismatch": 0,
+      "still_max_recorded": 258,
+      "v1": {
+        "once": true,
+        "at_end": true,
+        "first_step": 339,
+        "success_ticks": 361,
+        "longest_run": 361
+      },
+      "v2": {
+        "once": true,
+        "at_end": true,
+        "first_step": 422,
+        "success_ticks": 267,
+        "longest_run": 249,
+        "release_first_step": 405,
+        "still_at_first": 10,
+        "rest_window": 16,
+        "delay_vs_v1": 83
+      }
+    },
+    {
+      "seed": 66540,
+      "degenerate": false,
+      "spawn_in_zone": false,
+      "ticks": 700,
+      "truncated_by_terminate": false,
+      "still_max_mismatch": 0,
+      "still_max_recorded": 258,
+      "v1": {
+        "once": true,
+        "at_end": true,
+        "first_step": 344,
+        "success_ticks": 356,
+        "longest_run": 356
+      },
+      "v2": {
+        "once": true,
+        "at_end": true,
+        "first_step": 417,
+        "success_ticks": 272,
+        "longest_run": 249,
+        "release_first_step": 405,
+        "still_at_first": 10,
+        "rest_window": 11,
+        "delay_vs_v1": 73
+      }
+    },
+    {
+      "seed": 66541,
+      "degenerate": false,
+      "spawn_in_zone": false,
+      "ticks": 700,
+      "truncated_by_terminate": false,
+      "still_max_mismatch": 0,
+      "still_max_recorded": 411,
+      "v1": {
+        "once": false,
+        "at_end": false,
+        "first_step": null,
+        "success_ticks": 0,
+        "longest_run": 0
+      },
+      "v2": {
+        "once": false,
+        "at_end": false,
+        "first_step": null,
+        "success_ticks": 0,
+        "longest_run": 0,
+        "release_first_step": 405,
+        "still_at_first": null,
+        "rest_window": null,
+        "delay_vs_v1": null
+      }
+    },
+    {
+      "seed": 66542,
+      "degenerate": false,
+      "spawn_in_zone": false,
+      "ticks": 700,
+      "truncated_by_terminate": false,
+      "still_max_mismatch": 0,
+      "still_max_recorded": 259,
+      "v1": {
+        "once": true,
+        "at_end": true,
+        "first_step": 341,
+        "success_ticks": 359,
+        "longest_run": 359
+      },
+      "v2": {
+        "once": true,
+        "at_end": true,
+        "first_step": 420,
+        "success_ticks": 270,
+        "longest_run": 250,
+        "release_first_step": 405,
+        "still_at_first": 10,
+        "rest_window": 14,
+        "delay_vs_v1": 79
+      }
+    },
+    {
+      "seed": 66543,
+      "degenerate": false,
+      "spawn_in_zone": false,
+      "ticks": 700,
+      "truncated_by_terminate": false,
+      "still_max_mismatch": 0,
+      "still_max_recorded": 258,
+      "v1": {
+        "once": true,
+        "at_end": true,
+        "first_step": 347,
+        "success_ticks": 353,
+        "longest_run": 353
+      },
+      "v2": {
+        "once": true,
+        "at_end": true,
+        "first_step": 420,
+        "success_ticks": 269,
+        "longest_run": 249,
+        "release_first_step": 405,
+        "still_at_first": 10,
+        "rest_window": 14,
+        "delay_vs_v1": 73
+      }
+    },
+    {
+      "seed": 66544,
+      "degenerate": false,
+      "spawn_in_zone": false,
+      "ticks": 700,
+      "truncated_by_terminate": false,
+      "still_max_mismatch": 0,
+      "still_max_recorded": 259,
+      "v1": {
+        "once": true,
+        "at_end": true,
+        "first_step": 337,
+        "success_ticks": 363,
+        "longest_run": 363
+      },
+      "v2": {
+        "once": true,
+        "at_end": true,
+        "first_step": 420,
+        "success_ticks": 270,
+        "longest_run": 250,
+        "release_first_step": 405,
+        "still_at_first": 10,
+        "rest_window": 14,
+        "delay_vs_v1": 83
+      }
+    },
+    {
+      "seed": 66545,
+      "degenerate": false,
+      "spawn_in_zone": false,
+      "ticks": 700,
+      "truncated_by_terminate": false,
+      "still_max_mismatch": 0,
+      "still_max_recorded": 254,
+      "v1": {
+        "once": true,
+        "at_end": true,
+        "first_step": 339,
+        "success_ticks": 361,
+        "longest_run": 361
+      },
+      "v2": {
+        "once": true,
+        "at_end": true,
+        "first_step": 421,
+        "success_ticks": 264,
+        "longest_run": 245,
+        "release_first_step": 405,
+        "still_at_first": 10,
+        "rest_window": 15,
+        "delay_vs_v1": 82
+      }
+    },
+    {
+      "seed": 66546,
+      "degenerate": false,
+      "spawn_in_zone": false,
+      "ticks": 700,
+      "truncated_by_terminate": false,
+      "still_max_mismatch": 0,
+      "still_max_recorded": 259,
+      "v1": {
+        "once": true,
+        "at_end": true,
+        "first_step": 341,
+        "success_ticks": 359,
+        "longest_run": 359
+      },
+      "v2": {
+        "once": true,
+        "at_end": true,
+        "first_step": 418,
+        "success_ticks": 272,
+        "longest_run": 250,
+        "release_first_step": 405,
+        "still_at_first": 10,
+        "rest_window": 12,
+        "delay_vs_v1": 77
+      }
+    },
+    {
+      "seed": 66547,
+      "degenerate": false,
+      "spawn_in_zone": false,
+      "ticks": 700,
+      "truncated_by_terminate": false,
+      "still_max_mismatch": 0,
+      "still_max_recorded": 259,
+      "v1": {
+        "once": true,
+        "at_end": true,
+        "first_step": 340,
+        "success_ticks": 360,
+        "longest_run": 360
+      },
+      "v2": {
+        "once": true,
+        "at_end": true,
+        "first_step": 419,
+        "success_ticks": 271,
+        "longest_run": 250,
+        "release_first_step": 405,
+        "still_at_first": 10,
+        "rest_window": 13,
+        "delay_vs_v1": 79
+      }
+    },
+    {
+      "seed": 66548,
+      "degenerate": false,
+      "spawn_in_zone": false,
+      "ticks": 700,
+      "truncated_by_terminate": false,
+      "still_max_mismatch": 0,
+      "still_max_recorded": 239,
+      "v1": {
+        "once": true,
+        "at_end": true,
+        "first_step": 342,
+        "success_ticks": 358,
+        "longest_run": 358
+      },
+      "v2": {
+        "once": true,
+        "at_end": true,
+        "first_step": 417,
+        "success_ticks": 253,
+        "longest_run": 230,
+        "release_first_step": 405,
+        "still_at_first": 10,
+        "rest_window": 11,
+        "delay_vs_v1": 75
+      }
+    }
+  ],
+  "reproduce": [
+    "cargo build -q --release -p oriera-agent --example embodied_sim_collect --features rigid3d,cam,spec,urdf",
+    "./target/release/examples/embodied_sim_collect --task pick_place --episodes 12 --seed0 1000 --set task.params.terminate_on_success=false --out D --trace D/trace.jsonl --gate report",
+    "python3 scripts/recompute_success.py --trace D/trace.jsonl --json evidence/success-recompute-noterm-aset.json"
+  ]
+}
