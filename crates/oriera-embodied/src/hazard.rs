@@ -60,6 +60,9 @@ pub struct HazardConfig {
     /// 阀杆锈死：一次抓握最多能拧动多少度就得松手重抓（`INFINITY` = 不卡）。
     /// nominal 是 `INFINITY`，所以这条在默认档里是死代码，不改任何数。
     pub stiction_budget_deg: f64,
+    /// 逐 tick 理由里的保持窗是否按 2 位小数 + 差多少 tick 打印。
+    /// 默认 false：nominal 的理由串因此与加档位之前逐字节一致（入库 trace 不能动）。
+    pub precise_hold: bool,
 }
 
 impl Default for HazardConfig {
@@ -81,6 +84,7 @@ impl Default for HazardConfig {
             l2: 0.28,
             wrist: 0.06,
             stiction_budget_deg: f64::INFINITY,
+            precise_hold: false,
         }
     }
 }
@@ -176,9 +180,11 @@ impl Arm {
 ///
 /// - `nominal`：默认，等于加参数之前的那份（`stiction = ∞`、`λ = 0.12`）——
 ///   入库的 seed 7 trace 因此逐字节不变；
-/// - `stiff`：阀杆锈死，一次抓握最多拧 25° 就卡住，得松手重抓；
+/// - `stiff`：阀杆锈死，一次抓握最多拧 7.5° 就卡住，得松手重抓（约 11 次）；
 /// - `novent`：通风失效，`λ` 降到 1/4，浓度在 90 s 预算内降不到阈值；
-/// - `compound`：卡涩 + 通风失效 + 泄漏源偏向 1 号采样点。
+/// - `compound`：卡涩 + 通风失效 + 泄漏源偏向 1 号采样点；
+/// - `marginal`：通风打折到「刚好赶上」那一条线（`λ` 见 [`Preset::MARGINAL_LAMBDA`]），
+///   同一批 seed 里成功失败都有。
 ///
 /// 判定代码一个字没动：档位只改**世界**，不改**尺子**。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -187,15 +193,20 @@ pub enum Preset {
     Stiff,
     Novent,
     Compound,
+    Marginal,
 }
 
 impl Preset {
+    /// `marginal` 的通风系数：由 λ 扫描定出来的那条线（见 PR 说明），不是拍的。
+    pub const MARGINAL_LAMBDA: f64 = 0.0444;
+
     pub fn parse(name: &str) -> Option<Preset> {
         match name {
             "nominal" => Some(Preset::Nominal),
             "stiff" => Some(Preset::Stiff),
             "novent" => Some(Preset::Novent),
             "compound" => Some(Preset::Compound),
+            "marginal" => Some(Preset::Marginal),
             _ => None,
         }
     }
@@ -206,6 +217,7 @@ impl Preset {
             Preset::Stiff => "stiff",
             Preset::Novent => "novent",
             Preset::Compound => "compound",
+            Preset::Marginal => "marginal",
         }
     }
 
@@ -214,8 +226,10 @@ impl Preset {
         match self {
             Preset::Nominal => {}
             Preset::Stiff => {
-                cfg.stiction_budget_deg = 15.0;
-                sc.turn_window_scale = 3.0;
+                // 每抓一次最多拧 7.5°（原来 15° 是 5 次重抓，7.5° 翻到 11 次）。
+                // 注意方向：budget 是「单次抓握能拧多少度」，调**大**反而更省事。
+                cfg.stiction_budget_deg = 7.5;
+                sc.turn_window_scale = 5.0;
             }
             Preset::Novent => {
                 cfg.decay_lambda *= 0.25;
@@ -230,6 +244,11 @@ impl Preset {
                     sc.weights[2] * 0.35,
                 ];
                 sc.turn_window_scale = 3.0;
+            }
+            Preset::Marginal => {
+                cfg.decay_lambda = Self::MARGINAL_LAMBDA;
+                // 这一档的失败是「差几 tick」，1 位小数会把 1.98 s 抹成 2.0 s。
+                cfg.precise_hold = true;
             }
         }
     }
@@ -607,6 +626,13 @@ pub fn run_full(cfg: &HazardConfig, sc: &Scenario, max_ticks: u64, tail_ticks: u
         };
         rec.reason = if done_tick.is_some() {
             "处置完成：四条同时成立并保持 2.0 s".to_string()
+        } else if all_ok && cfg.precise_hold {
+            format!(
+                "四条都满足，保持 {:.2}/{:.1} s（差 {} tick）",
+                rec.hold_s,
+                HOLD_TICKS as f64 * DT,
+                HOLD_TICKS - hold_ticks
+            )
         } else if all_ok {
             format!(
                 "四条都满足，保持 {:.1}/{:.1} s",
@@ -797,6 +823,33 @@ mod tests {
         let novent = run(&cfg, &sc);
         assert!(novent.done_tick.is_none(), "通风失效档 90 s 内不该判成");
         assert!(novent.verdict.contains("浓度"), "{}", novent.verdict);
+    }
+
+    #[test]
+    fn marginal_has_both_winners_and_losers() {
+        // 这条线是扫出来的，不是拍的：λ=0.0444 下 20 个 seed 里 13 胜 7 负。
+        // 抽两个代表钉住——seed 7 在 88.8 s 判成，seed 998 差 1 tick 没过。
+        let mut cfg = HazardConfig::default();
+        let mut sc = Scenario::from_seed(7);
+        Preset::Marginal.apply(&mut cfg, &mut sc);
+        let win = run(&cfg, &sc);
+        assert!(win.done_tick.is_some(), "{}", win.verdict);
+        assert!(
+            win.done_tick.unwrap() as f64 / 60.0 > 88.0,
+            "marginal 的成功应当贴着预算：{}",
+            win.verdict
+        );
+
+        let mut cfg = HazardConfig::default();
+        let mut sc = Scenario::from_seed(998);
+        Preset::Marginal.apply(&mut cfg, &mut sc);
+        let lose = run(&cfg, &sc);
+        assert!(lose.done_tick.is_none(), "{}", lose.verdict);
+        assert!(
+            lose.verdict.contains("保持") && !lose.verdict.contains("浓度"),
+            "这一档的失败应当是保持窗不够，而不是浓度：{}",
+            lose.verdict
+        );
     }
 
     #[test]

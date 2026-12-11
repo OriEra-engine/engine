@@ -309,7 +309,9 @@
     $('hudConc').textContent = fmt(mc.value, 3);
     $('hudConcPoint').textContent = '取最高：' + (mc.index + 1) + ' 号点';
 
-    $('hudHold').textContent = fmt(row.holdS, 1);
+    // 保持窗按 2 位小数显示：判据是 2.0 s，1 位小数会把 1.98 s 抹成「2.0」，
+    // 读起来像「已经保持满 2 s 却没过」。
+    $('hudHold').textContent = fmt(row.holdS, 2);
     $('hudPhase').textContent = '阶段：' + row.phase;
     $('phaseBadge').textContent = row.phase;
 
