@@ -1,0 +1,722 @@
+//! 危化泄漏处置切片（`examples/18-hazard-valve`）的确定性内核。
+//!
+//! 这一支**不是**一条新判据族，也不是新物理后端：它是一台「能看、能回放、能
+//! 追责」的最小机器，用来把世界引擎的一条完整链路（状态 → 判据 → 记录 → 回放）
+//! 摆在一个具体场景里：
+//!
+//! - 一台 4-DOF 机械臂（基座偏航 / 肩 / 肘 / 腕滚转）面对一块带手轮的阀板；
+//! - 手轮角就是开度，开度到流量是一阶关系（`flow = q_rated · open/90`）；
+//! - 泄漏用**集中参数模型**：`dC_i/dt = q·c0·w_i/V − λ·C_i`，三个采样点各自的
+//!   权重 `w_i` 只由到泄漏源的距离定；
+//! - 判据是确定性谓词：开度 ≤ 5° ∧ 流量 ≤ 额定 5% ∧ 三个采样点浓度 ≤ 阈值 ∧
+//!   机械臂在安全位，四条**连续保持 2 秒**（120 tick）才算处置完成。
+//!
+//! 三条硬性约束，写在这里也写进页面：
+//!
+//! 1. **确定性**：全 f64、无浮点噪声、无系统时间、无 RNG 之外的随机源；同一
+//!    seed 两次跑出来的记录逐字节相同（`hazard_valve` 的 `determinism` 测试钉住）。
+//! 2. **不许假装是 CFD**：浓度是三个标量常微分方程，没有网格、没有对流项、没有
+//!    空间分辨率；权重 `w_i` 是「离源越远衰减越快」的经验核，不是流场解。
+//! 3. **模型不参与判定**：判据只读 `(openness, flow, conc, ee)`，这四项都是
+//!    状态量；判定使用的那份代码里没有任何模型内部参数（摩擦、时间常数都不参与）。
+
+/// 仿真步长（s）。60 Hz 与引擎其它切片一致。
+pub const DT: f64 = 1.0 / 60.0;
+/// 一集的 tick 上限（s × 60）：90 s 够走完「关上 → 等浓度降下来 → 撤到安全位」。
+pub const MAX_TICKS: u64 = 90 * 60;
+/// 判据要求四条同时成立并连续保持的 tick 数（2.0 s）。
+pub const HOLD_TICKS: u64 = 120;
+
+/// 场景与模型的全部常量。颜色、尺度、阈值都在这里，页面读的是同一份
+/// （`trace.meta.spec`），不许页面自己另写一套。
+#[derive(Debug, Clone, Copy)]
+pub struct HazardConfig {
+    /// 额定流量（m³/s，全开时）。
+    pub q_rated: f64,
+    /// 泄漏介质在源处的质量浓度（mg/m³）。
+    pub c_source: f64,
+    /// 房间体积（m³）。
+    pub room_volume: f64,
+    /// 通风/沉降一阶衰减系数（1/s）。
+    pub decay_lambda: f64,
+    /// 判定阈值：开度（deg）。
+    pub open_tol_deg: f64,
+    /// 判定阈值：流量占额定的比例。
+    pub flow_frac_tol: f64,
+    /// 判定阈值：任一采样点浓度（mg/m³）。
+    pub conc_tol: f64,
+    /// 安全位（世界系，m）与到位半径（m）。
+    pub safe_pos: [f64; 3],
+    pub safe_radius: f64,
+    /// 判据 4 的另一半：末端到阀板中心的距离必须 ≥ 该值（真的退开了）。
+    pub safe_clearance: f64,
+    /// 手轮中心与半径（世界系，m）。
+    pub wheel_center: [f64; 3],
+    pub wheel_radius: f64,
+    /// 上/前臂长与腕偏移（m）。
+    pub l1: f64,
+    pub l2: f64,
+    pub wrist: f64,
+}
+
+impl Default for HazardConfig {
+    fn default() -> Self {
+        Self {
+            q_rated: 0.02,
+            c_source: 5_000.0,
+            room_volume: 60.0,
+            decay_lambda: 0.12,
+            open_tol_deg: 5.0,
+            flow_frac_tol: 0.05,
+            conc_tol: 1.0,
+            safe_pos: [0.02, 0.0, 0.66],
+            safe_radius: 0.08,
+            safe_clearance: 0.30,
+            wheel_center: [0.44, 0.0, 0.40],
+            wheel_radius: 0.09,
+            l1: 0.32,
+            l2: 0.28,
+            wrist: 0.06,
+        }
+    }
+}
+
+/// 每集随 seed 抖一点初值与摩擦——「同 seed 同集、不同 seed 不同集」的口径。
+/// 用仓库既有的 LCG（与 embodied 的 `Lcg` 同形），只取几个标量。
+#[derive(Debug, Clone, Copy)]
+pub struct Scenario {
+    pub seed: u64,
+    /// 阀门初始开度（deg），90° 附近 ±2°。
+    pub open0_deg: f64,
+    /// 手轮摩擦折减（0.85–1.0）：关得越紧越慢。
+    pub friction: f64,
+    /// 三个采样点的空间权重（离泄漏源越近越大）。
+    pub weights: [f64; 3],
+    /// 泄漏源是否已开：开局即泄漏（处置从现在开始）。
+    pub policy_slew_deg_s: f64,
+}
+
+fn lcg(state: &mut u64) -> f64 {
+    *state = state
+        .wrapping_mul(6_364_136_223_846_793_005)
+        .wrapping_add(1_442_695_040_888_963_407);
+    // 取高 24 bit → [0,1)
+    ((*state >> 40) as f64) / ((1u64 << 24) as f64)
+}
+
+impl Scenario {
+    pub fn from_seed(seed: u64) -> Self {
+        let mut s = seed ^ 0x9E37_79B9_7F4A_7C15;
+        let jitter = |s: &mut u64, lo: f64, hi: f64| lo + (hi - lo) * lcg(s);
+        let w0 = jitter(&mut s, 0.95, 1.05);
+        let w1 = jitter(&mut s, 0.68, 0.76);
+        let w2 = jitter(&mut s, 0.46, 0.54);
+        Self {
+            seed,
+            open0_deg: 90.0 + (lcg(&mut s) - 0.5) * 4.0,
+            friction: jitter(&mut s, 0.85, 1.0),
+            weights: [w0, w1, w2],
+            policy_slew_deg_s: jitter(&mut s, 12.0, 14.0),
+        }
+    }
+}
+
+/// 4-DOF 机械臂的关节角。俯仰在 x-z 平面内，偏航绕 z。
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Arm {
+    pub yaw: f64,
+    pub shoulder: f64,
+    pub elbow: f64,
+    /// 腕滚转：抓住手轮时它就是手轮角（同一根轴的两种描述）。
+    pub roll: f64,
+}
+
+impl Arm {
+    /// 末端位置（世界系）。yaw 只把平面臂转到目标方位角。
+    pub fn fk(&self, cfg: &HazardConfig) -> [f64; 3] {
+        let r = cfg.l1 * self.shoulder.cos()
+            + cfg.l2 * (self.shoulder + self.elbow).cos()
+            + cfg.wrist * (self.shoulder + self.elbow).cos();
+        let z = cfg.l1 * self.shoulder.sin()
+            + cfg.l2 * (self.shoulder + self.elbow).sin()
+            + cfg.wrist * (self.shoulder + self.elbow).sin();
+        [r * self.yaw.cos(), r * self.yaw.sin(), z]
+    }
+
+    /// 平面两连杆 IK：给 (r, z) 求肩/肘。够不到时夹到可达边界（诚实退化，
+    /// 不报错、不抖）——策略里所有目标点都在可达范围内，这一支只在极端 seed 用。
+    pub fn solve(&self, cfg: &HazardConfig, target: [f64; 3]) -> Arm {
+        let r = (target[0] * target[0] + target[1] * target[1]).sqrt();
+        let yaw = target[1].atan2(target[0]);
+        let l1 = cfg.l1;
+        let l2 = cfg.l2 + cfg.wrist;
+        let d = (r * r + target[2] * target[2])
+            .sqrt()
+            .clamp(1e-6, l1 + l2 - 1e-6);
+        let cos_elbow = ((d * d - l1 * l1 - l2 * l2) / (2.0 * l1 * l2)).clamp(-1.0, 1.0);
+        let elbow = -cos_elbow.acos(); // 肘朝下（负角），与场景图一致
+        let shoulder = target[2].atan2(r) - (l2 * elbow.sin()).atan2(l1 + l2 * elbow.cos());
+        Arm {
+            yaw,
+            shoulder,
+            elbow,
+            roll: self.roll,
+        }
+    }
+}
+
+/// 手轮上角度 `phi`（deg）处的抓取点：轮面在 x-z 平面内，轴沿 y。
+pub fn rim_point(cfg: &HazardConfig, phi_deg: f64) -> [f64; 3] {
+    let p = phi_deg.to_radians();
+    [
+        cfg.wheel_center[0] + cfg.wheel_radius * p.cos(),
+        cfg.wheel_center[1],
+        cfg.wheel_center[2] + cfg.wheel_radius * p.sin(),
+    ]
+}
+
+/// 每 tick 的完整读数——这就是「可回放」的单位：一集的所有行按 tick 顺序落盘，
+/// 页面拖时间轴就是取第 k 行。
+#[derive(Debug, Clone)]
+pub struct TickRecord {
+    pub tick: u64,
+    pub t: f64,
+    /// 阀门开度（deg，0 = 全关）。
+    pub openness_deg: f64,
+    /// 瞬时流量（m³/s）。
+    pub flow: f64,
+    /// 三个采样点的浓度（mg/m³）。
+    pub conc: [f64; 3],
+    pub ee: [f64; 3],
+    /// 关节角（rad）：yaw / shoulder / elbow——页面照着这份画臂，不自己算 IK。
+    pub arm: [f64; 3],
+    /// 是否抓着手轮。
+    pub grip: bool,
+    /// 末端到安全位的距离（m）。
+    pub d_safe: f64,
+    /// 末端到阀板中心的距离（m）。
+    pub d_wheel: f64,
+    /// 四条同时成立的累计秒数（判据的保持窗口）。
+    pub hold_s: f64,
+    pub ok_open: bool,
+    pub ok_flow: bool,
+    pub ok_conc: bool,
+    pub ok_safe: bool,
+    /// 处置是否已判成（本 tick 之前完成）。
+    pub done: bool,
+    /// 策略相位名（只用于页面显示）。
+    pub phase: &'static str,
+    /// 此刻没判成的理由（人话，唯一一条）。已判成时为 "处置完成"。
+    pub reason: String,
+}
+
+impl TickRecord {
+    pub fn all_ok(&self) -> bool {
+        self.ok_open && self.ok_flow && self.ok_conc && self.ok_safe
+    }
+
+    /// 「哪一条没过」——按因果链固定顺序 开度 → 流量 → 浓度 → 安全位，报**第一条**
+    /// 没过的。理由固定顺序而不是「缺口最大的那条」：流量本来就由开度定，先报开度
+    /// 才是这台机器真实的因果顺序；同一条记录永远同一句理由（可回放、可对账）。
+    fn reason_of(&self, cfg: &HazardConfig) -> String {
+        let first_false = if !self.ok_open {
+            0
+        } else if !self.ok_flow {
+            1
+        } else if !self.ok_conc {
+            2
+        } else {
+            3
+        };
+        match first_false {
+            0 => format!(
+                "阀开度 {:.1}°，还差 {:.1}° 才到 {:.0}°",
+                self.openness_deg,
+                self.openness_deg - cfg.open_tol_deg,
+                cfg.open_tol_deg
+            ),
+            1 => format!(
+                "瞬时流量 {:.4} m³/s，还超额定 {:.0}% 的上限（{:.4}）",
+                self.flow,
+                cfg.flow_frac_tol * 100.0,
+                cfg.flow_frac_tol * cfg.q_rated
+            ),
+            3 => {
+                if self.d_safe > cfg.safe_radius {
+                    format!(
+                        "机械臂还没撤到安全位（离安全位 {:.2} m，要求 ≤ {:.2}）",
+                        self.d_safe, cfg.safe_radius
+                    )
+                } else {
+                    format!(
+                        "机械臂离阀板还太近（{:.2} m，要求 ≥ {:.2}）",
+                        self.d_wheel, cfg.safe_clearance
+                    )
+                }
+            }
+            _ => {
+                let (i, c) =
+                    self.conc
+                        .iter()
+                        .enumerate()
+                        .fold(
+                            (0, f64::NEG_INFINITY),
+                            |a, (i, c)| {
+                                if *c > a.1 {
+                                    (i, *c)
+                                } else {
+                                    a
+                                }
+                            },
+                        );
+                // 三位小数：判定前一刻经常是「1.002 vs 1.00」这种差点，两位会
+                // 四舍五入成「1.00 要降到 1.00 以下」，读起来像判据自相矛盾。
+                format!(
+                    "房间浓度最高 {:.3} mg/m³（{} 号点），要降到 {:.2} 以下",
+                    c,
+                    i + 1,
+                    cfg.conc_tol
+                )
+            }
+        }
+    }
+}
+
+/// 一集的产出：逐 tick 记录 + 结算。
+pub struct Episode {
+    pub rows: Vec<TickRecord>,
+    /// 判定完成的 tick（`None` = 90 s 内没完成）。
+    pub done_tick: Option<u64>,
+    pub peak_conc: f64,
+    /// 累计暴露：三个采样点浓度对时间的积分（mg·s/m³）之和。
+    pub exposure: f64,
+    /// 首次四条同时成立之后，是否又有一条掉回去过（中途反弹）。
+    pub rebound: bool,
+    /// 结算里那句话：卡在哪一条。
+    pub verdict: String,
+}
+
+/// 策略相位（脚本，确定性）。只输出「手轮目标角 + 末端目标点」，
+/// 不读判据——判据在 `TickRecord` 里单独算，模型不参与判定。
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Phase {
+    Approach,
+    Grip,
+    Turn,
+    Retract,
+    Hold,
+}
+
+impl Phase {
+    fn name(self) -> &'static str {
+        match self {
+            Phase::Approach => "接近",
+            Phase::Grip => "抓住手轮",
+            Phase::Turn => "关阀",
+            Phase::Retract => "撤离",
+            Phase::Hold => "保持",
+        }
+    }
+}
+
+/// 跑一集（默认 90 s 预算）。返回的记录是唯一事实来源：页面、结算、验收都读它。
+pub fn run(cfg: &HazardConfig, sc: &Scenario) -> Episode {
+    run_with_budget(cfg, sc, MAX_TICKS)
+}
+
+/// 带 tick 预算的 `run`：预算内没判成时 `done_tick = None`，`verdict` 写最后那一帧
+/// 卡在哪一条——「跑挂能看到卡在哪」就是靠这一支演示的（`--seconds 15`）。
+pub fn run_with_budget(cfg: &HazardConfig, sc: &Scenario, max_ticks: u64) -> Episode {
+    let mut arm = Arm {
+        yaw: 0.0,
+        shoulder: 1.1,
+        elbow: -0.9,
+        roll: 0.0,
+    };
+    let home = arm.fk(cfg);
+    let mut openness = sc.open0_deg;
+    let mut flow = cfg.q_rated * (openness / 90.0).clamp(0.0, 1.0);
+    // 开局先把泄漏源灌到稳态：这样第一帧 HUD 就有读数（也符合「已经泄漏了一会儿」）。
+    let mut conc = [0.0f64; 3];
+    for i in 0..3 {
+        conc[i] = flow * cfg.c_source * sc.weights[i] / cfg.room_volume / cfg.decay_lambda;
+    }
+    let max_ticks = max_ticks.clamp(1, MAX_TICKS);
+    let mut rows = Vec::with_capacity(max_ticks as usize);
+    let mut exposure = 0.0;
+    let mut peak: f64 = conc.iter().cloned().fold(0.0, f64::max);
+    let mut hold_ticks = 0u64;
+    let mut done_tick = None;
+    let mut seen_all_ok = false;
+    let mut rebound = false;
+
+    // 策略各段的时长（tick）。关阀速率由手轮摩擦折减——策略给的是目标角，
+    // 真正的开度按 `slew` 追，抓不紧就慢一点。
+    let approach_ticks = 120u64;
+    let grip_ticks = 24u64;
+    // +24 tick 的「贴底」：目标角压到 0 之后还要几帧才真的落到底（一阶跟随
+    // 不是瞬移），不补这段就停在 0.2° 上——判据过得去，但画面不诚实。
+    let turn_ticks = ((sc.open0_deg / sc.policy_slew_deg_s) * 60.0).ceil() as u64 + 24;
+    let retract_ticks = 120u64;
+
+    for tick in 0..max_ticks {
+        let phase = if tick < approach_ticks {
+            Phase::Approach
+        } else if tick < approach_ticks + grip_ticks {
+            Phase::Grip
+        } else if tick < approach_ticks + grip_ticks + turn_ticks {
+            Phase::Turn
+        } else if tick < approach_ticks + grip_ticks + turn_ticks + retract_ticks {
+            Phase::Retract
+        } else {
+            Phase::Hold
+        };
+
+        // ---- 策略：只给目标，不动状态 ----
+        let (target, wheel_target, gripping) = match phase {
+            Phase::Approach | Phase::Grip => {
+                let p = rim_point(cfg, openness);
+                let t = (tick as f64 / approach_ticks as f64).clamp(0.0, 1.0);
+                let lerp = [
+                    home[0] + (p[0] - home[0]) * t,
+                    home[1] + (p[1] - home[1]) * t,
+                    home[2] + (p[2] - home[2]) * t,
+                ];
+                (lerp, openness, phase == Phase::Grip)
+            }
+            Phase::Turn => {
+                // 每 tick 把「目标开度」按速率往下压，手轮跟着走。
+                let elapsed = (tick - approach_ticks - grip_ticks) as f64;
+                let target_open = (sc.open0_deg - sc.policy_slew_deg_s * elapsed * DT).max(0.0);
+                (rim_point(cfg, target_open), target_open, true)
+            }
+            Phase::Retract => {
+                let t = ((tick - approach_ticks - grip_ticks - turn_ticks) as f64
+                    / retract_ticks as f64)
+                    .clamp(0.0, 1.0);
+                let from = rim_point(cfg, 0.0);
+                (
+                    [
+                        from[0] + (cfg.safe_pos[0] - from[0]) * t,
+                        from[1] + (cfg.safe_pos[1] - from[1]) * t,
+                        from[2] + (cfg.safe_pos[2] - from[2]) * t,
+                    ],
+                    0.0,
+                    false,
+                )
+            }
+            Phase::Hold => (cfg.safe_pos, 0.0, false),
+        };
+
+        // ---- 物理：手轮 / 泄漏 / 浓度（一阶，全确定性）----
+        if gripping {
+            // 抓住时手轮一阶跟随目标角，速率被摩擦折减（阀杆自锁：不抓就不动）。
+            let slew = 60.0 * DT * sc.friction; // 每 tick 最大转角（deg）
+            let delta = (wheel_target - openness).clamp(-slew, slew);
+            openness += delta;
+        }
+        openness = openness.clamp(0.0, 90.0);
+        flow = cfg.q_rated * (openness / 90.0).clamp(0.0, 1.0);
+        for i in 0..3 {
+            let influx = flow * cfg.c_source * sc.weights[i] / cfg.room_volume;
+            conc[i] += (influx - cfg.decay_lambda * conc[i]) * DT;
+            conc[i] = conc[i].max(0.0);
+        }
+        arm = arm.solve(cfg, target);
+        arm.roll = openness.to_radians();
+        let ee = arm.fk(cfg);
+        let d_safe = dist(ee, cfg.safe_pos);
+        let d_wheel = dist(ee, cfg.wheel_center);
+
+        exposure += (conc[0] + conc[1] + conc[2]) * DT;
+        peak = peak.max(conc.iter().cloned().fold(0.0, f64::max));
+
+        // ---- 判据：只读状态量 ----
+        let ok_open = openness <= cfg.open_tol_deg;
+        let ok_flow = flow <= cfg.flow_frac_tol * cfg.q_rated;
+        let ok_conc = conc.iter().all(|c| *c <= cfg.conc_tol);
+        let ok_safe = d_safe <= cfg.safe_radius && d_wheel >= cfg.safe_clearance;
+        let all_ok = ok_open && ok_flow && ok_conc && ok_safe;
+
+        if done_tick.is_none() {
+            if all_ok {
+                seen_all_ok = true;
+                hold_ticks += 1;
+                if hold_ticks >= HOLD_TICKS {
+                    done_tick = Some(tick);
+                }
+            } else {
+                if seen_all_ok {
+                    rebound = true;
+                }
+                hold_ticks = 0;
+            }
+        }
+
+        let mut rec = TickRecord {
+            tick,
+            t: tick as f64 * DT,
+            openness_deg: openness,
+            flow,
+            conc,
+            ee,
+            arm: [arm.yaw, arm.shoulder, arm.elbow],
+            grip: gripping || matches!(phase, Phase::Turn),
+            d_safe,
+            d_wheel,
+            hold_s: hold_ticks as f64 * DT,
+            ok_open,
+            ok_flow,
+            ok_conc,
+            ok_safe,
+            done: done_tick.is_some(),
+            phase: phase.name(),
+            reason: String::new(),
+        };
+        rec.reason = if done_tick.is_some() {
+            "处置完成：四条同时成立并保持 2.0 s".to_string()
+        } else if all_ok {
+            format!(
+                "四条都满足，保持 {:.1}/{:.1} s",
+                rec.hold_s,
+                HOLD_TICKS as f64 * DT
+            )
+        } else {
+            rec.reason_of(cfg)
+        };
+        rows.push(rec);
+
+        if done_tick.is_some() {
+            break;
+        }
+    }
+
+    let verdict = match done_tick {
+        Some(t) => format!("处置完成 @ {:.1} s（tick {t}）", t as f64 * DT),
+        None => {
+            let last = rows.last().unwrap();
+            format!(
+                "{:.0} s 预算内未完成：{}",
+                max_ticks as f64 * DT,
+                last.reason
+            )
+        }
+    };
+
+    Episode {
+        rows,
+        done_tick,
+        peak_conc: peak,
+        exposure,
+        rebound,
+        verdict,
+    }
+}
+
+fn dist(a: [f64; 3], b: [f64; 3]) -> f64 {
+    ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2)).sqrt()
+}
+
+/// 供页面/CLI 共用的一份参数快照（写入 `trace.meta.spec`）。
+pub fn spec_snapshot(cfg: &HazardConfig, sc: &Scenario) -> String {
+    format!(
+        concat!(
+            "{{\"seed\":{},\"dt\":{:.6},\"hold_ticks\":{},\"max_ticks\":{},\n",
+            " \"q_rated\":{:.4},\"c_source\":{:.1},\"room_volume\":{:.1},",
+            "\"decay_lambda\":{:.3},\n",
+            " \"open_tol_deg\":{:.1},\"flow_frac_tol\":{:.3},\"conc_tol\":{:.2},",
+            "\"safe_radius\":{:.3},\"safe_clearance\":{:.3},\n",
+            " \"safe_pos\":[{:.3},{:.3},{:.3}],\"wheel_center\":[{:.3},{:.3},{:.3}],",
+            "\"wheel_radius\":{:.3},\n",
+            " \"l1\":{:.3},\"l2\":{:.3},\"wrist\":{:.3},\n",
+            " \"open0_deg\":{:.3},\"friction\":{:.4},\"policy_slew_deg_s\":{:.2},",
+            "\"weights\":[{:.4},{:.4},{:.4}]}}"
+        ),
+        sc.seed,
+        DT,
+        HOLD_TICKS,
+        MAX_TICKS,
+        cfg.q_rated,
+        cfg.c_source,
+        cfg.room_volume,
+        cfg.decay_lambda,
+        cfg.open_tol_deg,
+        cfg.flow_frac_tol,
+        cfg.conc_tol,
+        cfg.safe_radius,
+        cfg.safe_clearance,
+        cfg.safe_pos[0],
+        cfg.safe_pos[1],
+        cfg.safe_pos[2],
+        cfg.wheel_center[0],
+        cfg.wheel_center[1],
+        cfg.wheel_center[2],
+        cfg.wheel_radius,
+        cfg.l1,
+        cfg.l2,
+        cfg.wrist,
+        sc.open0_deg,
+        sc.friction,
+        sc.policy_slew_deg_s,
+        sc.weights[0],
+        sc.weights[1],
+        sc.weights[2],
+    )
+}
+
+/// 一行记录 → 一行 JSON（固定 6 位小数：同 seed 两次跑出来的字节必须相同）。
+pub fn row_json(r: &TickRecord) -> String {
+    format!(
+        concat!(
+            "{{\"tick\":{},\"t\":{:.6},\"open\":{:.6},\"flow\":{:.8},",
+            "\"conc\":[{:.6},{:.6},{:.6}],",
+            "\"ee\":[{:.6},{:.6},{:.6}],\"arm\":[{:.6},{:.6},{:.6}],\"grip\":{},",
+            "\"dSafe\":{:.6},\"dWheel\":{:.6},",
+            "\"holdS\":{:.6},\"okOpen\":{},\"okFlow\":{},\"okConc\":{},\"okSafe\":{},",
+            "\"done\":{},\"phase\":\"{}\",\"reason\":\"{}\"}}"
+        ),
+        r.tick,
+        r.t,
+        r.openness_deg,
+        r.flow,
+        r.conc[0],
+        r.conc[1],
+        r.conc[2],
+        r.ee[0],
+        r.ee[1],
+        r.ee[2],
+        r.arm[0],
+        r.arm[1],
+        r.arm[2],
+        r.grip,
+        r.d_safe,
+        r.d_wheel,
+        r.hold_s,
+        r.ok_open,
+        r.ok_flow,
+        r.ok_conc,
+        r.ok_safe,
+        r.done,
+        r.phase,
+        r.reason.replace('"', "\\\""),
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn same_seed_same_bytes() {
+        let cfg = HazardConfig::default();
+        let a = run(&cfg, &Scenario::from_seed(7));
+        let b = run(&cfg, &Scenario::from_seed(7));
+        assert_eq!(a.rows.len(), b.rows.len());
+        for (x, y) in a.rows.iter().zip(b.rows.iter()) {
+            assert_eq!(row_json(x), row_json(y), "tick {} 不一致", x.tick);
+        }
+        assert_eq!(a.done_tick, b.done_tick);
+        assert_eq!(a.peak_conc, b.peak_conc);
+    }
+
+    #[test]
+    fn closes_within_ninety_seconds_and_holds_two() {
+        let cfg = HazardConfig::default();
+        for seed in [1u64, 7, 42, 2024] {
+            let ep = run(&cfg, &Scenario::from_seed(seed));
+            let done = ep
+                .done_tick
+                .unwrap_or_else(|| panic!("seed {seed} 90 s 内没完成：{}", ep.verdict));
+            assert!(done <= MAX_TICKS);
+            let last = ep.rows.last().unwrap();
+            assert!(last.ok_open && last.ok_flow && last.ok_conc && last.ok_safe);
+            // 完成那一刻之前的 120 tick 必须四条全成立（保持窗真的成立）
+            let from = done.saturating_sub(HOLD_TICKS - 1);
+            for r in &ep.rows[from as usize..] {
+                assert!(r.all_ok(), "保持窗内 tick {} 掉了一条", r.tick);
+            }
+        }
+    }
+
+    #[test]
+    fn model_feeds_the_predicate_but_not_the_other_way() {
+        // 关阀之后流量为 0、浓度单调下降；判定只跟着状态量走。
+        let cfg = HazardConfig::default();
+        let ep = run(&cfg, &Scenario::from_seed(7));
+        let closed = ep
+            .rows
+            .iter()
+            .find(|r| r.flow == 0.0)
+            .expect("有全关的 tick");
+        let after: Vec<_> = ep.rows.iter().filter(|r| r.tick > closed.tick).collect();
+        assert!(!after.is_empty());
+        for w in after.windows(2) {
+            assert!(w[1].conc[0] <= w[0].conc[0] + 1e-12, "浓度反弹了");
+        }
+        // 关闭过程中的理由必须是「开度/流量」，不是「浓度」——模型参数不参与判定
+        let mid = ep
+            .rows
+            .iter()
+            .find(|r| r.openness_deg > 40.0 && r.openness_deg < 50.0)
+            .expect("有半开时刻");
+        assert!(mid.reason.contains("阀开度"), "{}", mid.reason);
+    }
+
+    #[test]
+    fn reason_follows_the_causal_chain() {
+        let cfg = HazardConfig::default();
+        let base = TickRecord {
+            tick: 0,
+            t: 0.0,
+            openness_deg: 40.0,
+            flow: 0.01,
+            conc: [0.2, 0.1, 0.1],
+            ee: cfg.safe_pos,
+            arm: [0.0, 1.1, -0.9],
+            grip: false,
+            d_safe: 0.0,
+            d_wheel: 0.5,
+            hold_s: 0.0,
+            ok_open: false,
+            ok_flow: false,
+            ok_conc: true,
+            ok_safe: true,
+            done: false,
+            phase: "关阀",
+            reason: String::new(),
+        };
+        // 半开且流量超标：因果链上先报开度（流量本来就由开度定）
+        let r = base.reason_of(&cfg);
+        assert!(r.contains("阀开度 40.0°"), "{r}");
+        // 开度已过、流量还超 → 报流量
+        let mut f = base.clone();
+        f.openness_deg = 3.0;
+        f.ok_open = true;
+        let r = f.reason_of(&cfg);
+        assert!(r.contains("瞬时流量"), "{r}");
+        // 全关但浓度高：选浓度
+        let mut c = base.clone();
+        c.openness_deg = 0.0;
+        c.flow = 0.0;
+        c.conc = [6.4, 1.0, 1.0];
+        c.ok_open = true;
+        c.ok_flow = true;
+        c.ok_conc = false;
+        assert!(
+            c.reason_of(&cfg).contains("浓度最高 6.40"),
+            "{}",
+            c.reason_of(&cfg)
+        );
+        // 都满足但没撤到位：选安全位
+        let mut s = c;
+        s.conc = [0.1, 0.1, 0.1];
+        s.ok_conc = true;
+        s.d_safe = 0.21;
+        s.ok_safe = false;
+        assert!(
+            s.reason_of(&cfg).contains("安全位"),
+            "{}",
+            s.reason_of(&cfg)
+        );
+    }
+}

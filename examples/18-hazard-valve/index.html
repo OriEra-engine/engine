@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>危化阀门处置回放 · OriEra 世界引擎</title>
+  <link rel="stylesheet" href="engine/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="title-block">
+      <h1>危化阀门处置回放</h1>
+      <span class="sub">OriEra 世界引擎 · 具身智能垂直切片</span>
+    </div>
+    <div class="meta-chips" id="metaChips"></div>
+    <div class="cfd-note" title="模型口径">
+      流体与扩散是一阶简化模型（集中参数、三个采样点、无网格），不是 CFD
+    </div>
+  </header>
+
+  <main class="layout">
+    <section class="canvas-panel">
+      <canvas id="scene" aria-label="x-z 侧视场景画布"></canvas>
+      <div class="legend">
+        <span><i class="dot green"></i>浓度达标</span>
+        <span><i class="dot red"></i>浓度超限</span>
+        <span><i class="pipe"></i>管路 / 阀体</span>
+        <span><i class="dot arm"></i>机械臂末端</span>
+      </div>
+    </section>
+
+    <aside class="side">
+      <div class="hud" id="hud">
+        <div class="stat">
+          <div class="stat-label">阀开度</div>
+          <div class="stat-value"><span id="hudOpen">--</span><span class="unit">°</span></div>
+          <div class="stat-tip">阈值 ≤ 5°</div>
+        </div>
+        <div class="stat">
+          <div class="stat-label">瞬时流量</div>
+          <div class="stat-value"><span id="hudFlow">--</span><span class="unit">m³/s</span></div>
+          <div class="stat-tip">额定 <span id="hudFlowRated">--</span> · <span id="hudFlowPct">--</span></div>
+        </div>
+        <div class="stat">
+          <div class="stat-label">房间浓度（最高采样点）</div>
+          <div class="stat-value"><span id="hudConc">--</span><span class="unit">mg/m³</span></div>
+          <div class="stat-tip" id="hudConcPoint">--</div>
+        </div>
+        <div class="stat">
+          <div class="stat-label">判据持续保持</div>
+          <div class="stat-value"><span id="hudHold">0.0</span><span class="unit">/ 2.0 s</span></div>
+          <div class="stat-tip" id="hudPhase">--</div>
+        </div>
+      </div>
+
+      <div class="verdict-box" id="verdictBox">
+        <div class="reason-row">
+          <span class="phase-badge" id="phaseBadge">--</span>
+          <p class="reason" id="reason">加载记录中…</p>
+        </div>
+        <div class="chips" id="chips">
+          <span class="chip" id="chipOpen"><i></i>开度</span>
+          <span class="chip" id="chipFlow"><i></i>流量</span>
+          <span class="chip" id="chipConc"><i></i>浓度</span>
+          <span class="chip" id="chipSafe"><i></i>安全位</span>
+        </div>
+      </div>
+
+      <div class="transport">
+        <button class="btn primary" id="btnPlay" title="播放 / 暂停（空格）">▶ 播放</button>
+        <button class="btn" id="btnNear" title="跳到判定前一刻">判定前一刻</button>
+        <button class="btn" id="btnStart" title="回到开始（Home）">⟲ 开始</button>
+        <button class="btn" id="btnSummary" title="查看结算">结算</button>
+        <div class="speed" id="speedGroup">
+          <button class="btn speed-btn" data-speed="0.5">0.5×</button>
+          <button class="btn speed-btn active" data-speed="1">1×</button>
+          <button class="btn speed-btn" data-speed="2">2×</button>
+        </div>
+      </div>
+    </aside>
+  </main>
+
+  <footer class="timeline-bar">
+    <div class="time-label" id="timeLabel">0.00 s</div>
+    <input type="range" id="timeline" min="0" max="0" value="0" step="1" aria-label="时间轴">
+    <div class="time-label" id="tickLabel">tick 0</div>
+  </footer>
+
+  <div class="overlay" id="summaryOverlay" hidden>
+    <div class="summary-card">
+      <h2>处置结算</h2>
+      <div class="summary-grid">
+        <div class="summary-stat">
+          <div class="stat-label">判定完成用时</div>
+          <div class="stat-value"><span id="sumTime">--</span><span class="unit" id="sumTimeUnit">s</span></div>
+        </div>
+        <div class="summary-stat">
+          <div class="stat-label">峰值浓度</div>
+          <div class="stat-value"><span id="sumPeak">--</span><span class="unit">mg/m³</span></div>
+        </div>
+        <div class="summary-stat">
+          <div class="stat-label">累计暴露（三点之和）</div>
+          <div class="stat-value"><span id="sumExposure">--</span><span class="unit">mg·s/m³</span></div>
+        </div>
+        <div class="summary-stat">
+          <div class="stat-label">中途反弹</div>
+          <div class="stat-value" id="sumRebound">--</div>
+        </div>
+      </div>
+      <p class="summary-verdict" id="sumVerdict">--</p>
+      <button class="btn primary" id="btnCloseSummary">关闭回放</button>
+    </div>
+  </div>
+
+  <script src="engine/app.js"></script>
+</body>
+</html>
