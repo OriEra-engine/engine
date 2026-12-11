@@ -114,14 +114,17 @@
   }
 
   function drawSamples(row, size) {
-    var tol = meta.conc_tol;
+    var isL2s = meta && meta.scene === 'leak2';
+    var tol = isL2s ? meta.thr_ctrl_ppm : meta.conc_tol;
     for (var i = 0; i < SAMPLE_POS.length; i++) {
       var pos = SAMPLE_POS[i];
-      var c = row.conc[i];
+      // 画布上三个点由上到下排列；场景 2 的层序是 低/中/高，所以点 1 对应高区
+      var li = isL2s ? 2 - i : i;
+      var c = isL2s ? row.concPpm[li] : row.conc[i];
       var s = toScreen(pos[0], pos[1], size);
       var over = c > tol;
       var base = over ? '229,83,75' : '63,185,111';
-      var halo = 14 + Math.min(c, 14) * 3.2;
+      var halo = 14 + Math.min(c / tol, 14) * (isL2s ? 5.5 : 3.2);
       var grad = ctx.createRadialGradient(s[0], s[1], 2, s[0], s[1], halo);
       grad.addColorStop(0, 'rgba(' + base + ',0.55)');
       grad.addColorStop(1, 'rgba(' + base + ',0)');
@@ -131,7 +134,8 @@
       ctx.beginPath(); ctx.arc(s[0], s[1], 5, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = '#d8e0e8';
       ctx.font = '11px ui-monospace, Menlo, monospace';
-      ctx.fillText((i + 1) + '号 ' + fmt(c, 3), s[0] + 10, s[1] + 4);
+      ctx.fillText(isL2s ? LAYER_NAME[li] + ' ' + fmt(c, 2) + ' ppm'
+                         : (i + 1) + '号 ' + fmt(c, 3), s[0] + 10, s[1] + 4);
     }
   }
 
@@ -352,6 +356,60 @@
     el.classList.toggle('fail', !ok);
   }
 
+  // 场景 2 的三层浓度条：对数轴 0.05–30 ppm，三条标准线（内控/STEL/IDLH）常驻。
+  var LAYER_NAME = ['低区', '中区', '高区'];
+  var LOG_LO = 0.05;
+  var LOG_HI = 30;
+  function ppmToPct(v) {
+    if (!(v > 0)) return 0;
+    var t = (Math.log(Math.max(v, LOG_LO)) - Math.log(LOG_LO)) /
+            (Math.log(LOG_HI) - Math.log(LOG_LO));
+    return Math.max(0, Math.min(1, t)) * 100;
+  }
+  function worstIndex(a) {
+    var k = 0;
+    for (var i = 1; i < a.length; i++) if (a[i] > a[k]) k = i;
+    return k;
+  }
+  function worstLayerName(a) { return LAYER_NAME[worstIndex(a)]; }
+
+  function buildLayers() {
+    var box = $('layerBars');
+    var ctrl = ppmToPct(meta.thr_ctrl_ppm), stel = ppmToPct(meta.thr_stel_ppm),
+        idlh = ppmToPct(meta.thr_idlh_ppm);
+    var html = '<div class="lhead"><span>三层浓度（对数轴 0.05–30 ppm）</span>' +
+      '<span>内控 ' + fmt(meta.thr_ctrl_ppm, 2) + ' · STEL ' + fmt(meta.thr_stel_ppm, 1) +
+      ' · IDLH ' + fmt(meta.thr_idlh_ppm, 0) + '</span></div>';
+    for (var i = 0; i < 3; i++) {
+      html += '<div class="lrow" data-i="' + i + '">' +
+        '<span class="lname">' + LAYER_NAME[i] + '</span>' +
+        '<div class="ltrack">' +
+        '<div class="lfill"></div>' +
+        '<i class="lthr ctrl" style="left:' + ctrl + '%"></i>' +
+        '<i class="lthr stel" style="left:' + stel + '%"></i>' +
+        '<i class="lthr idlh" style="left:' + idlh + '%"></i>' +
+        '</div>' +
+        '<span class="lval">--</span>' +
+        '</div>';
+    }
+    box.innerHTML = html;
+    box.hidden = false;
+  }
+
+  function renderLayers(row) {
+    if ($('layerBars').hidden) return;
+    var rows = $('layerBars').querySelectorAll('.lrow');
+    for (var i = 0; i < rows.length; i++) {
+      var v = row.concPpm[i];
+      var el = rows[i];
+      el.querySelector('.lfill').style.width = ppmToPct(v) + '%';
+      el.querySelector('.lval').textContent = fmt(v, 3) + ' ppm';
+      el.classList.toggle('bad', v > meta.thr_idlh_ppm);
+      el.classList.toggle('over', v > meta.thr_stel_ppm && v <= meta.thr_idlh_ppm);
+      el.classList.toggle('warn', v > meta.thr_ctrl_ppm && v <= meta.thr_stel_ppm);
+    }
+  }
+
   // 场景 2 的三段判据条：每段一格，当前段高亮，过了打绿。
   function renderStages(row, isL2) {
     var box = $('stageStrip');
@@ -385,9 +443,24 @@
     $('hudFlowPct').textContent = fmt(pct, 1) + '%';
     renderStages(row, isL2);
 
-    var mc = maxConc(row.conc);
-    $('hudConc').textContent = fmt(mc.value, 3);
-    $('hudConcPoint').textContent = '取最高：' + (mc.index + 1) + ' 号点';
+    if (isL2) {
+      // 场景 2：主显示 ppm（氯气），mg/m³ 作副标；名字点明是哪一层
+      var wi = row.worst;
+      var ppm = row.worstPpm;
+      var layer = wi == null ? worstLayerName(row.concPpm) : LAYER_NAME[wi];
+      $('hudConcLabel').textContent = '房间浓度（最差层 · ' + layer + '）';
+      $('hudConcUnit').textContent = 'ppm';
+      $('hudConc').textContent = fmt(ppm, 3);
+      var mg = row.conc[wi == null ? worstIndex(row.concPpm) : wi];
+      $('hudConcPoint').textContent =
+        fmt(mg, 2) + ' mg/m³ · 内控 ' + fmt(meta.thr_ctrl_ppm, 2) +
+        ' / STEL ' + fmt(meta.thr_stel_ppm, 1) + ' / IDLH ' + fmt(meta.thr_idlh_ppm, 0) + ' ppm';
+      renderLayers(row);
+    } else {
+      var mc = maxConc(row.conc);
+      $('hudConc').textContent = fmt(mc.value, 3);
+      $('hudConcPoint').textContent = '取最高：' + (mc.index + 1) + ' 号点';
+    }
 
     // 保持窗按 2 位小数显示：判据是 2.0 s，1 位小数会把 1.98 s 抹成「2.0」，
     // 读起来像「已经保持满 2 s 却没过」。
@@ -485,11 +558,27 @@
     $('sumExposure').textContent = fmt(summary.exposure_mg_s_m3, 1);
     if (meta.scene === 'leak2') {
       $('sumReboundLabel').textContent = '风机';
+      $('sumExposureLabel').textContent = '累计暴露（三层之和）';
       $('sumRebound').textContent = summary.fan_on ? '已启动' : '未启动';
+      $('sumPeakUnit').textContent = 'ppm（最差层）';
+      $('sumPeak').textContent = fmt(summary.worst_peak_ppm, 2);
+      if (summary.outcome === 'failed') {
+        // 终局失败：不显示「预算没用完」，只显示结论与建议
+        $('sumTime').textContent = '未完成（终局失败）';
+        $('sumTimeUnit').style.display = 'none';
+        $('sumTime').classList.add('fallback');
+      }
     } else {
       $('sumRebound').textContent = summary.rebound ? '有' : '无';
     }
     $('sumVerdict').textContent = summary.verdict;
+    var adv = $('sumAdvice');
+    if (summary.advice) {
+      adv.hidden = false;
+      adv.textContent = '建议：' + summary.advice;
+    } else {
+      adv.hidden = true;
+    }
     $('summaryOverlay').hidden = false;
   }
 
@@ -588,7 +677,17 @@
       })
       .then(function (json) {
         data = json; meta = json.meta; summary = json.summary; rows = json.rows;
-        if (meta.scene === 'leak2') document.body.classList.add('scene2');
+        if (meta.scene === 'leak2') {
+          document.body.classList.add('scene2');
+          $('timeNote').hidden = false;
+          $('timeNote').textContent =
+            '时间压缩 ×' + fmt(meta.time_scale, 0) + ' · 画面 ' +
+            fmt(rows.length / 60, 0) + ' s ≈ 现实 ' + fmt(rows.length / 6, 0) + ' s';
+          $('cfdNote').textContent =
+            '三层分区模型（低 0–0.8 m / 中 0.8–1.8 m / 高 1.8 m 以上），非 CFD，层间交换系数为标定占位';
+          $('cfdNote').title = meta.model_note;
+          buildLayers();
+        }
         $('metaChips').innerHTML =
           '<span>seed ' + meta.seed + '</span>' +
           '<span>' + rows.length + ' ticks</span>' +
@@ -612,6 +711,7 @@
   // 自检钩子（CDP 调用）
   window.__replay = {
     goTo: goTo,
+    rows: function () { return rows; },
     play: play,
     pause: pause,
     openSummary: openSummary,
