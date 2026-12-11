@@ -411,6 +411,574 @@ impl Phase {
     }
 }
 
+// ======================= 环境接口（给训练用的 reset / step） =======================
+//
+// 同一份物理只在这里跑一次：`run_full` 是「零残留动作」的特例（见文件末尾）。
+// 训练侧只需要 `HazardEnv::reset/step`，不碰判据代码。
+
+/// 残留动作维数：三个臂关节角增量（rad）+ 手轮开度增量（deg）。
+pub const RESIDUAL_DIM: usize = 4;
+
+/// 观测维数。逐位含义见 [`HazardEnv::observe`]。
+pub const OBS_DIM: usize = 40;
+
+/// 残留动作的物理上限（再乘网络输出的 [-1,1]）：
+/// 关节 ±0.05 rad/tick、手轮 ±1.0 °/tick。超出的部分直接裁掉。
+const RESIDUAL_JOINT_RAD: f64 = 0.05;
+const RESIDUAL_OPEN_DEG: f64 = 1.0;
+
+/// 一步的判定信息：训练也能看见「为什么没过」。
+#[derive(Debug, Clone, Copy)]
+pub struct StepInfo {
+    pub tick: u64,
+    pub ok_open: bool,
+    pub ok_flow: bool,
+    pub ok_conc: bool,
+    pub ok_safe: bool,
+    pub hold_ticks: u64,
+    pub done: bool,
+    /// 预算用完了还没判成。
+    pub exhausted: bool,
+    pub phase: &'static str,
+    pub openness_deg: f64,
+    pub flow: f64,
+    pub max_conc: f64,
+}
+
+pub struct StepOut {
+    pub obs: [f32; OBS_DIM],
+    /// 三项奖励：关度进展 + 浓度下降 + 终端（成功 +1 / 用完预算 -1）。
+    pub reward: f64,
+    pub done: bool,
+    pub info: StepInfo,
+    /// 这一帧的记录（页面、结算、验收都读它）。
+    pub row: TickRecord,
+}
+
+/// 危化切片的标准环境：`reset(seed)` 开始，`step(残留动作)` 推进一 tick（1/60 s）。
+pub struct HazardEnv {
+    cfg: HazardConfig,
+    sc: Scenario,
+    /// 档位作用前的配置与档位本身：`reset` 时要按新 seed 重新作用一次
+    /// （`compound` 的权重是「在当集权重上乘系数」，不能存结果）。
+    base_cfg: HazardConfig,
+    preset: Preset,
+    max_ticks: u64,
+    // 策略各段时长（tick），构造时算一次
+    approach_ticks: u64,
+    grip_ticks: u64,
+    turn_ticks: u64,
+    retract_ticks: u64,
+    home: [f64; 3],
+    // 状态
+    tick: u64,
+    arm: Arm,
+    prev_joints: [f64; 3],
+    openness: f64,
+    flow: f64,
+    conc: [f64; 3],
+    bind_travel: f64,
+    stall_ticks: u64,
+    recover_until: u64,
+    prev_open: f64,
+    turn_elapsed: u64,
+    hold_ticks: u64,
+    seen_all_ok: bool,
+    rebound: bool,
+    done_tick: Option<u64>,
+    exposure: f64,
+    peak: f64,
+    prev_max_conc: f64,
+    last_action: [f32; RESIDUAL_DIM],
+    // 上一帧的派生量（判据 / 观测）
+    ee: [f64; 3],
+    d_safe: f64,
+    d_wheel: f64,
+    ok_open: bool,
+    ok_flow: bool,
+    ok_conc: bool,
+    ok_safe: bool,
+    phase: Phase,
+}
+
+impl HazardEnv {
+    pub fn new(cfg: &HazardConfig, sc: &Scenario, max_ticks: u64) -> Self {
+        let approach_ticks = 120u64;
+        let grip_ticks = 24u64;
+        let turn_ticks = (((sc.open0_deg / sc.policy_slew_deg_s) * 60.0).ceil()
+            * sc.turn_window_scale)
+            .ceil() as u64
+            + 24;
+        let retract_ticks = 120u64;
+        let mut env = HazardEnv {
+            cfg: *cfg,
+            sc: *sc,
+            base_cfg: *cfg,
+            preset: Preset::Nominal,
+            max_ticks: max_ticks.clamp(1, MAX_TICKS),
+            approach_ticks,
+            grip_ticks,
+            turn_ticks,
+            retract_ticks,
+            home: [0.0; 3],
+            tick: 0,
+            arm: Arm {
+                yaw: 0.0,
+                shoulder: 1.1,
+                elbow: -0.9,
+                roll: 0.0,
+            },
+            prev_joints: [0.0, 1.1, -0.9],
+            openness: 0.0,
+            flow: 0.0,
+            conc: [0.0; 3],
+            bind_travel: 0.0,
+            stall_ticks: 0,
+            recover_until: 0,
+            prev_open: 0.0,
+            turn_elapsed: 0,
+            hold_ticks: 0,
+            seen_all_ok: false,
+            rebound: false,
+            done_tick: None,
+            exposure: 0.0,
+            peak: 0.0,
+            prev_max_conc: 0.0,
+            last_action: [0.0; RESIDUAL_DIM],
+            ee: [0.0; 3],
+            d_safe: 0.0,
+            d_wheel: 0.0,
+            ok_open: false,
+            ok_flow: false,
+            ok_conc: false,
+            ok_safe: false,
+            phase: Phase::Approach,
+        };
+        env.reset_with(*cfg, *sc);
+        env
+    }
+
+    /// 带档位构造：`reset(seed)` 会按新 seed 重新把档位作用一遍
+    ///（`compound` 的权重是「在当集权重上乘系数」，不能存结果）。
+    pub fn with_preset(cfg: &HazardConfig, sc: &Scenario, preset: Preset, max_ticks: u64) -> Self {
+        let mut env = Self::new(cfg, sc, max_ticks);
+        env.base_cfg = *cfg;
+        env.preset = preset;
+        let mut c = *cfg;
+        let mut s = *sc;
+        preset.apply(&mut c, &mut s);
+        env.reset_with(c, s);
+        env
+    }
+
+    /// 换 seed 重开；同一 seed + 同一动作序列 = 逐位相同的轨迹。
+    pub fn reset(&mut self, seed: u64) {
+        let mut cfg = self.base_cfg;
+        let mut sc = Scenario::from_seed(seed);
+        self.preset.apply(&mut cfg, &mut sc);
+        self.reset_with(cfg, sc);
+    }
+
+    fn reset_with(&mut self, cfg: HazardConfig, sc: Scenario) {
+        self.cfg = cfg;
+        self.sc = sc;
+        // 关阀窗口：卡涩档要把「卡住—松手—重抓」的时间也算进来
+        //（nominal 的 scale = 1.0，乘 1.0 再 ceil 是恒等）。
+        self.turn_ticks = (((self.sc.open0_deg / self.sc.policy_slew_deg_s) * 60.0).ceil()
+            * self.sc.turn_window_scale)
+            .ceil() as u64
+            + 24;
+        self.tick = 0;
+        self.arm = Arm {
+            yaw: 0.0,
+            shoulder: 1.1,
+            elbow: -0.9,
+            roll: 0.0,
+        };
+        self.prev_joints = [self.arm.yaw, self.arm.shoulder, self.arm.elbow];
+        self.home = self.arm.fk(&self.cfg);
+        self.openness = self.sc.open0_deg;
+        self.flow = self.cfg.q_rated * (self.openness / 90.0).clamp(0.0, 1.0);
+        // 开局先把泄漏源灌到稳态（与批跑一致）。
+        for i in 0..3 {
+            self.conc[i] = self.flow * self.cfg.c_source * self.sc.weights[i]
+                / self.cfg.room_volume
+                / self.cfg.decay_lambda;
+        }
+        self.bind_travel = 0.0;
+        self.stall_ticks = 0;
+        self.recover_until = 0;
+        self.prev_open = self.openness;
+        self.turn_elapsed = 0;
+        self.hold_ticks = 0;
+        self.seen_all_ok = false;
+        self.rebound = false;
+        self.done_tick = None;
+        self.exposure = 0.0;
+        self.peak = self.conc.iter().cloned().fold(0.0, f64::max);
+        self.prev_max_conc = self.peak;
+        self.last_action = [0.0; RESIDUAL_DIM];
+        self.phase = Phase::Approach;
+        self.judge();
+    }
+
+    pub fn tick(&self) -> u64 {
+        self.tick
+    }
+    pub fn max_ticks(&self) -> u64 {
+        self.max_ticks
+    }
+    pub fn done_tick(&self) -> Option<u64> {
+        self.done_tick
+    }
+    pub fn peak_conc(&self) -> f64 {
+        self.peak
+    }
+    pub fn exposure(&self) -> f64 {
+        self.exposure
+    }
+    pub fn hold_ticks(&self) -> u64 {
+        self.hold_ticks
+    }
+    pub fn rebound(&self) -> bool {
+        self.rebound
+    }
+    pub fn scenario(&self) -> &Scenario {
+        &self.sc
+    }
+    pub fn config(&self) -> &HazardConfig {
+        &self.cfg
+    }
+
+    /// 初始观测（reset 之后、第一步之前）。
+    pub fn observe(&self) -> [f32; OBS_DIM] {
+        let mut o = [0.0f32; OBS_DIM];
+        let sc = &self.sc;
+        let cfg = &self.cfg;
+        o[0] = self.arm.yaw as f32;
+        o[1] = self.arm.shoulder as f32;
+        o[2] = self.arm.elbow as f32;
+        o[3] = self.arm.roll as f32;
+        for i in 0..3 {
+            o[4 + i] = (o[i] - self.prev_joints[i] as f32) * 60.0; // 角速度（rad/s）
+        }
+        o[7] = (self.openness / 90.0) as f32;
+        o[8] = if matches!(self.phase, Phase::Grip | Phase::Turn) || self.ok_flow {
+            1.0
+        } else {
+            0.0
+        };
+        o[9] = (self.flow / cfg.q_rated) as f32;
+        for i in 0..3 {
+            o[10 + i] = (self.conc[i] / 10.0) as f32;
+        }
+        let mc = self.conc.iter().cloned().fold(0.0, f64::max);
+        o[13] = (mc / 10.0) as f32;
+        o[14] = (1.0 - self.tick as f64 / self.max_ticks as f64) as f32;
+        o[15..(15 + RESIDUAL_DIM)].copy_from_slice(&self.last_action[..RESIDUAL_DIM]);
+        o[19] = match self.phase {
+            Phase::Approach => 0.0,
+            Phase::Grip => 1.0 / 6.0,
+            Phase::Turn => 2.0 / 6.0,
+            Phase::Recover => 3.0 / 6.0,
+            Phase::Retract => 4.0 / 6.0,
+            Phase::Hold => 5.0 / 6.0,
+        };
+        o[20] = self.ok_open as u8 as f32;
+        o[21] = self.ok_flow as u8 as f32;
+        o[22] = self.ok_conc as u8 as f32;
+        o[23] = self.ok_safe as u8 as f32;
+        o[24] = (self.hold_ticks as f64 / HOLD_TICKS as f64) as f32;
+        o[25] = (self.d_safe / cfg.safe_radius) as f32;
+        o[26] = (self.d_wheel / cfg.safe_clearance) as f32;
+        // 手轮落后脚本目标多少（deg / 10）：这块是「该多快转」的直接信号。
+        let target_open =
+            (sc.open0_deg - sc.policy_slew_deg_s * self.turn_elapsed as f64 * DT).max(0.0);
+        o[27] = ((target_open - self.openness) / 10.0) as f32;
+        // 当前浓度按当前 λ 衰减到阈值还要多少秒（相对剩余预算）：>1 说明按现状来不及。
+        let remain = (self.max_ticks - self.tick) as f64 * DT;
+        let need = if mc > cfg.conc_tol && cfg.decay_lambda > 0.0 {
+            (mc / cfg.conc_tol).ln() / cfg.decay_lambda
+        } else {
+            0.0
+        };
+        o[28] = (need / remain.max(1e-6)) as f32;
+        o[29] = (self.exposure / 1000.0) as f32;
+        o[30] = (self.peak / 10.0) as f32;
+        o[31] = (self.tick as f64 / self.max_ticks as f64) as f32;
+        o[32] = (target_open / 90.0) as f32;
+        for i in 0..3 {
+            o[33 + i] = (self.conc[i] / cfg.conc_tol).min(4.0) as f32;
+        }
+        o[36] = if self.done_tick.is_some() { 1.0 } else { 0.0 };
+        o[37] = self.seen_all_ok as u8 as f32;
+        o[38] = (self.bind_travel / 15.0) as f32;
+        o[39] = (sc.turn_window_scale - 1.0) as f32;
+        o
+    }
+
+    fn phase_for(&self) -> Phase {
+        let t = self.tick;
+        if t < self.approach_ticks {
+            Phase::Approach
+        } else if t < self.approach_ticks + self.grip_ticks {
+            Phase::Grip
+        } else if t < self.approach_ticks + self.grip_ticks + self.turn_ticks {
+            if t < self.recover_until {
+                Phase::Recover
+            } else {
+                Phase::Turn
+            }
+        } else if t < self.approach_ticks + self.grip_ticks + self.turn_ticks + self.retract_ticks {
+            Phase::Retract
+        } else {
+            Phase::Hold
+        }
+    }
+
+    /// 脚本策略：只给目标（末端点、手轮目标角、抓不抓），不动状态。
+    fn script(&self, phase: Phase) -> ([f64; 3], f64, bool) {
+        let cfg = &self.cfg;
+        let sc = &self.sc;
+        match phase {
+            Phase::Approach | Phase::Grip => {
+                let p = rim_point(cfg, self.openness);
+                let t = (self.tick as f64 / self.approach_ticks as f64).clamp(0.0, 1.0);
+                (
+                    [
+                        self.home[0] + (p[0] - self.home[0]) * t,
+                        self.home[1] + (p[1] - self.home[1]) * t,
+                        self.home[2] + (p[2] - self.home[2]) * t,
+                    ],
+                    self.openness,
+                    phase == Phase::Grip,
+                )
+            }
+            Phase::Turn => {
+                let elapsed = self.turn_elapsed as f64;
+                let target_open = (sc.open0_deg - sc.policy_slew_deg_s * elapsed * DT).max(0.0);
+                (rim_point(cfg, target_open), target_open, true)
+            }
+            Phase::Recover => (rim_point(cfg, self.openness), self.openness, false),
+            Phase::Retract => {
+                let t = ((self.tick - self.approach_ticks - self.grip_ticks - self.turn_ticks)
+                    as f64
+                    / self.retract_ticks as f64)
+                    .clamp(0.0, 1.0);
+                let from = rim_point(cfg, 0.0);
+                (
+                    [
+                        from[0] + (cfg.safe_pos[0] - from[0]) * t,
+                        from[1] + (cfg.safe_pos[1] - from[1]) * t,
+                        from[2] + (cfg.safe_pos[2] - from[2]) * t,
+                    ],
+                    0.0,
+                    false,
+                )
+            }
+            Phase::Hold => (cfg.safe_pos, 0.0, false),
+        }
+    }
+
+    fn judge(&mut self) {
+        let cfg = &self.cfg;
+        self.ok_open = self.openness <= cfg.open_tol_deg;
+        self.ok_flow = self.flow <= cfg.flow_frac_tol * cfg.q_rated;
+        self.ok_conc = self.conc.iter().all(|c| *c <= cfg.conc_tol);
+        self.ok_safe = self.d_safe <= cfg.safe_radius && self.d_wheel >= cfg.safe_clearance;
+    }
+
+    /// 推进一 tick。残留动作 = 网络输出（已乘上限、裁过）；全零 = 纯脚本。
+    pub fn step(&mut self, residual: [f32; RESIDUAL_DIM]) -> StepOut {
+        let tick = self.tick;
+        let phase = self.phase_for();
+        let (target, wheel_target, gripping) = self.script(phase);
+        let open_before = self.openness;
+
+        // 手轮：脚本目标 + 残留开度增量，整段再按摩擦上限裁死。
+        let slew = 60.0 * DT * self.sc.friction;
+        let mut delta = (wheel_target - self.openness).clamp(-slew, slew);
+        let ro =
+            (residual[3] as f64 * RESIDUAL_OPEN_DEG).clamp(-RESIDUAL_OPEN_DEG, RESIDUAL_OPEN_DEG);
+        delta = (delta + ro).clamp(-slew, slew);
+        if gripping {
+            if delta < 0.0 && self.cfg.stiction_budget_deg.is_finite() {
+                let room = (self.cfg.stiction_budget_deg - self.bind_travel).max(0.0);
+                if -delta > room {
+                    delta = -room;
+                }
+                self.bind_travel += -delta;
+            }
+            self.openness += delta;
+        } else {
+            self.bind_travel = 0.0;
+        }
+        self.openness = self.openness.clamp(0.0, 90.0);
+        self.flow = self.cfg.q_rated * (self.openness / 90.0).clamp(0.0, 1.0);
+        for i in 0..3 {
+            let influx = self.flow * self.cfg.c_source * self.sc.weights[i] / self.cfg.room_volume;
+            self.conc[i] += (influx - self.cfg.decay_lambda * self.conc[i]) * DT;
+            self.conc[i] = self.conc[i].max(0.0);
+        }
+        if phase == Phase::Turn
+            && gripping
+            && (self.openness - self.prev_open).abs() < 1e-12
+            && wheel_target < self.openness - 0.5
+        {
+            self.stall_ticks += 1;
+            if self.stall_ticks >= 3 {
+                self.recover_until = tick + 40;
+                self.stall_ticks = 0;
+            }
+        } else if phase == Phase::Turn {
+            self.stall_ticks = 0;
+        }
+        if phase == Phase::Turn {
+            self.turn_elapsed += 1;
+        }
+        self.prev_open = self.openness;
+
+        // 臂：脚本 IK 解出来的姿态 + 残留偏移（三个关节角）。
+        self.prev_joints = [self.arm.yaw, self.arm.shoulder, self.arm.elbow];
+        let base = self.arm.solve(&self.cfg, target);
+        let mut j = [base.yaw, base.shoulder, base.elbow];
+        for i in 0..3 {
+            let r = (residual[i] as f64 * RESIDUAL_JOINT_RAD)
+                .clamp(-RESIDUAL_JOINT_RAD, RESIDUAL_JOINT_RAD);
+            j[i] += r;
+        }
+        self.arm.yaw = j[0];
+        self.arm.shoulder = j[1];
+        self.arm.elbow = j[2];
+        self.arm.roll = self.openness.to_radians();
+        self.ee = self.arm.fk(&self.cfg);
+        self.d_safe = dist(self.ee, self.cfg.safe_pos);
+        self.d_wheel = dist(self.ee, self.cfg.wheel_center);
+
+        self.exposure += (self.conc[0] + self.conc[1] + self.conc[2]) * DT;
+        let mc = self.conc.iter().cloned().fold(0.0, f64::max);
+        self.peak = self.peak.max(mc);
+
+        self.judge();
+        let all_ok = self.ok_open && self.ok_flow && self.ok_conc && self.ok_safe;
+        if self.done_tick.is_none() {
+            if all_ok {
+                self.seen_all_ok = true;
+                self.hold_ticks += 1;
+                if self.hold_ticks >= HOLD_TICKS {
+                    self.done_tick = Some(tick);
+                }
+            } else {
+                if self.seen_all_ok {
+                    self.rebound = true;
+                }
+                self.hold_ticks = 0;
+            }
+        }
+
+        let reason = if self.done_tick.is_some() {
+            "处置完成：四条同时成立并保持 2.0 s".to_string()
+        } else if all_ok && self.cfg.precise_hold {
+            format!(
+                "四条都满足，保持 {:.2}/{:.1} s（差 {} tick）",
+                self.hold_ticks as f64 * DT,
+                HOLD_TICKS as f64 * DT,
+                HOLD_TICKS - self.hold_ticks
+            )
+        } else if all_ok {
+            format!(
+                "四条都满足，保持 {:.1}/{:.1} s",
+                self.hold_ticks as f64 * DT,
+                HOLD_TICKS as f64 * DT
+            )
+        } else {
+            let probe = TickRecord {
+                tick,
+                t: tick as f64 * DT,
+                openness_deg: self.openness,
+                flow: self.flow,
+                conc: self.conc,
+                ee: self.ee,
+                arm: [self.arm.yaw, self.arm.shoulder, self.arm.elbow],
+                grip: gripping || matches!(phase, Phase::Turn),
+                d_safe: self.d_safe,
+                d_wheel: self.d_wheel,
+                hold_s: self.hold_ticks as f64 * DT,
+                ok_open: self.ok_open,
+                ok_flow: self.ok_flow,
+                ok_conc: self.ok_conc,
+                ok_safe: self.ok_safe,
+                done: false,
+                phase: phase.name(),
+                reason: String::new(),
+            };
+            probe.reason_of(&self.cfg)
+        };
+
+        let row = TickRecord {
+            tick,
+            t: tick as f64 * DT,
+            openness_deg: self.openness,
+            flow: self.flow,
+            conc: self.conc,
+            ee: self.ee,
+            arm: [self.arm.yaw, self.arm.shoulder, self.arm.elbow],
+            grip: gripping || matches!(phase, Phase::Turn),
+            d_safe: self.d_safe,
+            d_wheel: self.d_wheel,
+            hold_s: self.hold_ticks as f64 * DT,
+            ok_open: self.ok_open,
+            ok_flow: self.ok_flow,
+            ok_conc: self.ok_conc,
+            ok_safe: self.ok_safe,
+            done: self.done_tick.is_some(),
+            phase: phase.name(),
+            reason,
+        };
+
+        // ---- 三项奖励：关度进展 / 浓度下降 / 终端 ----
+        let exhausted = self.done_tick.is_none() && self.tick + 1 >= self.max_ticks;
+        let r_gate = 0.2 * (open_before - self.openness) / 90.0;
+        let r_air = 0.02 * ((self.prev_max_conc - mc) / self.cfg.conc_tol);
+        let r_end = if self.done_tick.is_some() {
+            1.0
+        } else if exhausted {
+            -1.0
+        } else {
+            0.0
+        };
+        let reward = r_gate + r_air + r_end;
+        self.prev_max_conc = mc;
+
+        self.tick += 1;
+        self.last_action = residual;
+        self.phase = phase;
+        let obs = self.observe();
+        let done = self.done_tick.is_some() || exhausted;
+
+        StepOut {
+            obs,
+            reward,
+            done,
+            info: StepInfo {
+                tick,
+                ok_open: self.ok_open,
+                ok_flow: self.ok_flow,
+                ok_conc: self.ok_conc,
+                ok_safe: self.ok_safe,
+                hold_ticks: self.hold_ticks,
+                done: self.done_tick.is_some(),
+                exhausted,
+                phase: phase.name(),
+                openness_deg: self.openness,
+                flow: self.flow,
+                max_conc: mc,
+            },
+            row,
+        }
+    }
+}
+
 /// 跑一集（默认 90 s 预算）。返回的记录是唯一事实来源：页面、结算、验收都读它。
 pub fn run(cfg: &HazardConfig, sc: &Scenario) -> Episode {
     run_with_budget(cfg, sc, MAX_TICKS)
@@ -428,247 +996,50 @@ pub fn run_with_budget(cfg: &HazardConfig, sc: &Scenario, max_ticks: u64) -> Epi
 /// 跑 `tail_ticks` 个 tick（策略停在安全位、阀自锁），测试就能逐帧检查四条
 /// 是否还成立、浓度是否回升。`tail_ticks = 0` 时与 `run_with_budget` 逐字节相同。
 pub fn run_full(cfg: &HazardConfig, sc: &Scenario, max_ticks: u64, tail_ticks: u64) -> Episode {
-    let mut arm = Arm {
-        yaw: 0.0,
-        shoulder: 1.1,
-        elbow: -0.9,
-        roll: 0.0,
-    };
-    let home = arm.fk(cfg);
-    let mut openness = sc.open0_deg;
-    let mut flow = cfg.q_rated * (openness / 90.0).clamp(0.0, 1.0);
-    // 开局先把泄漏源灌到稳态：这样第一帧 HUD 就有读数（也符合「已经泄漏了一会儿」）。
-    let mut conc = [0.0f64; 3];
-    for i in 0..3 {
-        conc[i] = flow * cfg.c_source * sc.weights[i] / cfg.room_volume / cfg.decay_lambda;
-    }
-    let max_ticks = max_ticks.clamp(1, MAX_TICKS);
-    let mut rows = Vec::with_capacity(max_ticks as usize);
-    let mut exposure = 0.0;
-    let mut peak: f64 = conc.iter().cloned().fold(0.0, f64::max);
-    let mut hold_ticks = 0u64;
-    let mut done_tick = None;
-    let mut seen_all_ok = false;
-    let mut rebound = false;
-    // 卡涩档的状态：本抓握已经拧了多少度、憋住多久、松手到哪一 tick
-    let mut bind_travel = 0.0f64;
-    let mut stall_ticks = 0u64;
-    let mut recover_until = 0u64;
-    let mut prev_open = openness;
-    // 关阀窗口里「真正在拧」的 tick 数：松手的那几帧不推进时间表，
-    // 所以卡涩档的每一轮重抓都要真花时间（nominal 没有松手帧，二者恒等）。
-    let mut turn_elapsed = 0u64;
+    run_full_with(cfg, sc, max_ticks, tail_ticks, None)
+}
 
-    // 策略各段的时长（tick）。关阀速率由手轮摩擦折减——策略给的是目标角，
-    // 真正的开度按 `slew` 追，抓不紧就慢一点。
-    let approach_ticks = 120u64;
-    let grip_ticks = 24u64;
-    // +24 tick 的「贴底」：目标角压到 0 之后还要几帧才真的落到底（一阶跟随
-    // 不是瞬移），不补这段就停在 0.2° 上——判据过得去，但画面不诚实。
-    // 卡涩档要把「卡住—松手—重抓」的时间也算进窗口（nominal 的 scale = 1.0，
-    // 乘 1.0 再 ceil 是恒等，所以 nominal 的窗口与加档位之前逐 tick 相同）。
-    let turn_ticks = (((sc.open0_deg / sc.policy_slew_deg_s) * 60.0).ceil() * sc.turn_window_scale)
-        .ceil() as u64
-        + 24;
-    let retract_ticks = 120u64;
-
-    for tick in 0..max_ticks {
-        let phase = if tick < approach_ticks {
-            Phase::Approach
-        } else if tick < approach_ticks + grip_ticks {
-            Phase::Grip
-        } else if tick < approach_ticks + grip_ticks + turn_ticks {
-            if tick < recover_until {
-                Phase::Recover
-            } else {
-                Phase::Turn
-            }
-        } else if tick < approach_ticks + grip_ticks + turn_ticks + retract_ticks {
-            Phase::Retract
-        } else {
-            Phase::Hold
+/// 同上，但可以挂一份残差策略。`None` 与 `run_full` 逐字节等价。
+pub fn run_full_with(
+    cfg: &HazardConfig,
+    sc: &Scenario,
+    max_ticks: u64,
+    tail_ticks: u64,
+    policy: Option<&crate::hazard_policy::ResidualPolicy>,
+) -> Episode {
+    // 批跑 = 「残留动作恒为零」的一次 rollout：物理只在 `HazardEnv::step` 里有一份。
+    let mut env = HazardEnv::new(cfg, sc, max_ticks);
+    let budget = env.max_ticks();
+    let mut obs = env.observe();
+    let mut rows: Vec<TickRecord> = Vec::with_capacity(budget as usize);
+    while env.tick() < budget {
+        let act = match policy {
+            Some(p) => p.act(&obs),
+            None => [0.0; RESIDUAL_DIM],
         };
-
-        // ---- 策略：只给目标，不动状态 ----
-        let (target, wheel_target, gripping) = match phase {
-            Phase::Approach | Phase::Grip => {
-                let p = rim_point(cfg, openness);
-                let t = (tick as f64 / approach_ticks as f64).clamp(0.0, 1.0);
-                let lerp = [
-                    home[0] + (p[0] - home[0]) * t,
-                    home[1] + (p[1] - home[1]) * t,
-                    home[2] + (p[2] - home[2]) * t,
-                ];
-                (lerp, openness, phase == Phase::Grip)
-            }
-            Phase::Turn => {
-                // 每 tick 把「目标开度」按速率往下压，手轮跟着走。
-                let elapsed = turn_elapsed as f64;
-                let target_open = (sc.open0_deg - sc.policy_slew_deg_s * elapsed * DT).max(0.0);
-                (rim_point(cfg, target_open), target_open, true)
-            }
-            Phase::Recover => {
-                // 松手：抓在同一个轮辐位置，不再给关闭指令（阀杆自锁，轮不动）。
-                (rim_point(cfg, openness), openness, false)
-            }
-            Phase::Retract => {
-                let t = ((tick - approach_ticks - grip_ticks - turn_ticks) as f64
-                    / retract_ticks as f64)
-                    .clamp(0.0, 1.0);
-                let from = rim_point(cfg, 0.0);
-                (
-                    [
-                        from[0] + (cfg.safe_pos[0] - from[0]) * t,
-                        from[1] + (cfg.safe_pos[1] - from[1]) * t,
-                        from[2] + (cfg.safe_pos[2] - from[2]) * t,
-                    ],
-                    0.0,
-                    false,
-                )
-            }
-            Phase::Hold => (cfg.safe_pos, 0.0, false),
-        };
-
-        // ---- 物理：手轮 / 泄漏 / 浓度（一阶，全确定性）----
-        if gripping {
-            // 抓住时手轮一阶跟随目标角，速率被摩擦折减（阀杆自锁：不抓就不动）。
-            let slew = 60.0 * DT * sc.friction; // 每 tick 最大转角（deg）
-            let mut delta = (wheel_target - openness).clamp(-slew, slew);
-            if delta < 0.0 && cfg.stiction_budget_deg.is_finite() {
-                // 锈死的阀杆：一次抓握只能拧这么多，超出就憋住，等松手重抓。
-                let room = (cfg.stiction_budget_deg - bind_travel).max(0.0);
-                if -delta > room {
-                    delta = -room;
-                }
-                bind_travel += -delta;
-            }
-            openness += delta;
-        } else {
-            // 松手即卸力：抓握行程清零（这就是「松手重抓」能接着关的原因）。
-            bind_travel = 0.0;
-        }
-        openness = openness.clamp(0.0, 90.0);
-        flow = cfg.q_rated * (openness / 90.0).clamp(0.0, 1.0);
-        for i in 0..3 {
-            let influx = flow * cfg.c_source * sc.weights[i] / cfg.room_volume;
-            conc[i] += (influx - cfg.decay_lambda * conc[i]) * DT;
-            conc[i] = conc[i].max(0.0);
-        }
-        // 卡涩档：抓着、给了关闭指令、轮却不动 → 憋住了，松手重抓。
-        if phase == Phase::Turn
-            && gripping
-            && (openness - prev_open).abs() < 1e-12
-            && wheel_target < openness - 0.5
-        {
-            stall_ticks += 1;
-            if stall_ticks >= 3 {
-                recover_until = tick + 40;
-                stall_ticks = 0;
-            }
-        } else if phase == Phase::Turn {
-            stall_ticks = 0;
-        }
-        if phase == Phase::Turn {
-            turn_elapsed += 1;
-        }
-        prev_open = openness;
-
-        arm = arm.solve(cfg, target);
-        arm.roll = openness.to_radians();
-        let ee = arm.fk(cfg);
-        let d_safe = dist(ee, cfg.safe_pos);
-        let d_wheel = dist(ee, cfg.wheel_center);
-
-        exposure += (conc[0] + conc[1] + conc[2]) * DT;
-        peak = peak.max(conc.iter().cloned().fold(0.0, f64::max));
-
-        // ---- 判据：只读状态量 ----
-        let ok_open = openness <= cfg.open_tol_deg;
-        let ok_flow = flow <= cfg.flow_frac_tol * cfg.q_rated;
-        let ok_conc = conc.iter().all(|c| *c <= cfg.conc_tol);
-        let ok_safe = d_safe <= cfg.safe_radius && d_wheel >= cfg.safe_clearance;
-        let all_ok = ok_open && ok_flow && ok_conc && ok_safe;
-
-        if done_tick.is_none() {
-            if all_ok {
-                seen_all_ok = true;
-                hold_ticks += 1;
-                if hold_ticks >= HOLD_TICKS {
-                    done_tick = Some(tick);
-                }
-            } else {
-                if seen_all_ok {
-                    rebound = true;
-                }
-                hold_ticks = 0;
-            }
-        }
-
-        let mut rec = TickRecord {
-            tick,
-            t: tick as f64 * DT,
-            openness_deg: openness,
-            flow,
-            conc,
-            ee,
-            arm: [arm.yaw, arm.shoulder, arm.elbow],
-            grip: gripping || matches!(phase, Phase::Turn),
-            d_safe,
-            d_wheel,
-            hold_s: hold_ticks as f64 * DT,
-            ok_open,
-            ok_flow,
-            ok_conc,
-            ok_safe,
-            done: done_tick.is_some(),
-            phase: phase.name(),
-            reason: String::new(),
-        };
-        rec.reason = if done_tick.is_some() {
-            "处置完成：四条同时成立并保持 2.0 s".to_string()
-        } else if all_ok && cfg.precise_hold {
-            format!(
-                "四条都满足，保持 {:.2}/{:.1} s（差 {} tick）",
-                rec.hold_s,
-                HOLD_TICKS as f64 * DT,
-                HOLD_TICKS - hold_ticks
-            )
-        } else if all_ok {
-            format!(
-                "四条都满足，保持 {:.1}/{:.1} s",
-                rec.hold_s,
-                HOLD_TICKS as f64 * DT
-            )
-        } else {
-            rec.reason_of(cfg)
-        };
-        rows.push(rec);
-
-        if let Some(d) = done_tick {
-            if tick >= d + tail_ticks {
+        let out = env.step(act);
+        obs = out.obs;
+        rows.push(out.row);
+        if let Some(d) = env.done_tick() {
+            if rows.last().unwrap().tick >= d + tail_ticks {
                 break;
             }
         }
     }
-
-    let verdict = match done_tick {
+    let verdict = match env.done_tick() {
         Some(t) => format!("处置完成 @ {:.1} s（tick {t}）", t as f64 * DT),
-        None => {
-            let last = rows.last().unwrap();
-            format!(
-                "{:.0} s 预算内未完成：{}",
-                max_ticks as f64 * DT,
-                last.reason
-            )
-        }
+        None => format!(
+            "{:.0} s 预算内未完成：{}",
+            budget as f64 * DT,
+            rows.last().map(|r| r.reason.as_str()).unwrap_or("")
+        ),
     };
-
     Episode {
         rows,
-        done_tick,
-        peak_conc: peak,
-        exposure,
-        rebound,
+        done_tick: env.done_tick(),
+        peak_conc: env.peak_conc(),
+        exposure: env.exposure(),
+        rebound: env.rebound(),
         verdict,
     }
 }
@@ -906,6 +1277,49 @@ mod tests {
             .find(|r| r.openness_deg > 40.0 && r.openness_deg < 50.0)
             .expect("有半开时刻");
         assert!(mid.reason.contains("阀开度"), "{}", mid.reason);
+    }
+
+    /// 同一 seed + 同一动作序列 = 逐位相同（obs 位模式与整行 JSON 都比）。
+    #[test]
+    fn env_deterministic_given_seed_and_actions() {
+        let cfg = HazardConfig::default();
+        let sc = Scenario::from_seed(0);
+        let mut a = HazardEnv::with_preset(&cfg, &sc, Preset::Marginal, 1200);
+        let mut b = HazardEnv::with_preset(&cfg, &sc, Preset::Marginal, 1200);
+        a.reset(998);
+        b.reset(998);
+        let mut oa;
+        let mut ob;
+        for i in 0..1200u32 {
+            let t = i as f32;
+            let act = [
+                (t * 0.37).sin() * 0.9,
+                (t * 0.11).cos() * 0.7,
+                (t * 0.05).sin() * 0.5,
+                (t * 0.03).cos() * 0.8,
+            ];
+            let ra = a.step(act);
+            let rb = b.step(act);
+            assert_eq!(
+                row_json(&ra.row),
+                row_json(&rb.row),
+                "第 {i} tick 的轨迹行不一致"
+            );
+            oa = ra.obs;
+            ob = rb.obs;
+            for k in 0..OBS_DIM {
+                assert_eq!(
+                    oa[k].to_bits(),
+                    ob[k].to_bits(),
+                    "第 {i} tick 的 obs[{k}] 不一致"
+                );
+            }
+            if ra.done {
+                break;
+            }
+        }
+        assert_eq!(a.done_tick(), b.done_tick());
+        assert_eq!(a.peak_conc().to_bits(), b.peak_conc().to_bits());
     }
 
     #[test]

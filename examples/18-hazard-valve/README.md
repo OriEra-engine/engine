@@ -40,6 +40,9 @@ python3 -m http.server 8031       # 起本地静态服务
 `data/trace.json` 已随仓库提交（seed 7），所以**不起 cargo 也能直接看页面**；
 `./run.sh <seed>` 换一集重新生成。
 
+`?policy=trained` 切到同一 seed 的残差策略记录（`data/trace-trained.json`，由
+`hazard_valve --preset marginal --policy data/policy.json` 产出）；页头「脚本 / 残差」两个胶囊就是切换。
+
 ## 分层：模型 / 判据在 Rust，页面只回放
 
 | 层 | 位置 | 干什么 |
