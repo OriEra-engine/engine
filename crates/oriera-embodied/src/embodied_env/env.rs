@@ -1355,6 +1355,26 @@ impl TableTopEnv {
         self.goal
     }
 
+    /// 出生点是否已经在目标区内——**退化滤器的物理判据**（课程集口径）。
+    ///
+    /// 与 `tasks::obj_in_zone` 同一个公式（3D 中心距 `< goal_xz_tol` 且物体
+    /// 高度在 `goal_y_min..goal_y_max` 带内），只是输入换成「reset 之后、
+    /// 还没执行任何动作」的那一帧：它回答的是「这一集出生就解完了吗」，
+    /// 不是「这一集成功了吗」。真正的成功判据仍在 `tasks.rs`，此处不参与。
+    ///
+    /// 为什么不用步数：`step < 5` 与判据版本耦合——`@v2` 最早也要等静止窗
+    /// 满（spawn-in-goal 的 seed 它到 step 19 才成立），同一个种子在 `@v1`
+    /// 下被剔除、在 `@v2` 下被当成功收下，课程集会静默换集。
+    pub fn spawn_in_goal_zone(&self) -> bool {
+        let p = &self.task_params;
+        let o = self.cube_pos();
+        let d = ((o[0] - self.goal[0]).powi(2)
+            + (o[1] - self.goal[1]).powi(2)
+            + (o[2] - self.goal[2]).powi(2))
+        .sqrt();
+        d < p.goal_xz_tol && o[1] > p.goal_y_min && o[1] < p.goal_y_max
+    }
+
     /// Whether the gripper currently holds the cube.
     pub fn holding(&self) -> bool {
         self.was_holding
@@ -1568,6 +1588,34 @@ mod tests {
         let mut e = TableTopEnv::new();
         e.task = task;
         e
+    }
+
+    /// 退化滤器换成物理判据（迁移前置项 1）的钉子：`spawn_in_goal_zone()`
+    /// 只看「reset 那一帧物体是否已在区内」，因此它必须
+    /// (a) 在已知的 spawn-in-goal 种子上为真——这正是 `step < 5` 规则意外
+    ///     放行的那一个（`@v2` 下它到 step 19 才成功）；
+    /// (b) 在课程集上的正常种子上为假——否则 v1 的 12 集会整批被重抽。
+    #[test]
+    fn spawn_in_goal_zone_is_physical_not_step_budget() {
+        let mut env = env_with_task(TaskKind::PickPlace);
+        for seed in [1000u64, 66538, 66541, 66546, 66548] {
+            env.reset(seed);
+            assert!(
+                !env.spawn_in_goal_zone(),
+                "seed {seed} 出生在区外，必须留在课程集里"
+            );
+        }
+        env.reset(1001);
+        assert!(
+            env.spawn_in_goal_zone(),
+            "seed 1001 出生即在区内：退化判据必须认出来，与判据版本无关"
+        );
+        // 判据版本换掉不该影响这个事实（同一份出生帧）。
+        let _ = env.set_task_id("pick_place@v2");
+        env.reset(1001);
+        assert!(env.spawn_in_goal_zone(), "@v2 下同一个种子同样出生在区内");
+        env.reset(1000);
+        assert!(!env.spawn_in_goal_zone(), "@v2 下 seed 1000 同样在区外");
     }
 
     #[test]
