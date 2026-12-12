@@ -7,20 +7,69 @@
 
 ```bash
 cargo test --workspace                     # 单元测试（含 ECS 10k 冒烟）
-cargo bench -p oriera-ecs                  # criterion 基准：spawn_10k / query_10k
+cargo bench -p oriera-ecs                  # criterion 基准：spawn_10k / query_10k（CI 里 report-only 跑一遍）
+cargo bench -p oriera-splat                # 高斯泼溅 CPU 内核（本地跑）
+
+# 帧预算探针（CI 唯一跑得动的「一帧多少毫秒」实测）：
+cargo run --release -p oriera-agent --example frame_budget \
+  --features "rigid3d,spec,cam" -- --task pick_place --frames 200
+# --json 出机器可读结果；--enforce --budget-ms 11.11 时俯视整帧 p95 超预算即红
 ```
 
-## 当前参考数据（2026-10-15，架构整理分支）
+`frame-budget` CI job（200 帧、release、90fps 预算当闸）与 `bench` job（ECS
+criterion report-only）都会在 PR 上跑；其余 criterion 基准只在本地跑。
 
-criterion `spawn_10k` / `query_10k`（Windows / stable Rust）：
+## 当前参考数据（2026-11-30，帧预算探针）
 
-| 基准 | 结果 |
-|---|---|
-| spawn_10k（spawn + 双组件插入） | 见 `cargo bench` 输出，量级：单帧毫秒级 |
-| query_10k（Position×Velocity join 计数） | 同上 |
+机器：Intel i5-10200H（4C/8T，2.40 GHz）/ Windows / rustc 1.99.0 msvc-local /
+release / 200 帧（warmup 20）/ 零动作固定负载。单位 ms，nearest-rank：
 
-> 数字随机器差异很大，以自己跑出来的为准；这里只锁方法和量级。
-> CI 不跑 bench（criterion 只在本地跑），防止慢机器污染记录。
+| 阶段 | p50 | p95 | max |
+|---|---|---|---|
+| 物理步进（L6） | 0.2831 | 0.7211 | 1.2732 |
+| 俯视 168×168 软光栅 | 0.0578 | 0.1099 | 0.3183 |
+| 俯视 RGB PNG 编码 | 0.0340 | 0.0788 | 0.1133 |
+| `scene_view` 场景装配 | 0.0020 | 0.0056 | 0.0270 |
+| 640×480 RGB+depth 针孔（软光栅） | 20.9463 | 30.3663 | 60.4717 |
+| **俯视整帧**（步进+光栅+PNG） | 0.3796 | **0.8780** | 1.4128 |
+| 640×480 整帧（步进+装配+RGBD） | 21.2689 | 30.7038 | 60.7108 |
+
+## CI 基线（2026-11-30，ubuntu-latest / release / 200 帧）
+
+同一探针在 PR 的 `frame-budget` job 上跑（与上面不是同一台机器，别混着比）：
+
+| 阶段 | p50 | p95 | max |
+|---|---|---|---|
+| 物理步进（L6） | 0.1511 | 0.1780 | 0.2622 |
+| 俯视 168×168 软光栅 | 0.0340 | 0.0447 | 0.0819 |
+| 俯视 RGB PNG 编码 | 0.0358 | 0.0467 | 0.0585 |
+| `scene_view` 装配 | 0.0006 | 0.0009 | 0.0015 |
+| 640×480 RGB+depth 针孔 | 17.0811 | 17.5173 | 22.9329 |
+| **俯视整帧** | 0.2216 | **0.2528** | 0.3998 |
+| 640×480 整帧 | 17.2351 | 17.6744 | 23.1960 |
+
+CI 上俯视整帧 p95 0.25 ms，离 11.11 ms 的闸有 40× 余量——闸门防的是数量级
+回归，不是细粒度性能漂移；细粒度对比用 artifact 里的 `frame-budget.json`。
+
+结论（同一份数据，分开说）：
+
+- 俯视整帧 p95 **0.88 ms**（本机）/ **0.25 ms**（CI），在 90fps（11.11 ms）
+  预算内，也远低于 60fps；
+- L6 物理 p95 **0.72 ms**，在 `manifests/L6-subsys.yaml` 的 1.5 ms p99 预算内；
+- 640×480 RGB+depth 的**软光栅**整帧 p95 **30.7 ms**（≈33 fps），到不了 90fps。
+  这不是 bug，是软光栅的物理上限：AR 90fps 必须走 GPU（wgpu）路径，
+  与 #152（render-wgpu 相机+深度）、#91（WebGPU 白屏）是同一条线；
+- 本探针**不含 GPU 渲染**，上面的数字不能当 90fps 达标证明，只证明 CPU
+  参考路径的账算得过来、且回归有闸。
+
+## 历史记录（2026-10-15，架构整理分支）
+
+criterion `spawn_10k` / `query_10k` 当时只记了方法没留数字（表中「量级：单帧
+毫秒级」是占位，不是实测）。这一段保留原样作为教训：**没有数字的基准等于没跑**。
+现在 ECS bench 在 CI 里 report-only，本地要看数就 `cargo bench -p oriera-ecs`。
+
+> 数字随机器差异很大，以自己跑出来的为准；这里锁口径（release、固定动作、
+> nearest-rank p95）、锁机器、锁日期。
 
 ## 预算出处（书 T3 §3.5 + 附录 C）
 
@@ -39,6 +88,7 @@ criterion `spawn_10k` / `query_10k`（Windows / stable Rust）：
 ```markdown
 ## YYYY-MM-DD <机器/工具链>
 
+- frame_budget（200 帧）：俯视整帧 p95 = x ms；640×480 RGBD p95 = y ms
 - spawn_10k: <时间>
 - query_10k: <时间>
 ```

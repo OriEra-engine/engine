@@ -1,6 +1,7 @@
 # 路线图 / Roadmap
 
 对齐系统论三阶段演化，按年滚动更新。最近 12 个月细颗粒度，更远只列方向。
+底层法则（发展路径 / 自进化 / 可复现测评）见 [docs/FOUNDATION.md](docs/FOUNDATION.md)：立项与验收受其约束。
 
 ## 阶段一：AR 适配完备期（2026 Q4 – 2028）
 
@@ -16,6 +17,12 @@
 - [x] L8 骨架提前落地：GenerationProvider 边界 + Mock + 校验 + L4 热替换（ADR 0003，2028 管线做深）
 - [x] L5 高斯泼溅 CPU 参考内核提前落地：`oriera-splat` + L4 `ply` 解码（实验性，EWA + SH DC，非实时；GPU 路径随 L5 Render Graph / #152，见 docs/STABILITY.md）
 - [x] P0-5 确定性验证扩面：物理轨迹金样（`oriera-subsys/tests/physics_golden.rs`，rigid3d 检查点指纹 + 末端位姿 1e-5）与 AI 行为金样（`oriera-agent/tests/goal_behavior_golden.rs`，GoalSystem 完成/受挫/记忆三路径）入 CI（2026-11-13，战略路线图 P0-5 判据）
+- [x] 数据集交付纵切：确定性 bundle（`scripts/episode_bundle.py`）+ 零依赖第三方校验（`scripts/verify_episode_bundle.py`，raw 16 / converted 18 项含引擎 MANIFEST 复算与 `core_digest`）+ CI 三连门（打包校验 / 换进程复采 core_digest 相等 / 篡改必红），见 `docs/EPISODE-DELIVERY.md`（2026-11-30）
+- [x] 语义场景层 `oriera.scene/1`：运行时状态 → 稳定 id 节点 + `on`/`in`/`holds`/`can_reach`/`near` 关系 + 可供性，整数微米 + house 折叠摘要；`--scene-graph` 每集落 initial/final 两帧，CI 断两跑逐集摘要相同，见 `docs/SEMANTIC-SCENE.md`（2026-11-30）
+- [x] 帧预算探针入 CI：`frame_budget` 分项测物理/俯视光栅/PNG/640×480 RGBD，p50-p95-max 进 `docs/PERF.md`，90fps 预算当闸；实测俯视整帧 p95 0.88 ms 在预算内、640×480 软光栅 p95 30.7 ms 到不了 90fps（GPU 路径是硬前提，见 #152/#91）
+- [x] 推理回放包 `oriera.replay-bundle/1`：全量调用文本 + 双指纹 + 状态检查点 + 链式摘要；`replay_bundle` 示例一键导出，零依赖 `verify_replay_bundle.py` 离线重算，CI 双跑逐字节 + 两处篡改必红；见 `docs/AUDITABILITY.md`（2026-11-30）
+- [x] Run ledger `oriera.run-ledger/1`：`InferSystem` 执行序命令日志（预算延迟后真实帧）+ `infer_seed` + 逐帧 `state_hash`；`run_ledger` 示例录制/回放，首帧分歧点名，CI 双跑逐字节 + 三处篡改必红；见 `docs/rfcs/0003-run-ledger.md`（2026-11-30）
+- [x] L2 种子化随机源：`Scheduler::with_rng` + `FrameCtx::rng`（SplitMix64，抽序=系统注册顺序，`fork` 独立子流）；同 seed 两次离线运行逐帧哈希/逐次抽取一致，不消费随机的系统不受 seed 影响，CI 静态拒绝系统随机直调；见 `docs/rfcs/0004-seeded-rng.md`（2026-11-30）
 - [ ] 01-hello-triangle 升级为 wgpu 原生窗口（不只是网页版）
 
 ### 2027 H1（v0.2 – v0.4）
