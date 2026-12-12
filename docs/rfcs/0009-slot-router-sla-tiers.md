@@ -1,9 +1,10 @@
-# RFC 0003 — 任务槽位路由 + 服务等级分级：把"等模型的时间"接进帧预算
+# RFC 0009 — 任务槽位路由 + 服务等级分级：把"等模型的时间"接进帧预算
 
 - 状态 / Status: **v0 已落地 / Landed v0**；**v1-a 已落地**（同步等待帧级计量）；**v1-b-1 已落地**（异步等待计量与分桶）；**v1-b-2 决策层已落地**（纯函数选链 + 档位重试口径，未接调用路径）；b-2 包装层接线（注册表 / 包 FallbackProvider / deadline 截断）、v2 成本/隐私闸待评审
 - 影响契约 / Contract: 新增 `oriera.infer.route.v1`（纯数据 schema）；`oriera.infer.provider.v1` **不动**
 - 性质 / Nature: 能力补全（路由分级 + 时延反馈 + 成本闸），非破坏
 - 关联 / See also: RFC 0002（注册表与槽位路由表：本 RFC 只补它没定的"分级与计量"）、`docs/BENCH-CONTRACT.md`（分段计时口径）、`docs/COMPUTE-BUDGET.md`
+- 编号说明: 草稿期与评论期 issue #216 称本篇为 RFC 0003；0003 已由 [run-ledger](0003-run-ledger.md) 落盘占用，本篇按 RFC 0006 决议 3 取预留号 **0009**（0007 渲染持久路径 #207、0008 窗口与交换链 #217）
 
 ---
 
