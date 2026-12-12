@@ -1,4 +1,4 @@
-//! RFC 0003 v1-b-2 步 B — 装配期候选快照构建（纯函数）。
+//! RFC 0009 v1-b-2 步 B — 装配期候选快照构建（纯函数）。
 //!
 //! 职责：把运行期的**熔断健康快照**（[`FallbackProvider::health_report`] 的
 //! 输出）与**preset 声明表**（[`PROVIDER_PRESETS`]）合成 `resolve` 要吃的

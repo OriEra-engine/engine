@@ -1,4 +1,4 @@
-//! RFC 0003 v1-b-2 步 A — 装配期 provider 注册表（id → 实例 + 声明视图）。
+//! RFC 0009 v1-b-2 步 A — 装配期 provider 注册表（id → 实例 + 声明视图）。
 //!
 //! 本模块只做**装配期只读索引**：把装配层已经构造好的 provider 实例按
 //! preset id 登记，附该行 preset 表声明的 [`local`](ProviderPreset::local) /
