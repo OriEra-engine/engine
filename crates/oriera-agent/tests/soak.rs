@@ -319,6 +319,7 @@ fn frame_context_is_monotonic_over_long_run() {
             dt: 1.0 / 60.0,
             now: Timestamp(i as u64 * 16_667),
             grants: Grants::EMPTY,
+            rng: None,
         };
         assert!(ctx.frame.0 >= last_frame);
         assert!(ctx.now.0 >= last_now);
