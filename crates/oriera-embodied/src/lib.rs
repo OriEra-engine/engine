@@ -31,6 +31,7 @@
 //!
 //! [`oriera-wasm`]: https://docs.rs/oriera-wasm
 
+pub mod chlorine_room;
 #[cfg(feature = "rigid3d")]
 pub mod embodied_env;
 /// Versioned evaluation protocols (M0b P-1): `course@v1` / `paper@v1`

@@ -428,13 +428,25 @@ pub fn build(scene: &str, preset: &str) -> Result<Box<dyn SceneEnv>, String> {
             })?;
             Ok(Box::new(crate::leak2::Leak2Scene::new(p)))
         }
-        other => Err(format!("没有场景 {other}（只有 hazard / leak2）")),
+        "chlorine-room" => {
+            let p = crate::chlorine_room::Preset3::parse(preset).ok_or_else(|| {
+                format!("场景 chlorine-room 认识 sealed|abort|proceed|timeout，收到 {preset}")
+            })?;
+            Ok(Box::new(crate::chlorine_room::ChlorineScene::new(p)))
+        }
+        other => Err(format!(
+            "没有场景 {other}（只有 hazard / leak2 / chlorine-room）"
+        )),
     }
 }
 
 /// 所有场景的规格，`env list` 直接打这个。
 pub fn all_specs() -> Vec<&'static SceneSpec> {
-    vec![&HAZARD_SPEC, &crate::leak2::LEAK2_SPEC]
+    vec![
+        &HAZARD_SPEC,
+        &crate::leak2::LEAK2_SPEC,
+        &crate::chlorine_room::CHLORINE_SPEC,
+    ]
 }
 
 /// `env list` 的人类可读输出。
@@ -491,12 +503,14 @@ mod tests {
     }
 
     #[test]
-    fn registry_lists_both_scenes() {
+    fn registry_lists_all_scenes() {
         let ids: Vec<&str> = all_specs().iter().map(|s| s.id).collect();
-        assert_eq!(ids, vec!["hazard", "leak2"]);
+        assert_eq!(ids, vec!["hazard", "leak2", "chlorine-room"]);
         assert!(build("hazard", "nominal").is_ok());
         assert!(build("leak2", "normal").is_ok());
         assert!(build("leak2", "nominal").is_err());
+        assert!(build("chlorine-room", "abort").is_ok());
+        assert!(build("chlorine-room", "normal").is_err());
         assert!(build("nope", "normal").is_err());
     }
 
