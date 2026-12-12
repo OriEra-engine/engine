@@ -1,7 +1,7 @@
 //! L5 实例化合批(feature `instancing`,默认关)——真实场景批次 WP4。
 //!
 //! CPU 合批规划器:把一列(已剔除的)场景实例按 (mesh, material) 分组,
-//! 产出 [`crate::scene::DrawBatch`] 列表。这是 GPU 侧 `DrawList`(RFC 0004
+//! 产出 [`crate::scene::DrawBatch`] 列表。这是 GPU 侧 `DrawList`(RFC 0007
 //! 步 1a,PR #207)的 CPU 前身:render-wgpu 持久路径落地之前,先在 CPU 上
 //! 把"同网格同材质"的实例排到一起;将来 GPU 侧直接吃这里的输出——**逐批、
 //! 按每批 `instances` 的下标顺序 push 进 DrawList,即得同一绘制序列**(与
