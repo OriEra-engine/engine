@@ -31,6 +31,7 @@
 //!
 //! [`oriera-wasm`]: https://docs.rs/oriera-wasm
 
+pub mod chlorine_room;
 #[cfg(feature = "rigid3d")]
 pub mod embodied_env;
 /// Versioned evaluation protocols (M0b P-1): `course@v1` / `paper@v1`
@@ -38,10 +39,18 @@ pub mod embodied_env;
 /// (`rigid3d` + `json`, i.e. the `spec` feature).
 #[cfg(feature = "spec")]
 pub mod eval;
+/// 危化泄漏处置切片（`examples/18-hazard-valve`）：4-DOF 臂 + 手轮阀 + 集中参数
+/// 泄漏 + 四条件判定。纯 f64、零外部依赖、不挂 feature——它是一条可回放的
+/// 竖切内核，不是新判据族，也不参与 pick_place 的锚。
+pub mod hazard;
+/// 残差策略（40→24→4，1084 参数）：脚本动作 + 小网络输出，ARS 训练、JSON 导出。
+/// 与 `hazard` 同层、同样不挂 feature。
+pub mod hazard_policy;
 /// DLS 数值 IK（M2）：任意 N-DoF RobotSpec 的末端位置 + 工具朝向——
 /// Panda 7 轴等非 4 轴构型的脚本/数值基线共用。纯浮点，无物理依赖。
 #[cfg(feature = "spec")]
 pub mod ik;
+pub mod leak2;
 #[cfg(feature = "rigid3d")]
 pub mod lerobot;
 /// Run provenance manifests (M0b P-3): `run_manifest.json` writers and
@@ -50,6 +59,12 @@ pub mod lerobot;
 pub mod manifest;
 #[cfg(feature = "urdf")]
 pub mod meshres;
+pub mod scene_env;
+/// 语义场景层（`oriera.scene/1`）：运行时状态 → 带稳定 id / 关系 / 可供性
+/// 的有向图快照，整数微米 + house 折叠摘要。只读，不进指纹。契约见
+/// `docs/SEMANTIC-SCENE.md`。
+#[cfg(feature = "spec")]
+pub mod scene_semantic;
 #[cfg(feature = "spec")]
 pub mod spec;
 #[cfg(feature = "urdf")]

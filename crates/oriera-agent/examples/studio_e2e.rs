@@ -31,6 +31,7 @@ fn fixed_ctx(frame: u64) -> FrameCtx<'static> {
         dt: 1.0 / 60.0,
         now: Timestamp(0),
         grants: oriera_common::Grants::EMPTY,
+        rng: None,
     }
 }
 
@@ -217,6 +218,7 @@ fn scenario_companion() {
         dt: 0.0,
         now: Timestamp(0),
         grants: oriera_common::Grants::new(Box::leak(entries.into_boxed_slice())),
+        rng: None,
     };
     let full = fixed_ctx(0);
 

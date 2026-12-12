@@ -72,9 +72,23 @@ spec = ["rigid3d", "json", "oriera-embodied/spec"]
 # URDF 导入：机器人描述文件 → 关节链 → ArmDescription（M1 设计稿落地）。
 # roxmltree/serde_json live on `oriera-embodied` now (ADR 0004).
 urdf = ["rigid3d", "oriera-embodied/urdf"]
+# 真实场景批次 WP7(issue #203):情绪驱动动画的接线层——把 `mood_anim`
+# 模块算出的"当前应播剪辑"喂给 L6 的通用剪辑状态机。`mood_anim` 的纯
+# 映射逻辑(Mood → 剪辑请求)默认编译、不依赖本 feature;只有需要 L6
+# `anim_clip` 的胶水代码挂在这里(透传 `oriera-subsys/anim`)。
+mood-anim = ["oriera-subsys/anim"]
 
 [dev-dependencies]
-oriera-render = { path = "../oriera-render" }
+# scene_build example:真实场景搭建端到端(L9 编排 → L4 地形/散布 → L5 GPU
+# 出图)。features 常开于 example/test 构建(dev-dep 统一),wgpu 头less 出图
+# 在 ubuntu CI 腿也只编译不运行(无 GPU,与既有 glb_headless 同待遇)。
+oriera-render = { path = "../oriera-render", features = [
+    "render-wgpu",
+    "scene",
+    "instancing",
+    "cull",
+] }
+oriera-asset = { path = "../oriera-asset" }
 # golden fixture tests (#98) read contracts/golden/*.json on every test leg
 serde_json = { workspace = true }
 
@@ -97,6 +111,14 @@ path = "examples/studio_e2e.rs"
 [[example]]
 name = "headless_loop"
 path = "examples/headless_loop.rs"
+required-features = ["json"]
+
+# #166 run ledger v1：录制命令执行流 + 逐帧 state_hash 落盘，回放重建
+# 同一世界逐帧断言（首帧分歧报告）。格式落盘走 serde_json（同
+# headless_loop 的 required-features 惯例）。
+[[example]]
+name = "run_ledger"
+path = "examples/run_ledger.rs"
 required-features = ["json"]
 
 # #80: rapier2d comes from oriera-subsys' `rigid` feature — the
@@ -124,6 +146,19 @@ required-features = ["rigid3d", "spec", "urdf"]
 name = "embodied_sim_baseline"
 path = "examples/embodied_sim_baseline.rs"
 required-features = ["rigid3d", "spec", "urdf"]
+
+# 语义场景层 demo：reset 后打印 oriera.scene/1 快照（prompt 文本或 JSON）。
+[[example]]
+name = "scene_snapshot"
+path = "examples/scene_snapshot.rs"
+required-features = ["rigid3d", "spec"]
+
+# 帧预算探针：物理步进 / 俯视软光栅 / PNG / 640×480 RGB+depth 的分项耗时，
+# 单位 ms，p50/p95/max；--json 给 CI 留证，--enforce 当回归闸。
+[[example]]
+name = "frame_budget"
+path = "examples/frame_budget.rs"
+required-features = ["rigid3d", "spec", "cam"]
 
 # M3-A（PLAN §四 M3 / §9.1 U-5）：spec 相机采集 + 标定自检——针孔管线
 # 多 RGB/depth 视频轨 + 三点×N 相机重投影 <2px 门槛。引用

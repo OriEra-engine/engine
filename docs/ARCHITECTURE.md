@@ -59,6 +59,7 @@ agent(L9) → infer(L7) → subsys(L6)（具身 API 经兼容层 re-export，ADR
                         infer(L7) → ecs(L3)
 wasm(L9 壳) → embodied(L9)（ADR 0004：不再穿透 agent 拖认知层）
 render(L5) → ecs(L3) → core(L2)
+render(L5, `render-wgpu`) → asset(L4)（SceneEnv → lighting 节镜像，RFC 0006）
 splat(L5) → asset(L4)（PLY 解码归资产层；零第三方依赖，不依赖 render/ecs）
 splat(L5, `splat-wgpu` feature) → render(L5)（仅消费相机；同层依赖先例 agent→embodied，ADR 0004）
 pal(L1)：只被平台壳（platforms/*）引用，不被上层 crate 直接依赖
