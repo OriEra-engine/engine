@@ -12,7 +12,7 @@
 | Code repository | https://github.com/OriEra-engine/engine | star / fork / open PRs |
 | Live demos | https://oriera-engine.github.io/engine/ | 16 playable demos in your browser, zero install |
 | Discussions | https://github.com/OriEra-engine/engine/discussions | questions, chat, RFCs (English or 中文) |
-| Official demo video | `docs/media/oriera-official-demo.mp4` (in-repo, 54s) | both AI-native paradigms in one minute |
+| Official demo video | [Release asset](https://github.com/OriEra-engine/engine/releases/download/media-v1/oriera-official-demo.mp4) (54s; cover frame at `docs/media/oriera-official-demo.jpg`) | both AI-native paradigms in one minute |
 | Architecture doc | [ARCHITECTURE.md](ARCHITECTURE.md) (Chinese; EN translation welcome) | 11 layers, dependency rules, per-frame dataflow |
 | Biweekly newsletter | [Discussions · Announcements](https://github.com/OriEra-engine/engine/discussions/categories/announcements) | what shipped every two weeks |
 

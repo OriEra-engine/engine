@@ -61,16 +61,17 @@ mod tasks;
 mod validity;
 
 pub use validity::{
-    check_physical_validity, IssueKind, ValidityIssue, ValidityMarks, ValidityParams,
-    ValidityReport, SUPPORT_TOL,
+    check_physical_validity, IssueKind, ProbeAlert, ProbeScore, ProbeStats, ProbeThresholds,
+    ResidualProbe, ValidityIssue, ValidityMarks, ValidityParams, ValidityReport,
+    RESIDUAL_ALERT_RMS, RESIDUAL_PROBE_BLOB, SUPPORT_TOL,
 };
 
 pub use cameras::CameraFrame;
 #[cfg(feature = "cam")]
 pub use cameras::CameraShot;
 pub use env::{
-    action_layout, EmbodiedEnv, EnvSpec, ObsGroup, ObsLayout, ObsSlice, StepOutcome, TableTopEnv,
-    SETTLE_TICKS,
+    action_layout, EmbodiedEnv, EnvSpec, ObsGroup, ObsLayout, ObsSlice, PhysicsPerturbation,
+    StepOutcome, TableTopEnv, SETTLE_TICKS,
 };
 pub use scene::{
     CamAttach, CamChannels, CameraKind, CameraSpec, DistortionSpec, Fixture, Lcg, PinholeSpec,
@@ -78,10 +79,10 @@ pub use scene::{
 };
 pub use tasks::{
     make_task, task_entry, task_id_from_phrase, task_registry, Placements, StepState, Task,
-    TaskEntry, TaskKind, TaskParams, GOAL_XZ_TOL, GOAL_Y_MAX, GOAL_Y_MIN, PULL_AXIS_DEFAULT,
-    PULL_DISTANCE_DEFAULT, REACH_RADIUS, RELEASE_BELOW_DEFAULT, REST_SPEED_DEFAULT,
-    REST_STEPS_DEFAULT, STACK_XZ_TOL_DEFAULT, STACK_Y_TOL_DEFAULT, TASK_PARAMS_M2_KEYS,
-    TERMINATE_ON_SUCCESS_DEFAULT,
+    TaskClass, TaskEntry, TaskKind, TaskParams, GOAL_XZ_TOL, GOAL_Y_MAX, GOAL_Y_MIN,
+    PULL_AXIS_DEFAULT, PULL_DISTANCE_DEFAULT, REACH_RADIUS, RELEASE_BELOW_DEFAULT,
+    REST_SPEED_DEFAULT, REST_STEPS_DEFAULT, STACK_XZ_TOL_DEFAULT, STACK_Y_TOL_DEFAULT,
+    TASK_PARAMS_M2_KEYS, TERMINATE_ON_SUCCESS_DEFAULT,
 };
 
 mod embodied_env_defaults {

@@ -57,6 +57,20 @@ jobs:
         run: node --test examples/11-ai-cafe/engine/skin.test.mjs
       - name: myth café GLB mirror cross-language golden (node, no browser)
         run: node --test examples/17-myth-cafe/engine/gltf.test.mjs
+      # 以下 5 个测试文件此前存在但不进 CI（架构评审实测的覆盖洞）。全部
+      # 纯 node、零浏览器、零 cargo，本机实测 ~1s，故并进本腿常驻：15 号
+      # 具身台的 kernel 契约（29 项，含 wasm 装载/双跑逐位/FK 自洽）与
+      # URDF 网格（11 项）此前长期没有常驻红灯。
+      - name: Demo 05 skin mirror golden
+        run: node --test examples/05-gltf-model/engine/skin.test.mjs
+      - name: Demo 11 café glTF mirror golden
+        run: node --test examples/11-ai-cafe/engine/gltf.test.mjs
+      - name: Demo 12 memory-atlas save format
+        run: node --test examples/12-memory-atlas/save-format.test.mjs
+      - name: Demo 15 embodied sim kernel contract (wasm load, double-run bit-exact, FK)
+        run: node --test examples/15-embodied-sim/engine/kernel.test.mjs
+      - name: Demo 15 embodied sim URDF mesh golden
+        run: node --test examples/15-embodied-sim/engine/urdf_mesh.test.mjs
       # #84：语义相关的随机只能走 `Scheduler::with_rng` / `FrameCtx::rng`。
       # 直调系统随机会让 run-ledger 的回放静默失效，而世界哈希看不出原因。
       - name: No direct system RNG in engine crates (#84)
@@ -124,12 +138,19 @@ jobs:
             build: cargo build -p oriera-agent --features python
             test: cargo test -p oriera-agent --features python -- --test-threads=1
             clippy: cargo clippy -p oriera-agent --all-targets --features python -- -D warnings
+          # 具身数据采集 example 只挂在 oriera-agent 的 rigid3d,cam,spec,urdf 下：
+          # 没有这条腿时，改 embodied_sim_collect.rs 不会被任何 clippy 覆盖
+          # （2026-12 的实测教训：example 里的告警一路绿到 PR）。
+          - name: agent-embodied-example
+            build: cargo build -p oriera-agent --example embodied_sim_collect --features rigid3d,cam,spec,urdf
+            test: cargo test -p oriera-agent --features rigid3d,cam,spec,urdf
+            clippy: cargo clippy -p oriera-agent --all-targets --features rigid3d,cam,spec,urdf -- -D warnings
     name: rust (${{ matrix.leg.name }})
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@1.100.1
         with:
           components: clippy, rustfmt
       - uses: Swatinem/rust-cache@v2
@@ -156,7 +177,7 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@1.100.1
       - uses: Swatinem/rust-cache@v2
         with:
           key: frame-budget
@@ -180,6 +201,24 @@ jobs:
             frame-budget.txt
             frame-budget.json
 
+  # python 依赖锁：pyproject.toml 改了但 uv.lock 没重锁 → 红。
+  # 训练/开发口径是 3.12，发布口径是 3.11（pypi-release 的打包矩阵），
+  # 两者不同不是笔误，见 docs/REPRODUCIBILITY.md。
+  # 这一步只校验声明与锁一致、且锁能解出 3.12 的依赖闭包，不装 torch。
+  python-lock:
+    if: inputs.matrix_only != true
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+      - name: "uv.lock 与 pyproject.toml 同步"
+        run: uv lock --check
+      - name: "锁能在 3.12 上解出训练闭包（dry-run，不落盘）"
+        run: uv sync --frozen --python 3.12 --dry-run
+
   # 推理回放包（#156，docs/AUDITABILITY.md）：同构建双跑必须逐字节相等
   # （包内不得混入时间/主机/耗时）→ 零依赖验证器全量复核 → 两处篡改必红。
   # 验证器纯 stdlib，不装 pip 包。
@@ -189,7 +228,7 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@1.100.1
       - uses: Swatinem/rust-cache@v2
         with:
           key: replay-bundle
@@ -262,7 +301,7 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@1.100.1
       - uses: Swatinem/rust-cache@v2
         with:
           key: run-ledger
@@ -328,7 +367,7 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@1.100.1
         with:
           components: clippy
       - uses: Swatinem/rust-cache@v2
@@ -359,7 +398,7 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@1.100.1
       - uses: Swatinem/rust-cache@v2
         with:
           key: studio-e2e
@@ -378,8 +417,41 @@ jobs:
       - run: pip install pyyaml
       - name: LayerManifest gate
         run: python scripts/check_manifests.py
+      # ARCHITECTURE.md §2 规则 1「只准向下依赖」此前只有人工 review 在守
+      # （Cargo resolver 只防环、check_manifests 只看契约 ID）。这条门读
+      # 每个 crate 的 [dependencies]，向上边即红；[dev-dependencies] 的
+      # 向上边只 warn（repo 有先例：render 的 dev-dep genai 造占位资产）。
+      - name: Layer direction gate (ARCHITECTURE §2 rule 1)
+        run: python scripts/check_layers.py
       - name: Document number guard (W8)
         run: python scripts/check_numbers.py
+
+  # 浏览器旗舰 demo 的 wasm 同源性（架构评审 R1）：examples/15-embodied-sim
+  # vendor 里的 oriera_wasm_bg.wasm 是提交进仓的预编译产物，浏览器侧的物理/
+  # 判定/指纹全由它提供，而 CI 此前没有任何腿证明「当前源码还能重建它」。
+  # 本腿做四件事：schema 对齐（wbg-driver 的 cli-support pin 必须等于
+  # Cargo.lock 的 wasm-bindgen）→ 体积档重建 → 重打 glue → 导出面（d.ts
+  # 契约）逐符号对拍。符号面漂移即红；体积只报告不判（profile 会变）。
+  # 注意：金样指纹对拍不在本腿（它跑满 12 集、跨机浮点不一，见
+  # docs/WASM-RENDERER.md §4），留作手动/夜间腿。
+  wasm-sync:
+    if: inputs.matrix_only != true
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.100.1
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: wasm-sync
+      - name: Schema pin + rebuild + glue + export-surface parity
+        run: python3 scripts/wasm_sync.py --json wasm-sync.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wasm-sync
+          path: wasm-sync.json
 
   # 三出口 CI 冒烟腿（PLAN-embodied-v3 §二 #14，QA-5 + DE-2）：采集 →
   # npz → converter → selfcheck → aggregate → plot 的 Python 数据管线
@@ -400,7 +472,7 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@1.100.1
       - uses: Swatinem/rust-cache@v2
         with:
           key: data-pipeline
@@ -459,6 +531,36 @@ jobs:
           python scripts/verify_episode_bundle.py \
             --bundle out/bundles/smoke-a.tar.gz \
             --manifest out/bundles/smoke-a.bundle.json
+      # 独立成功判定器（学术评审风险一）：`success` 此前只有引擎一个来源——
+      # 谓词在 tasks.rs、经 Gym 桥直传、基线是引擎自带 IK。本步用纯 Python
+      # （不 import 引擎、不依赖 Rust 工具链）从落盘的 observation.state 21 维
+      # + spec 任务参数重算区域谓词，与 eval_report 逐集对账；不一致即红，
+      # 并点名集号与余量。它证明的是「标签可被外部重算」，不是「仿真可信」。
+      - name: Independent success oracle (no engine import) — labels must match
+        run: |
+          python scripts/verify_episode_success.py --run out/smoke --json out/oracle.json
+          python - <<'PY'
+          import json, sys
+          o = json.load(open("out/oracle.json"))
+          if o["mismatches"]:
+              sys.exit(f"oracle 与引擎回执不一致：episodes {o['mismatches']}")
+          print(f"oracle 独立重算 {o['oracle_successes']}/{len(o['episodes'])} == 引擎回执")
+          PY
+      # 篡改必红：把一集的 success 标签改掉，oracle 必须点名它——否则这条门
+      # 只是在复述引擎（和 replay-bundle 的篡改门同一思路：门禁自己要先证伪）。
+      - name: Tampered label must be caught by the oracle
+        run: |
+          cp -R out/smoke out/smoke-tampered
+          python - <<'PY'
+          import json
+          p = "out/smoke-tampered/eval_report.json"
+          d = json.load(open(p))
+          d["runs"][0]["success"] = not d["runs"][0]["success"]
+          json.dump(d, open(p, "w"), ensure_ascii=False)
+          PY
+          if python scripts/verify_episode_success.py --run out/smoke-tampered --quiet; then
+            echo "oracle accepted a tampered label" && exit 1
+          fi
       - name: dataset_digest must repeat across a second collection (raw↔raw)
         run: |
           cargo run -q -p oriera-agent --example embodied_sim_collect --features rigid3d,cam,spec,urdf -- \
@@ -567,7 +669,7 @@ jobs:
       LEROBOT_VERSION: ${{ inputs.lerobot_version || '0.7.0' }}
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@1.100.1
       - uses: Swatinem/rust-cache@v2
         with:
           key: lerobot-loader
@@ -612,7 +714,7 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@1.100.1
       - uses: Swatinem/rust-cache@v2
         with:
           key: embodied-slow
@@ -627,7 +729,7 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@1.100.1
       - uses: Swatinem/rust-cache@v2
       - name: ECS benchmarks (report-only)
         run: cargo bench -p oriera-ecs
@@ -640,7 +742,7 @@ jobs:
         target: [wasm32-unknown-unknown, wasm32-wasip1, aarch64-linux-android, aarch64-apple-ios]
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@1.100.1
         with:
           targets: ${{ matrix.target }}
       - uses: Swatinem/rust-cache@v2
@@ -664,7 +766,7 @@ jobs:
           node-version: '22'
       - name: Browser capability fallback tests
         run: node --test platforms/web/src/probe.test.mjs
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@1.100.1
         with:
           targets: wasm32-unknown-unknown
       - uses: Swatinem/rust-cache@v2
@@ -692,7 +794,7 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@1.100.1
       - uses: Swatinem/rust-cache@v2
       - name: Golden collection (12 episodes, default preset)
         run: >
@@ -811,4 +913,59 @@ jobs:
             out/fp-matrix/eval_report.json
             out/fp-matrix/run_manifest.json
             out/fp-matrix/lerobot-v21/meta/oriera_receipt.json
+          if-no-files-found: warn
+
+  # SSD-1 §6 的四道门（G-02/G-03/G-05/G-08）。本轮 **report-only** 上线：
+  # `continue-on-error` 写死在这——门只出指标，永不让 main 变红（标准 §6：
+  # 连续 3 次越过警戒线才升级为必备门，升级要单独一条提交）。
+  # 阈值全部写死在 scripts/ssd_gates.py 顶部常量里（改阈值 = 改标准）。
+  # 顺带跑一遍「非终止 12 集 → 离线重算判据」：让 success_once / success_at_end
+  # 与 v1/v2 两个口径在 PR 上可见，并把读数作为 artifact 上传。
+  ssd-gates:
+    if: inputs.matrix_only != true
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.100.1
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ssd-gates
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install numpy (离线重算的 f32 复现用)
+        run: python -m pip install numpy
+      - name: Build collect (release — 四道门跑 1–2 集，release 更快)
+        run: >
+          cargo build --release -p oriera-agent --example embodied_sim_collect
+          --features rigid3d,cam,spec,urdf
+      - name: G-02 / G-03 / G-05 / G-08（report-only）
+        run: |
+          mkdir -p out
+          python3 scripts/ssd_gates.py --json out/ssd-gates.json | tee out/ssd-gates.log
+      - name: 非终止 12 集 trace → 离线重算双口径（不重跑仿真）
+        run: |
+          ./target/release/examples/embodied_sim_collect --task pick_place \
+            --episodes 12 --seed0 1000 --out out/ssd-noterm \
+            --trace out/ssd-noterm/trace.jsonl \
+            --set task.params.terminate_on_success=false --gate report
+          python3 scripts/recompute_success.py \
+            --trace out/ssd-noterm/trace.jsonl --markdown \
+            --json out/ssd-recompute.json
+      - name: flip_rate（native × identity/±1ulp，report-only）
+        run: |
+          python3 scripts/measure_flip_rate.py --out out/flip-rate.json \
+            --workdir out/flip-rate
+      - name: Upload SSD-1 读数
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ssd-gates
+          path: |
+            out/ssd-gates.json
+            out/ssd-gates.log
+            out/ssd-recompute.json
+            out/flip-rate.json
           if-no-files-found: warn
