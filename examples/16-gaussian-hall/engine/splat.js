@@ -275,8 +275,11 @@ export function depthOrder(projected) {
     bits[0] = p.depth;
     return { slot, bits: view[0], index: p.index };
   });
-  keyed.sort((u, v) => (u.bits - v.bits) || (u.index - v.index));
-  return keyed.map((k) => k.index);
+  keyed.sort((u, v) => (u.bits - v.bits) || (u.slot - v.slot));
+  // 返回 projected(已过滤)数组里的槽位——真实场景云会跳过透明/被裁剪的
+  // splat,原始 index 与槽位错位会让渲染循环读到 undefined(演示页
+  // 2026-12-01 用真实办公室云抓到:每帧读 p.mean 抛 undefined)。
+  return keyed.map((k) => k.slot);
 }
 
 /** 程序化「霓虹花瓣环」(与 scene.rs petal_ring 同设计的 f64 版;视觉场景,非契约)。
