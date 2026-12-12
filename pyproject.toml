@@ -8,6 +8,34 @@ version = "0.13.0"
 description = "OriEra embodied simulation Gymnasium bridge (PyO3)"
 license = "Apache-2.0"
 requires-python = ">=3.10"
+# 基础依赖 = 训练脚本的最小闭包：`uv sync --frozen` 装完就能跑
+# scripts/train_residual_probe.py / train_tiny_models.py / train_ppo.py
+# （三者共同的外部依赖只有 numpy 与 torch，见各文件顶部 import）。
+dependencies = [
+    "numpy>=2.0",
+    "torch>=2.5,<3",
+]
+
+[project.optional-dependencies]
+# 数据管线：jsonl → LeRobot v2.1 转换（pyarrow）、相机视频回放（imageio-ffmpeg）。
+data = [
+    "pyarrow>=17",
+    "imageio>=2.34",
+    "imageio-ffmpeg>=0.5",
+]
+# 仓库自检脚本（check_manifests.py 读 YAML manifest）。
+dev = ["pyyaml>=6.0"]
+# ACT 对照实验的 lerobot 栈：体积大、只在专门机器上装，默认不进 lock 的安装集，
+# 但**在锁里**——版本一旦解析过就固定下来，免得"昨天能跑今天装不上"。
+# 带 3.12+ 的 marker 是硬约束：lerobot 自己要求 Python>=3.12，而本工程的
+# `requires-python` 还得覆盖 pypi-release 的 3.11 打包矩阵（见下）。
+act = ["lerobot[dataset]>=0.7,<0.8; python_full_version >= '3.12'"]
+
+[tool.uv]
+# 本仓库真正的产物是 Rust 编出来的 `oriera_sim` 扩展模块，不是纯 python 包。
+# 让 uv 去 build 工程本身会触发 maturin 编 oriera-agent（要 cargo + 对应
+# feature），训练机/CI 的 python 腿不该背这个依赖——所以只解析依赖、不装自己。
+package = false
 
 [tool.maturin]
 # feature 名以 crates/oriera-agent/Cargo.toml 的 [features] 为准（`python`，

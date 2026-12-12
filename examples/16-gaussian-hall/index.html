@@ -225,9 +225,14 @@ void main() { frag = texture(tex, uv); }`;
         dists.push(Math.hypot(dx, dy, dz));
       }
       dists.sort((a, b) => a - b);
-      setSceneMeta(Math.max(dists[Math.floor(dists.length * 0.8)] || 1, 1e-3), center);
+      const sceneRadius = Math.max(dists[Math.floor(dists.length * 0.8)] || 1, 1e-3);
+      setSceneMeta(sceneRadius, center);
+      // 真实室内场景（?src= / 拖入训练产物）：相机默认 3.2×半径在墙外——
+      // 室内训练的高斯从墙外看 SH 视角项全黑。把相机收进房间（0.6×半径）。
+      if (label === "src" || label === null) orbit.dist = sceneRadius * 0.6;
       markScene(label);
       dirty = true;
+      return c;
     }
 
     // ---------- 场景装载 ----------
@@ -235,7 +240,7 @@ void main() { frag = texture(tex, uv); }`;
       const res = await fetch("assets/spatial_dragon.ply");
       if (!res.ok) throw new Error(`真扫描文件没取到(HTTP ${res.status})`);
       const buf = await res.arrayBuffer();
-      setCloud(decodeSplatPly(new Uint8Array(buf)), "dragon");
+      return setCloud(decodeSplatPly(new Uint8Array(buf)), "dragon");
     }
     function loadPetal() {
       setCloud(petalRing(4000, 2026), "petal");
@@ -243,7 +248,7 @@ void main() { frag = texture(tex, uv); }`;
     async function loadSrc(src) {
       const res = await fetch(src);
       if (!res.ok) throw new Error(`没取到 ${src}(HTTP ${res.status})`);
-      setCloud(decodeSplatPly(new Uint8Array(await res.arrayBuffer())), "src");
+      return setCloud(decodeSplatPly(new Uint8Array(await res.arrayBuffer())), "src");
     }
     function showOverlay(title, text) {
       ovTitle.textContent = title;
@@ -259,8 +264,16 @@ void main() { frag = texture(tex, uv); }`;
       stats.textContent = "装载中…";
       Promise.resolve()
         .then(loader)
+        .then((c) => {
+          // 成功路径此前从不更新 stats——徽章永远停在「装载中…」(真实场景
+          // 装载+渲染可能数十秒,用户无从判断)。装载完成即报 splat 数。
+          if (c && c.count) stats.textContent = `${c.count.toLocaleString()} splats · 就绪`;
+        })
         .catch((e) => {
-          showOverlay("这个文件打不开", `${e.message}。只支持标准 3DGS 的 PLY(binary 小端);压缩版/SPZ 请先用导出工具转成标准 PLY。`);
+          showOverlay(
+            "这个文件打不开",
+            `${e.message}。只支持标准 3DGS 的 PLY(binary 小端);压缩版/SPZ 请先用导出工具转成标准 PLY。`
+          );
           markScene(currentScene);
           stats.textContent = "装载失败";
         });

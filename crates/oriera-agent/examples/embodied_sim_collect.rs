@@ -106,6 +106,9 @@
 //!       `failure_phase@v1`：eval_report 增 `failure_phases` 块 + 每集
 //!       `failure_phase`/`phase_signals`；不给则不折信号、报告逐字节不变。
 //!       判定规则 docs/LAB-GUIDE.md §2.2）
+//!       `--scene-graph`（`oriera.scene/1` 语义快照：每集 initial/final
+//!       两帧落 `<out>/scene_graph/`，整数微米 + 逐集摘要；派生物，
+//!       不进 dataset 摘要、不改轨迹。契约 docs/SEMANTIC-SCENE.md）
 //!       `--urdf-robot FILE` · `--urdf-gripper FILE` · `--mesh-base DIR`
 //!       `--mesh-package name=dir` · `--urdf-mount x,y,z` · `--urdf-mount-rpy r,p,y`
 //!       `--dump-robot-spec FILE` (P1-B1 URDF full-chain family)
@@ -119,6 +122,7 @@ use oriera_agent::eval::{
 };
 use oriera_agent::lerobot::LeRobotV21;
 use oriera_agent::manifest::{write_run_manifest_opts, ManifestExtra};
+use oriera_agent::scene_semantic::{fold_hex, Frame, SceneSnapshot};
 use oriera_agent::spec::SceneSpec;
 use oriera_subsys::rigid3d::robot_identity_hash;
 use oriera_subsys::RobotSpec;
@@ -482,6 +486,10 @@ struct Args {
     migrate: Option<String>,
     /// `--validate FILE`: 只校验 + 打印 spec_hash（不采集）。
     validate: Option<String>,
+    /// `--no-validity`（FOUNDATION v2 法则一·场景准入门）：跳过物理有效性
+    /// 三道门（互穿/支撑/可达）。默认严格——未过门的 spec 不产出评测结果；
+    /// 过门报告（无论通过与否）随 eval_report 落盘，跳过显式留痕。
+    no_validity: bool,
     /// `--protocol course@v1|paper@v1` (default course@v1).
     protocol: Option<String>,
     /// `--gate hard|report` (default: the protocol's own gate).
@@ -510,9 +518,34 @@ struct Args {
     /// `embodied_sim_baseline` 同款 `failure_phase@v1`）。不给 = 不折信号、
     /// 不出新键——默认路径的数据集/回执/eval_report 逐字节不变。
     failure_phases: bool,
+    /// `--trace FILE`：逐 step 落一行 JSONL（obs / action / reward /
+    /// terminated / cube / ee / goal / holding），调查跨目标分歧用
+    /// （docs/DETERMINISM.md）。默认关；开着只多写文件，不改轨迹。
+    trace: Option<String>,
+    /// `--scene-graph`：额外写语义场景快照（`<out>/scene_graph/`，
+    /// `oriera.scene/1`：每集 initial/final 两帧 + 整包摘要）。派生物，
+    /// 不进 dataset 摘要、不影响轨迹与指纹。
+    scene_graph: bool,
+    /// `--probe`：接动力学一致性残差探针（report-only，TRAINING-PLAN
+    /// M0·b）。只写 `<out>/probe_report.json`，不改数据集/回执/success。
+    probe: bool,
+    /// `--excite`：开环激励协议（复用 `Policy::Smoke` 的正弦跟踪，
+    /// 动作**不看观测**）。闭环 PD 会把参数扰动大部分吃掉，开环才把它
+    /// 显出来——D3 的对照实验用这个开关。
+    excite: bool,
+    /// `--mass-scale` / `--density-scale` / `--friction-delta` /
+    /// `--dt-scale`：确定性物理扰动（D3 扰动注入）。全部缺省 = 恒等。
+    mass_scale: f32,
+    density_scale: f32,
+    friction_delta: f32,
+    dt_scale: f32,
+    /// `--perturb-ulp x,y,z`：**初始状态的 ±1 ulp 扰动**（flip_rate 的「reset
+    /// 处扰动」半边，SSD-1 DT-2）。每分量是「挪几个 ulp」，缺省 `0,0,0` = 恒等
+    /// ——默认路径一位不动。只作用于 props[0] 的初始摆放，判据一个字节不改。
+    perturb_ulp: [i32; 3],
 }
 
-const USAGE: &str = "--task/--phrase/--spec/--set/--episodes/--seed0/--seed/--cam/--no-cam/--cameras-from-spec/--out/--runs-root/--lerobot-v3/--export/--migrate/--validate/--urdf/--urdf-robot/--urdf-gripper/--mesh-base/--mesh-package/--urdf-mount/--urdf-mount-rpy/--dump-robot-spec/--protocol/--gate/--verify-determinism/--fingerprints/--failure-phases/--sanitize/--force/--help（--help 看分节说明）";
+const USAGE: &str = "--task/--phrase/--spec/--set/--episodes/--seed0/--seed/--no-validity/--cam/--no-cam/--cameras-from-spec/--out/--runs-root/--lerobot-v3/--export/--migrate/--validate/--urdf/--urdf-robot/--urdf-gripper/--mesh-base/--mesh-package/--urdf-mount/--urdf-mount-rpy/--dump-robot-spec/--protocol/--gate/--verify-determinism/--fingerprints/--failure-phases/--scene-graph/--probe/--excite/--mass-scale/--density-scale/--friction-delta/--dt-scale/--sanitize/--force/--help（--help 看分节说明）";
 
 /// `--export FMT[,FMT]` → whether npz was requested. `parquet` is
 /// refused with the converter route (no parquet crate in Rust — the
@@ -587,6 +620,9 @@ fn print_help() -> ! {
   --export npz                    额外写 numpy 裸数组（<out>/npz/；无 parquet 直写：
                                   python scripts/jsonl_to_lerobot_v21.py <out>/lerobot-v21/）
   --sanitize                      脱敏导出（manifest 不带 spec 全文，只留 spec_hash）
+  --scene-graph                   额外写语义场景快照 <out>/scene_graph/episode_XXXXXX.json
+                                  （oriera.scene/1：每集 initial/final 两帧 + 整包摘要；
+                                   派生物，不参与 dataset 摘要）
 
 确定性与金标
   --verify-determinism full|sample|off
@@ -610,7 +646,8 @@ fn print_help() -> ! {
   --help / -h                     打印本说明
 
 输出
-  <out>/lerobot-v21/  [+ <out>/lerobot-v30/] [+ <out>/npz/] + <out>/eval_report.json + run_manifest.json"
+  <out>/lerobot-v21/  [+ <out>/lerobot-v30/] [+ <out>/npz/] [+ <out>/scene_graph/]
+  + <out>/eval_report.json + run_manifest.json"
     );
     std::process::exit(0)
 }
@@ -622,6 +659,7 @@ fn parse_args() -> Args {
         sets: Vec::new(),
         episodes: None,
         seed0: 1000,
+        no_validity: false,
         cam: false,
         out: "out/embodied-sim".into(),
         lerobot_v3: false,
@@ -646,6 +684,15 @@ fn parse_args() -> Args {
         force: false,
         out_given: false,
         failure_phases: false,
+        trace: None,
+        scene_graph: false,
+        probe: false,
+        excite: false,
+        mass_scale: 1.0,
+        density_scale: 1.0,
+        friction_delta: 0.0,
+        dt_scale: 1.0,
+        perturb_ulp: [0, 0, 0],
     };
     let mut it = std::env::args().skip(1);
     while let Some(arg) = it.next() {
@@ -798,6 +845,9 @@ fn parse_args() -> Args {
                         .unwrap_or_else(|| fail(&format!("{arg} 需要一个值：course@v1|paper@v1"))),
                 );
             }
+            "--no-validity" => {
+                a.no_validity = true;
+            }
             "--gate" => {
                 let v = it
                     .next()
@@ -836,8 +886,58 @@ fn parse_args() -> Args {
                 )
             }
             "--sanitize" => a.sanitize = true,
+            "--scene-graph" => a.scene_graph = true,
             "--force" => a.force = true,
+            "--probe" => a.probe = true,
+            "--excite" => a.excite = true,
+            "--mass-scale" => {
+                a.mass_scale = it
+                    .next()
+                    .and_then(|v| v.parse().ok())
+                    .unwrap_or_else(|| fail("--mass-scale 需要一个数（如 1.05）"))
+            }
+            "--density-scale" => {
+                a.density_scale = it
+                    .next()
+                    .and_then(|v| v.parse().ok())
+                    .unwrap_or_else(|| fail("--density-scale 需要一个数（如 1.10）"))
+            }
+            "--friction-delta" => {
+                a.friction_delta = it
+                    .next()
+                    .and_then(|v| v.parse().ok())
+                    .unwrap_or_else(|| fail("--friction-delta 需要一个数（如 -0.30）"))
+            }
+            "--dt-scale" => {
+                a.dt_scale = it
+                    .next()
+                    .and_then(|v| v.parse().ok())
+                    .unwrap_or_else(|| fail("--dt-scale 需要一个数（如 1.02）"))
+            }
+            "--perturb-ulp" => {
+                let v = it
+                    .next()
+                    .unwrap_or_else(|| fail("--perturb-ulp 需要 x,y,z（如 1,0,0 或 -1,0,0）"));
+                let parts: Vec<i32> = v
+                    .split(',')
+                    .map(|p| {
+                        p.trim()
+                            .parse()
+                            .unwrap_or_else(|_| fail("--perturb-ulp 的三个分量都要是整数"))
+                    })
+                    .collect();
+                if parts.len() != 3 {
+                    fail("--perturb-ulp 需要恰好三个整数（x,y,z）");
+                }
+                a.perturb_ulp = [parts[0], parts[1], parts[2]];
+            }
             "--failure-phases" => a.failure_phases = true,
+            "--trace" => {
+                a.trace = Some(
+                    it.next()
+                        .unwrap_or_else(|| fail("--trace 需要一个文件路径（如 out/trace.jsonl）")),
+                );
+            }
             "--out" => {
                 a.out = it
                     .next()
@@ -901,10 +1001,24 @@ fn fail(msg: &str) -> ! {
     std::process::exit(1)
 }
 
+/// 一集的结局摘要（`RunResult` 层）。成功的两种口径都留在这里：`success`
+/// 是历史字段（= `terminated`，`terminate_on_success=true` 时与 `once` 同义），
+/// `success_once` / `success_at_end` 是 SSD-1 SS-8 的双口径。确定性复核比的是
+/// 整个结构，所以三列也一起被逐位复核。
+#[derive(Clone, Debug, PartialEq)]
+struct EpisodeMini {
+    seed: u64,
+    success: bool,
+    success_once: bool,
+    success_at_end: bool,
+    steps: u64,
+    reward_sum: f32,
+}
+
 struct RunResult {
     ds: LeRobotV21,
-    /// (seed, success, steps, reward_sum) per episode.
-    rows: Vec<(u64, bool, u64, f32)>,
+    /// Per-episode outcome summary (see [`EpisodeMini`]).
+    rows: Vec<EpisodeMini>,
     hashes: Vec<u64>,
     /// Per-episode randomization receipts (draws differ per episode).
     rand_receipts: Vec<String>,
@@ -916,6 +1030,41 @@ struct RunResult {
     /// P2 `--failure-phases` 信号（保留集按抽签序，与 `rows` 一一对齐）。
     /// 只在开关下折叠；不给开关恒为空（默认路径不读任何额外通道）。
     signals: Vec<PhaseSignals>,
+    /// 探针读数（保留集按抽签序，与 `rows` 一一对齐）。`--probe` 关闭时
+    /// 恒为空——默认路径不读、不算、不写。
+    probe: Vec<ProbeEp>,
+}
+
+/// 一集的动力学一致性读数（report-only；`scored=0` = 未接线/读回集）。
+#[derive(Debug, Clone, Default)]
+struct ProbeEp {
+    seed: u64,
+    scored: u64,
+    alerts: u64,
+    mean_rms: f32,
+    median_rms: f32,
+    max_rms: f32,
+    argmax_step: u64,
+    mode_switch: u64,
+    ballistic: u64,
+    inconsistent: bool,
+}
+
+impl ProbeEp {
+    fn snapshot(seed: u64, st: &oriera_agent::embodied_env::ProbeStats) -> Self {
+        Self {
+            seed,
+            scored: st.scored,
+            alerts: st.alerts,
+            mean_rms: st.mean_rms(),
+            median_rms: st.median_rms(),
+            max_rms: st.max_rms,
+            argmax_step: st.argmax_step,
+            mode_switch: st.mode_switch,
+            ballistic: st.ballistic,
+            inconsistent: st.inconsistent(&oriera_agent::embodied_env::ProbeThresholds::default()),
+        }
+    }
 }
 
 // ===================== episode 级 checkpoint/resume（P1-A1） =====================
@@ -1301,6 +1450,7 @@ fn make_env(
 fn make_env_with_cameras(spec: &SceneSpec, args: &Args) -> Result<TableTopEnv, String> {
     #[cfg_attr(not(feature = "cam"), allow(unused_mut))]
     let mut env = spec.to_env();
+    env.reset_ulp = args.perturb_ulp;
     #[cfg(feature = "cam")]
     if args.cam && args.cameras_from_spec {
         if spec.scene.cameras.is_empty() {
@@ -1357,16 +1507,155 @@ fn declare_camera_tracks(
     Ok(())
 }
 
+/// `--scene-graph` 的落盘目标：`<out>/scene_graph/` + 本跑 spec_hash。
+///
+/// 每集一份 `episode_XXXXXX.json`（`oriera.scene-pack/1`），内含 initial
+/// （reset 后）与 final（episode 结束）两帧，以及两帧摘要的整包摘要。
+/// 派生物：不进 LeRobot 树、不进 dataset 摘要、不影响轨迹。
+struct SceneGraphSink<'a> {
+    dir: &'a std::path::Path,
+    spec_hash: &'a str,
+}
+
+impl SceneGraphSink<'_> {
+    fn write(
+        &self,
+        ep: usize,
+        initial: &SceneSnapshot,
+        final_frame: &SceneSnapshot,
+    ) -> Result<(), String> {
+        std::fs::create_dir_all(self.dir)
+            .map_err(|e| format!("scene_graph 目录创建失败（{}）：{e}", self.dir.display()))?;
+        let frames = [
+            serde_json::to_value(initial).map_err(|e| format!("scene_graph 帧序列化失败：{e}"))?,
+            serde_json::to_value(final_frame)
+                .map_err(|e| format!("scene_graph 帧序列化失败：{e}"))?,
+        ];
+        let body = serde_json::json!({
+            "schema": "oriera.scene-pack/1",
+            "episode": ep,
+            "spec_hash": self.spec_hash,
+            "frames": frames,
+        });
+        let bytes =
+            serde_json::to_vec(&body).map_err(|e| format!("scene_graph 包序列化失败：{e}"))?;
+        let digest = fold_hex(&bytes);
+        let mut pack = body;
+        pack["digest"] = serde_json::Value::String(digest);
+        let path = self.dir.join(format!("episode_{ep:06}.json"));
+        std::fs::write(
+            &path,
+            serde_json::to_vec_pretty(&pack)
+                .map_err(|e| format!("scene_graph 包序列化失败：{e}"))?,
+        )
+        .map_err(|e| format!("scene_graph 写入失败（{}）：{e}", path.display()))
+    }
+}
+
+/// `--scene-graph` 的字节落盘上下文：目标 sink + 本集在数据集里的序号。
+/// 参数打包成一个（`run_episode_once` 的参数已经不少，别再多两个）。
+#[derive(Clone, Copy)]
+struct GraphCtx<'a, 'b> {
+    sink: &'a SceneGraphSink<'b>,
+    ep_index: usize,
+}
+
+/// `--trace FILE` 的落盘器：逐 step 一行 JSONL。
+///
+/// 为什么用 `{:?}` 写 f32：Rust 的 Debug 对 f32 输出**最短往返**表示，
+/// 解析回 f32 逐位还原——跨目标对拍必须做到这一点，否则"差 1e-9"
+/// 可能只是十进制截断的假象（实测踩过：naive 用 %.6 会造出 3.8e-9 的假差）。
+///
+/// 只读 env 的公开 getter（cube_pos / ee_pos / goal / holding），
+/// 不碰物理，不改变轨迹；`d_obj_goal` / `d_ee_obj` 按 env 里同一公式
+/// （三点平方和开方）现算，纯报告用。
+struct TraceSink {
+    out: std::io::BufWriter<std::fs::File>,
+    ep: u32,
+}
+
+/// 一行轨迹里除「env 侧快照」之外的内容（快照由 `TraceSink::row` 现取）。
+struct StepRec<'a> {
+    seed: u64,
+    step: i64,
+    obs: &'a [f32],
+    action: Option<&'a [f32]>,
+    reward: f32,
+    terminated: bool,
+}
+
+impl TraceSink {
+    fn new(path: &str) -> Result<Self, String> {
+        let f = std::fs::File::create(path).map_err(|e| format!("--trace 打不开 {path}：{e}"))?;
+        Ok(Self {
+            out: std::io::BufWriter::new(f),
+            ep: 0,
+        })
+    }
+
+    fn next_episode(&mut self) {
+        self.ep += 1;
+    }
+
+    /// `step = -1` 的 reset 行；其余行都是「动作 k 执行之后」的状态。
+    fn row(&mut self, env: &TableTopEnv, rec: StepRec<'_>) -> Result<(), String> {
+        let cube = env.cube_pos();
+        let ee = env.ee_pos();
+        let goal = env.goal();
+        let dist = |a: [f32; 3], b: [f32; 3]| {
+            ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2)).sqrt()
+        };
+        let act = match rec.action {
+            Some(a) => format!("{a:?}"),
+            None => "null".to_string(),
+        };
+        writeln!(
+            self.out,
+            concat!(
+                "{{\"ep\":{},\"seed\":{},\"step\":{},\"obs\":{:?},\"action\":{},",
+                "\"reward\":{:?},\"terminated\":{},\"cube\":{:?},\"ee\":{:?},\"goal\":{:?},",
+                "\"holding\":{},\"d_obj_goal\":{:?},\"d_ee_obj\":{:?},",
+                // `@v2` 判据的两个输入（命令侧夹爪、静止计数）+ 目标：离线重算
+                // 判据必须拿得到 env 真正比较的那两个量，而 obs 里只有**测得**
+                // 的 gripper.pos。只加键、不改已有键，不影响数据集与指纹。
+                "\"grip\":{:?},\"still\":{},\"goal_tol\":{:?}}}"
+            ),
+            self.ep,
+            rec.seed,
+            rec.step,
+            rec.obs,
+            act,
+            rec.reward,
+            rec.terminated,
+            cube,
+            ee,
+            goal,
+            env.holding(),
+            dist(cube, goal),
+            dist(ee, cube),
+            env.gripper_target(),
+            env.obj_still_steps(),
+            env.task_params.goal_xz_tol,
+        )
+        .map_err(|e| format!("--trace 写失败：{e}"))
+    }
+}
+
 /// One episode, exactly as the pre-M0b loop drove it: env.reset(seed),
 /// the policy (P1-B1: scripted analytic-IK phases or the settle+track
-/// smoke), dataset rows+frames, the degenerate check (spawn-in-goal
-/// ends on step ~1 → discard, redraw). When `ds` is `None` the episode
+/// smoke), dataset rows+frames, the degenerate check (spawn already
+/// inside the goal zone → discard, redraw — a physical test on the
+/// reset frame, not a step budget). When `ds` is `None` the episode
 /// runs "dry" (the `sample` determinism re-check).
 ///
 /// `sig`（P2 `--failure-phases`）= `Some` 时从 env 只读通道（TCP / 物体 /
 /// 目标 / holding，全是 `&self` getter）逐 tick 折叠失败相位信号，与
 /// `embodied_sim_baseline` 同口径（reset 后定 obj0，每次 `step` 后 observe）；
 /// `None`（默认路径）一条额外调用都不做——轨迹、数据集、指纹逐位不动。
+// 8 个参数：四个位置参数（env/seed/strat/idx）+ 四个互斥的可选旁路
+// （数据集 / 失败相位 / 场景快照 / 逐 step 轨迹）。打包成结构体只会把这四个
+// `None` 从调用点搬到构造处，读起来更长——旁路彼此独立，params 自然。
+#[allow(clippy::too_many_arguments)]
 fn run_episode_once(
     env: &mut TableTopEnv,
     seed: u64,
@@ -1374,8 +1663,35 @@ fn run_episode_once(
     idx: &ObsIdx,
     mut ds: Option<&mut LeRobotV21>,
     mut sig: Option<&mut PhaseSignals>,
+    graph: Option<GraphCtx<'_, '_>>,
+    mut trace: Option<&mut TraceSink>,
 ) -> Result<EpisodeOutcome, String> {
     let mut obs = env.reset(seed);
+    // 退化滤器（课程集口径）：判据是**出生点已经在目标区内**这个物理事实，
+    // 不看这一集跑了多少步、也不看它属于哪个判据版本。旧规则 `step < 5`
+    // 与判据版本耦合：`@v2` 最早也要等静止窗满（spawn-in-goal 的种子到
+    // step 19 才成立），同一个种子在 `@v1` 下被剔除、在 `@v2` 下被当成功
+    // 收下，课程集会静默从「1000 + 66538..66548」变成「1000..1011」。
+    // 放在写 trace / 开数据集之前：退化集不进任何产物。
+    if env.spawn_in_goal_zone() {
+        return Ok(EpisodeOutcome::Degenerate);
+    }
+    if let Some(t) = trace.as_deref_mut() {
+        t.row(
+            env,
+            StepRec {
+                seed,
+                step: -1,
+                obs: &obs,
+                action: None,
+                reward: 0.0,
+                terminated: false,
+            },
+        )?;
+    }
+    // `--scene-graph`：reset 之后的第一帧（此时 RNG 已落位、物体在出生点）。
+    let graph_initial =
+        graph.map(|g| SceneSnapshot::from_env(env, g.sink.spec_hash, 0, Frame::Initial));
     if let Some(ds) = ds.as_deref_mut() {
         ds.start_episode(env.task.phrase());
     }
@@ -1385,6 +1701,11 @@ fn run_episode_once(
     let mut step = 0u64;
     let mut terminated = false;
     let mut reward_sum = 0.0f32;
+    // 双口径（SSD-1 SS-8）：`once` = 任一 tick 判据成立，`at_end` = 末帧仍成立。
+    // v1 判据在成功即终止，因此两者按定义相等；`@v2` + `terminate_on_success=false`
+    // 才会分开——那时真正的对照来自离线重算（scripts/recompute_success.py）。
+    let mut success_once = false;
+    let mut success_at_end = false;
     let max_steps = env.spec().max_steps;
     while step < max_steps && !terminated {
         let action = strat.action(&obs, idx, step);
@@ -1405,17 +1726,27 @@ fn run_episode_once(
         obs = out.obs;
         reward_sum += out.reward;
         terminated = out.terminated;
+        success_once |= out.success;
+        success_at_end = out.success;
+        if let Some(t) = trace.as_deref_mut() {
+            // 行 = 「动作 step 执行之后」的状态，与 wasm 侧工具同形（step 从 0 起）。
+            t.row(
+                env,
+                StepRec {
+                    seed,
+                    step: step as i64,
+                    obs: &obs,
+                    action: Some(&action),
+                    reward: out.reward,
+                    terminated,
+                },
+            )?;
+        }
         step += 1;
     }
-    // Degenerate filter: a spawn landing in the goal zone ends on
-    // step ~1 and would enter the dataset as a 1-row/1-frame entry
-    // (round-2 finding) — discard and re-draw the seed.
-    if step < 5 {
-        if let Some(ds) = ds {
-            ds.drop_episode();
-        }
-        return Ok(EpisodeOutcome::Degenerate);
-    }
+    // 退化集已经在 reset 之后按物理判据剔除（见函数开头），这里不再按步数判：
+    // 一个「出生在区外、又在前 5 步内结束」的集在物理上不该出现，若出现，
+    // 它是应当被报出来的失败（带 steps 与 reward），而不是被静默丢弃。
     let fp = env.fingerprint();
     let rand = env.randomization_receipt().to_string();
     if std::env::var("ORIERA_SIM_DEBUG").is_ok() {
@@ -1434,9 +1765,16 @@ fn run_episode_once(
     if let Some(ds) = ds {
         ds.finish_episode();
     }
+    // `--scene-graph`：episode 结束态再取一帧；两帧一起落盘。
+    if let (Some(g), Some(init)) = (graph, graph_initial) {
+        let fin = SceneSnapshot::from_env(env, g.sink.spec_hash, step, Frame::Final);
+        g.sink.write(g.ep_index, &init, &fin)?;
+    }
     Ok(EpisodeOutcome::Done(EpisodeRow {
         seed,
         success: terminated,
+        success_once,
+        success_at_end,
         steps: step,
         reward_sum,
         fingerprint_v1: fp,
@@ -1456,9 +1794,29 @@ fn collect(
     mut io: Option<&mut CollectIo>,
 ) -> Result<RunResult, String> {
     let mut env = make_env_with_cameras(spec, args)?;
+    // 确定性扰动（D3）：恒等时与不设逐位相同；非恒等时写进 randomization
+    // receipt（`perturb=…`），因此"被扰动的跑"自带痕迹。
+    env.perturbation = oriera_agent::embodied_env::PhysicsPerturbation {
+        mass_scale: args.mass_scale,
+        density_scale: args.density_scale,
+        friction_delta: args.friction_delta,
+        dt_scale: args.dt_scale,
+    };
+    // 第四道检查（report-only）：`--probe` 才接线。资产解析失败 ⇒ 明确
+    // 报错而不是静默降级成"没有探针"（诊断跑的读数不能假装存在）。
+    if args.probe {
+        env.residual_probe = Some(
+            oriera_agent::embodied_env::ResidualProbe::bundled()
+                .cloned()
+                .ok_or_else(|| {
+                    "内嵌残差探针无法解析（assets/residual_probe_v1.bin）——重跑 scripts/train_residual_probe.py".to_string()
+                })?,
+        );
+    }
+    let mut probe_rows: Vec<ProbeEp> = Vec::new();
     // P1-B1：策略随 robot 走——`--urdf-robot` 导入构型 = settle+跟踪
     // smoke；预设 4 轴臂 = 解析 IK 脚本（金标路径逐位不动）。
-    let strat = Policy::for_env(&env, args.urdf_robot.is_some())?;
+    let strat = Policy::for_env(&env, args.urdf_robot.is_some() || args.excite)?;
     let idx = ObsIdx::from_layout(env.obs_layout());
     // Dataset metadata derives from the env's layouts (P-8): dim names
     // are joint names, modality groups are layout slices, robot_type is
@@ -1477,7 +1835,55 @@ fn collect(
         io.engine_commit = oriera_agent::manifest::git_provenance().0;
     }
     let task_phrase = env.task.phrase().to_string();
+    // `--scene-graph`：快照落在 <out>/scene_graph/（CollectIo.root 是
+    // <out>/lerobot-v21，父目录即 out）。只在真正落盘的跑里写——确定性
+    // 复核的第二跑（io=None）不产生任何文件。
+    let graph_spec_hash = spec.spec_hash_hex();
+    let graph_dir = if args.scene_graph {
+        io.as_ref()
+            .map(|i| i.root.parent().unwrap_or(i.root).join("scene_graph"))
+    } else {
+        None
+    };
+    let graph_sink = graph_dir.as_deref().map(|dir| SceneGraphSink {
+        dir,
+        spec_hash: &graph_spec_hash,
+    });
     let mut total_steps = 0u64;
+    // `--trace FILE`：只在真正采集的路径上落（复核的第二跑 io=None，不写文件）。
+    let mut trace = match (&args.trace, io.is_some()) {
+        (Some(path), true) => Some(TraceSink::new(path)?),
+        _ => None,
+    };
+    // `<trace>.meta.json`：让离线重算（scripts/recompute_success.py）不必猜
+    // ——判据类别/版本、容差、rest_* 全在 spec 里，这里把「这一跑到底用的哪套
+    // 参数」固定下来。与 trace 同生命周期（只在采集跑写）。
+    if let (Some(path), Some(_)) = (&args.trace, trace.as_ref()) {
+        let meta_task = oriera_agent::embodied_env::make_task(&spec.task.id, spec.task.params)
+            .unwrap_or_else(|e| fail(&format!("trace meta：{e}")));
+        let meta = serde_json::json!({
+            "schema": "oriera.trace-meta/1",
+            "engine": concat!("oriera-engine/", env!("CARGO_PKG_VERSION")),
+            "spec_hash": spec.spec_hash_hex(),
+            "task_id": env.task_id(),
+            // 从 spec 现算，不读 env：`task_impl` 要到第一次 `reset()` 才切到
+            // 目标族（构造期是 TaskKind 默认那一族），reset 前读会把 v2 跑标成 v1。
+            "task_class": meta_task.class().as_str(),
+            "success_criteria": meta_task.success_criteria(),
+            "dt": env.dt,
+            "max_steps": env.spec().max_steps,
+            "terminate_on_success": env.task_params.terminate_on_success,
+            "task_params": env.task_params,
+            "reset_ulp": args.perturb_ulp,
+            "obs_dim": env.reset(0).len(),
+        });
+        std::fs::write(
+            format!("{path}.meta.json"),
+            serde_json::to_string_pretty(&meta)
+                .map_err(|e| format!("trace meta 序列化失败：{e}"))?,
+        )
+        .map_err(|e| format!("trace meta 写失败：{e}"))?;
+    }
     // P2 `--failure-phases`：保留集的失败相位信号（抽签序，与 rows 对齐）。
     // 不给开关时两者恒为空/None——默认路径不建信号槽、不开干跑 env。
     let fold = args.failure_phases;
@@ -1508,6 +1914,14 @@ fn collect(
                     "  ↷ 抽签 {draw}（seed {seed}）：checkpoint 已有（{} 步），读回不重采",
                     row.steps
                 );
+                if args.probe {
+                    // 读回的集没有本跑的读数：记一条 scored=0 占位，保持
+                    // 与 rows 对齐（下游按 seed 匹配，不按序号猜）。
+                    probe_rows.push(ProbeEp {
+                        seed,
+                        ..ProbeEp::default()
+                    });
+                }
                 if fold {
                     // 读回的集没有本跑折出的信号：在无相机干跑 env 上按同 seed
                     // 重演补折（reset(seed) 全量重置 ⇒ 与原采同一轨迹，同
@@ -1515,7 +1929,7 @@ fn collect(
                     // 属于该集，人话拒绝而不是静默错配。
                     let dry = dry_env.get_or_insert_with(|| make_env(spec, false));
                     let mut s = PhaseSignals::start([0.0; 3]);
-                    match run_episode_once(dry, seed, &strat, &idx, None, Some(&mut s))? {
+                    match run_episode_once(dry, seed, &strat, &idx, None, Some(&mut s), None, None)? {
                         EpisodeOutcome::Done(re)
                             if (re.steps, re.success, re.fingerprint_v1)
                                 == (row.steps, row.success, row.fingerprint_v1) =>
@@ -1533,9 +1947,26 @@ fn collect(
             }
         }
         let mut sig = fold.then(|| PhaseSignals::start([0.0; 3]));
-        let out = run_episode_once(&mut env, seed, &strat, &idx, Some(&mut ds), sig.as_mut())?;
+        let ep_index = ds.episodes.len();
+        let graph_ctx = graph_sink.as_ref().map(|sink| GraphCtx { sink, ep_index });
+        if let Some(t) = trace.as_mut() {
+            t.next_episode();
+        }
+        let out = run_episode_once(
+            &mut env,
+            seed,
+            &strat,
+            &idx,
+            Some(&mut ds),
+            sig.as_mut(),
+            graph_ctx,
+            trace.as_mut(),
+        )?;
         if let EpisodeOutcome::Done(row) = &out {
             total_steps += row.steps;
+            if args.probe {
+                probe_rows.push(ProbeEp::snapshot(seed, &env.probe_stats));
+            }
             if let Some(s) = sig.take() {
                 signals.push(s);
             }
@@ -1567,7 +1998,14 @@ fn collect(
         rows: result
             .rows
             .iter()
-            .map(|r| (r.seed, r.success, r.steps, r.reward_sum))
+            .map(|r| EpisodeMini {
+                seed: r.seed,
+                success: r.success,
+                success_once: r.success_once,
+                success_at_end: r.success_at_end,
+                steps: r.steps,
+                reward_sum: r.reward_sum,
+            })
             .collect(),
         hashes: result.rows.iter().map(|r| r.fingerprint_v1).collect(),
         rand_receipts: result.rows.iter().map(|r| r.rand.clone()).collect(),
@@ -1576,6 +2014,7 @@ fn collect(
         draws: result.draws,
         redraws: result.redraws,
         signals,
+        probe: probe_rows,
     })
 }
 
@@ -1855,6 +2294,27 @@ fn main() {
         resolve_spec(&args)
     };
     let spec_hash = spec.spec_hash_hex();
+    // 场景准入门（FOUNDATION v2 法则一·第四支柱）：默认严格——未过三道门
+    // （互穿/支撑/可达）的 spec 不产出任何评测结果。过门报告（无论通过
+    // 与否）随 eval_report 落盘，跳过显式留痕。
+    let validity_report = spec.physical_validity_report(&Default::default());
+    if !args.no_validity && !validity_report.is_ok() {
+        for issue in &validity_report.issues {
+            println!(
+                "  ✗ 有效性门 [{:?}] {}: {}",
+                issue.kind.as_str(),
+                issue.who,
+                issue.detail
+            );
+        }
+        fail(&format!(
+            "场景准入门未通过（{} 条）：修正 spec（互穿/支撑/可达），或确需跳过时显式 --no-validity（会留痕）。",
+            validity_report.issues.len()
+        ));
+    }
+    if args.no_validity {
+        println!("  ⚠ 显式跳过场景有效性门（--no-validity）——评测结果将带未过门留痕。");
+    }
     // P1-B1：URDF 导入构型没有标定的解析 IK——smoke 策略 + 硬闸自动降
     // report（smoke 不解决问题；成功率如实报告，不该被 90% 闸拦住管线
     // 冒烟）。显式 --gate 仍尊重用户选择。
@@ -2065,11 +2525,11 @@ fn main() {
             println!("  ✓ 确定性复核（full）：双跑逐位一致");
         }
         Verify::Sample => {
-            let seed0 = r1.rows.first().expect("at least one episode").0;
+            let seed0 = r1.rows.first().expect("at least one episode").seed;
             let mut env = make_env(&spec, false);
             let strat = Policy::for_env(&env, smoke).unwrap_or_else(|e| fail(&e));
             let idx = ObsIdx::from_layout(env.obs_layout());
-            let re = match run_episode_once(&mut env, seed0, &strat, &idx, None, None)
+            let re = match run_episode_once(&mut env, seed0, &strat, &idx, None, None, None, None)
                 .unwrap_or_else(|e| fail(&format!("sample 复核失败：{e}")))
             {
                 EpisodeOutcome::Done(row) => row,
@@ -2084,7 +2544,13 @@ fn main() {
                     re.reward_sum,
                     re.fingerprint_v1
                 ),
-                (orig.0, orig.2, orig.1, orig.3, r1.hashes[0]),
+                (
+                    orig.seed,
+                    orig.steps,
+                    orig.success,
+                    orig.reward_sum,
+                    r1.hashes[0]
+                ),
                 "sample 复核：首集逐位不一致"
             );
             println!("  ✓ 确定性复核（sample）：首集 seed {seed0} 重跑逐位一致");
@@ -2095,7 +2561,7 @@ fn main() {
     }
     let secs = t0.elapsed().as_secs_f64();
 
-    let successes = r1.rows.iter().filter(|(_, ok, _, _)| *ok).count();
+    let successes = r1.rows.iter().filter(|r| r.success).count();
     let episodes = protocol.episodes as usize;
     println!(
         "  ✓ 采集 {} 集 · {} transitions · 成功 {} 集（{}%） · 吞吐 {:.0} steps/s（单跑 {:.1}s）",
@@ -2114,11 +2580,13 @@ fn main() {
             .rows
             .iter()
             .zip(r1.hashes.iter().zip(r1.rand_receipts.iter()))
-            .map(|((seed, ok, steps, ret), (fp, rand))| EpisodeRow {
-                seed: *seed,
-                success: *ok,
-                steps: *steps,
-                reward_sum: *ret,
+            .map(|(row, (fp, rand))| EpisodeRow {
+                seed: row.seed,
+                success: row.success,
+                success_once: row.success_once,
+                success_at_end: row.success_at_end,
+                steps: row.steps,
+                reward_sum: row.reward_sum,
                 fingerprint_v1: *fp,
                 rand: rand.clone(),
             })
@@ -2210,13 +2678,80 @@ fn main() {
     });
     let engine = concat!("oriera-engine/", env!("CARGO_PKG_VERSION"));
     // 三口径指纹集（state/v1/v2）在 receipt 之前算好——数据集自带完整身份。
-    let fps = eval::fingerprint_set(&spec.robot, spec.spec_hash(), &r1.hashes);
+    let mut fps = eval::fingerprint_set(&spec.robot, spec.spec_hash(), &r1.hashes);
+    // 场景指纹（RFC 0006）：本路径无渲染（lighting 缺席）、无外部资产 ⇒
+    // spec 单节；GPU 渲染路径经 SceneEnv::lighting_fp 带 lighting。
+    let scene_fp =
+        oriera_asset::scene_fp::embodied_scene_fp(&spec_hash, None, Vec::new()).expect("scene_fp");
+    // Episode 身份（RFC 0010 第 2 步，跨垂直第五视图）：契约从 spec 派生
+    // （起点=机器人基准位、目标=抽签区/成功容差区、扰动=spec 随机化档），
+    // subject = robot_identity_hash，seed = v1 锚（fingerprint_v1 即种子），
+    // metrics = EvalProtocol 引用。逐集各一份（种子不同 ⇒ 身份不同）。
+    let um = |x: f32| (x as f64 * 1e6).round() as i64;
+    let tp = &spec.task.params;
+    let goal = match tp.goal {
+        oriera_agent::embodied_env::Placement::Range { x, y: _, z } => {
+            oriera_asset::episode::Goal::Region {
+                min_um: [um(x[0]), um(tp.goal_y_min), um(z[0])],
+                max_um: [um(x[1]), um(tp.goal_y_max), um(z[1])],
+            }
+        }
+        oriera_agent::embodied_env::Placement::Fixed(p) => oriera_asset::episode::Goal::Region {
+            min_um: [
+                um(p[0] - tp.goal_xz_tol),
+                um(tp.goal_y_min),
+                um(p[2] - tp.goal_xz_tol),
+            ],
+            max_um: [
+                um(p[0] + tp.goal_xz_tol),
+                um(tp.goal_y_max),
+                um(p[2] + tp.goal_xz_tol),
+            ],
+        },
+    };
+    let contract = oriera_asset::episode::EpisodeContract {
+        start: oriera_asset::episode::StartPose {
+            position_um: [
+                um(spec.robot.base[0]),
+                um(spec.robot.base[1]),
+                um(spec.robot.base[2]),
+            ],
+            // 台面基准机器人无朝向声明：恒等四元数 (w,x,y,z)。
+            orientation_qwxyz_bits: [0x3f80_0000, 0, 0, 0],
+        },
+        goal,
+        success: oriera_asset::episode::SuccessSpec {
+            task: format!("{}@{}", spec.task.id, protocol.success_criteria),
+            params: serde_json::to_value(tp).expect("TaskParams serializes"),
+        },
+        max_steps: spec.max_steps,
+        perturbation: oriera_asset::episode::PerturbationSpec {
+            level: "spec".into(),
+            params: serde_json::to_value(&spec.randomization).expect("Randomization serializes"),
+        },
+    };
+    let metrics = oriera_asset::episode::MetricsRef {
+        protocol: protocol.id.clone(),
+        success_criteria: protocol.success_criteria.clone(),
+        protocol_hash: Some(protocol.protocol_hash_hex()),
+    };
+    let subject = format!("{:016x}", robot_identity_hash(&spec.robot));
+    let episode_fps: Vec<oriera_asset::episode::EpisodeFpRecord> = r1
+        .hashes
+        .iter()
+        .map(|seed| {
+            oriera_asset::episode::episode_fp(&scene_fp.sfp, &contract, *seed, &subject, &metrics)
+                .expect("episode_fp")
+        })
+        .collect();
+    fps.episode_ids = Some(episode_fps.iter().map(|r| r.episode_id.clone()).collect());
     LeRobotV21::write_receipt(
         &root,
         engine,
         feat,
         spec.dt,
         &spec_hash,
+        Some(scene_fp.sfp.as_str()),
         &r1.hashes,
         successes as u32,
         &fps.fingerprint_scheme,
@@ -2267,6 +2802,7 @@ fn main() {
             feat,
             spec.dt,
             &spec_hash,
+            Some(scene_fp.sfp.as_str()),
             &r1.hashes,
             successes as u32,
             &fps.fingerprint_scheme,
@@ -2302,6 +2838,7 @@ fn main() {
             feat,
             spec.dt,
             &spec_hash,
+            Some(scene_fp.sfp.as_str()),
             &r1.hashes,
             successes as u32,
             &fps.fingerprint_scheme,
@@ -2344,6 +2881,15 @@ fn main() {
             v
         })
         .collect();
+    // SSD-1 SS-1：判据类别与判据版本都从注册表现算（纯标注，不进指纹）。
+    // `protocol.success_criteria` 是**协议**口径（course@v1），跑 v2 任务时
+    // 它会把报告标成 v1——这里必须报任务自己的。
+    let report_task = oriera_agent::embodied_env::make_task(&spec.task.id, spec.task.params)
+        .unwrap_or_else(|e| fail(&format!("eval_report：{e}")));
+    let task_class = report_task.class().as_str();
+    let task_criteria = report_task.success_criteria();
+    let successes_once = result.rows.iter().filter(|r| r.success_once).count();
+    let successes_at_end = result.rows.iter().filter(|r| r.success_at_end).count();
     let report = serde_json::json!({
         "task": task.phrase(),
         "task_id": spec.task.id,
@@ -2368,6 +2914,20 @@ fn main() {
         "episodes": episodes,
         "successes": successes,
         "success_rate": successes as f64 / episodes.max(1) as f64,
+        // SSD-1 SS-1 / SS-8：判据类别 + 双口径。`terminate_on_success = true`
+        // 时两者按定义相等（成功即终止），分开只在跑满 max_steps 时有意义；
+        // 真正的「同一份 trace 两种判据」对照走 scripts/recompute_success.py。
+        "task_class": task_class,
+        "success_criteria": task_criteria,
+        "terminate_on_success": spec.task.params.terminate_on_success,
+        // SSD-1 SS-8 / G-08：n=1 的单集成功率不是成功率估计，必须在报告里
+        // 写明；n>1 不加这个键（历史报告逐字节不变）。
+        "success_rate_note": (episodes == 1)
+            .then_some("n=1：单集成功率不构成成功率估计，只报样本结果"),
+        "successes_once": successes_once,
+        "successes_at_end": successes_at_end,
+        "success_once_rate": successes_once as f64 / episodes.max(1) as f64,
+        "success_at_end_rate": successes_at_end as f64 / episodes.max(1) as f64,
         "wilson95": [lo, hi],
         "throughput_steps_per_s": r1.total_steps as f64 / secs.max(1e-9),
         "verify_determinism": match args.verify { Verify::Full => "full", Verify::Sample => "sample", Verify::Off => "off" },
@@ -2381,6 +2941,22 @@ fn main() {
         .as_object_mut()
         .unwrap()
         .insert("fingerprints".into(), fp_val);
+    // 场景指纹（RFC 0006）：全记录随报告落盘——指纹不可反推，复现靠它对齐。
+    let sfp_val = serde_json::to_value(&scene_fp).expect("SceneFpRecord serializes");
+    report
+        .as_object_mut()
+        .unwrap()
+        .insert("scene_fp".into(), sfp_val);
+    // 有效性门报告（FOUNDATION v2 场景准入门；跳过时显式留痕）
+    let vp_val = serde_json::to_value(&validity_report).expect("ValidityReport serializes");
+    report
+        .as_object_mut()
+        .unwrap()
+        .insert("validity".into(), vp_val);
+    report.as_object_mut().unwrap().insert(
+        "validity_skipped".into(),
+        serde_json::Value::Bool(args.no_validity),
+    );
     if let Some((_, summary)) = &phase_report {
         // 经字符串回读：f32 阈值按 ryu 最短表示落盘（0.09 而非 f64 展开的
         // 0.09000000357627869）——与 embodied_sim_baseline 同字段同形。
@@ -2398,6 +2974,115 @@ fn main() {
         fail(&format!(
             "eval_report.json 写入失败（{}）：{e}",
             report_path.display()
+        ))
+    });
+    // probe_report.json（TRAINING-PLAN M0·b / D3）：动力学一致性读数。
+    // 派生诊断产物——与 eval_report 并列，绝不回写数据集/回执/success。
+    if args.probe {
+        let probe_meta = oriera_agent::embodied_env::ResidualProbe::bundled()
+            .map(|p| (p.params(), p.in_dim(), p.out_dim()));
+        // 阈值来自 blob（训练侧冻结值）——不从常量抄，避免两处漂。
+        let thr = oriera_agent::embodied_env::ProbeThresholds::default().alert_rms;
+        let scored: u64 = r1.probe.iter().map(|e| e.scored).sum();
+        let alerts: u64 = r1.probe.iter().map(|e| e.alerts).sum();
+        let max_rms = r1.probe.iter().map(|e| e.max_rms).fold(0.0f32, f32::max);
+        let mean_of_means = if r1.probe.is_empty() {
+            0.0
+        } else {
+            r1.probe.iter().map(|e| e.mean_rms as f64).sum::<f64>() / r1.probe.len() as f64
+        };
+        let body = serde_json::json!({
+            "schema": "oriera.probe_report/1",
+            "task": r1
+                .rows
+                .first()
+                .map(|_| spec.task.id.clone())
+                .unwrap_or_default(),
+            "protocol": protocol.id,
+            "engine": concat!("oriera-engine/", env!("CARGO_PKG_VERSION")),
+            "spec_hash": spec.spec_hash_hex(),
+            "probe": {
+                "kind": "residual_delta_mlp@v1",
+                "report_only": true,
+                "params": probe_meta.map(|m| m.0),
+                "in_dim": probe_meta.map(|m| m.1),
+                "out_dim": probe_meta.map(|m| m.2),
+                "alert_threshold_rms": thr,
+                "alert_threshold_median": oriera_agent::embodied_env::ProbeThresholds::default()
+                    .alert_median,
+                "domain": "模式切换(holding 翻转) / 弹道(|Δobj_h|>0.02) 的转移不计分",
+                "score_unit": "normalized rms over 21 Δobs dims (dimensionless)",
+            },
+            "perturbation": {
+                "mass_scale": args.mass_scale,
+                "density_scale": args.density_scale,
+                "friction_delta": args.friction_delta,
+                "dt_scale": args.dt_scale,
+                "identity": args.mass_scale == 1.0
+                    && args.density_scale == 1.0
+                    && args.friction_delta == 0.0
+                    && args.dt_scale == 1.0,
+            },
+            "summary": {
+                "episodes": r1.probe.len(),
+                "scored_transitions": scored,
+                "alerts": alerts,
+                "inconsistent_episodes": r1.probe.iter().filter(|e| e.inconsistent).count(),
+                "mode_switch_transitions": r1.probe.iter().map(|e| e.mode_switch).sum::<u64>(),
+                "ballistic_transitions": r1.probe.iter().map(|e| e.ballistic).sum::<u64>(),
+                "alert_rate": if scored == 0 { 0.0 } else { alerts as f64 / scored as f64 },
+                "mean_of_episode_mean_rms": mean_of_means,
+                "max_rms": max_rms,
+            },
+            "episodes": r1
+                .probe
+                .iter()
+                .map(|e| serde_json::json!({
+                    "seed": e.seed,
+                    "scored": e.scored,
+                    "alerts": e.alerts,
+                    "mean_rms": e.mean_rms,
+                    "median_rms": e.median_rms,
+                    "max_rms": e.max_rms,
+                    "argmax_step": e.argmax_step,
+                    "mode_switch": e.mode_switch,
+                    "ballistic": e.ballistic,
+                    "inconsistent": e.inconsistent,
+                }))
+                .collect::<Vec<_>>(),
+        });
+        let path = out.join("probe_report.json");
+        std::fs::write(
+            &path,
+            format!("{}\n", serde_json::to_string_pretty(&body).unwrap()),
+        )
+        .unwrap_or_else(|e| {
+            fail(&format!(
+                "probe_report.json 写入失败（{}）：{e}",
+                path.display()
+            ))
+        });
+        println!(
+            "  ✓ 探针：{} 集 / {} 条读数 / {} 条告警（阈值 {:.3}）→ {}",
+            r1.probe.len(),
+            scored,
+            alerts,
+            thr,
+            path.display()
+        );
+    }
+
+    // episode_fp.json（RFC 0010）：五节输入 + episode_id 的全记录——指纹
+    // 不可反推，复现实验靠它对齐。逐集一份，数组随 eval_report 落盘。
+    let efp_path = out.join("episode_fp.json");
+    std::fs::write(
+        &efp_path,
+        format!("{}\n", serde_json::to_string_pretty(&episode_fps).unwrap()),
+    )
+    .unwrap_or_else(|e| {
+        fail(&format!(
+            "episode_fp.json 写入失败（{}）：{e}",
+            efp_path.display()
         ))
     });
 
@@ -2444,12 +3129,32 @@ fn main() {
             features: feat.into(),
             backend: feat.into(),
             dt: spec.dt,
-            command: format!(
-                "cargo run -p oriera-agent --example embodied_sim_collect --features rigid3d,cam,spec,urdf -- --task {} --episodes {} --seed {} --fingerprints <FILE>",
-                task_base(&spec.task.id),
-                protocol.episodes,
-                protocol.seed0
-            ),
+            // 复现命令必须是**这次真的**跑法：用 spec 文件时不写 `--spec` 会让
+            // 别人照抄出一条跑别的任务族的命令；debug 与 release 的物理读数
+            // 不保证逐位相同（同 seed 会分叉），所以 profile 也写进来。
+            command: {
+                let mut c = String::from(
+                    "cargo run -q -p oriera-agent --example embodied_sim_collect \
+                     --features rigid3d,cam,spec,urdf",
+                );
+                if !cfg!(debug_assertions) {
+                    c.push_str(" --release");
+                }
+                c.push_str(" -- ");
+                match &args.spec {
+                    Some(p) => c.push_str(&format!("--spec {p} ")),
+                    None => c.push_str(&format!("--task {} ", task_base(&spec.task.id))),
+                }
+                c.push_str(&format!(
+                    "--episodes {} --seed0 {} ",
+                    protocol.episodes, protocol.seed0
+                ));
+                if args.cam {
+                    c.push_str("--cam ");
+                }
+                c.push_str("--fingerprints <FILE>");
+                c
+            },
             spec_hash: spec_hash.clone(),
             protocol_id: protocol.id.clone(),
             protocol_parameter_hash: protocol.protocol_hash_hex(),
