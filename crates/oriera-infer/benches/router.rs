@@ -1,4 +1,4 @@
-//! RFC 0003 选链决策微基准 — `SlotRouter::resolve` 纯函数开销。
+//! RFC 0009 选链决策微基准 — `SlotRouter::resolve` 纯函数开销。
 //!
 //! 三类场景，与 `router.rs` 单测同口径：
 //! - `resolve/chain_len_{n}`：链长梯度（2/4/8），全部可用，首项即中；
