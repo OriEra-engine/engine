@@ -155,6 +155,7 @@ fn main() {
                 dt: DT,
                 now: Timestamp(0),
                 grants: Grants::EMPTY,
+                rng: None,
             },
             &mut world,
         );

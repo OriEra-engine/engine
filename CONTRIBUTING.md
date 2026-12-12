@@ -19,6 +19,25 @@
 # Rust 侧（需要 Rust 1.87+，即仓库 MSRV——见根 Cargo.toml 的 rust-version）
 rustup toolchain install stable
 cargo test --workspace
+```
+
+### 提交前基线：`scripts/preflight.sh`
+
+`cargo test` 全绿 **不等于** CI 会绿。2026-12 有过一次实测：本地 test 通过、
+PR 上 clippy 红——`unused_assignments` / `unused_mut` / `dead_code` 这类只在
+`clippy -D warnings` 下才是 error，而且 CI 是按 **feature 组合分腿**跑的，
+单跑 workspace 默认 feature 覆盖不到 example。所以动 Rust 之前先跑：
+
+```bash
+scripts/preflight.sh          # 快速档（约 1–3 分钟增量）：fmt + 各腿 clippy/test + 门禁脚本
+scripts/preflight.sh --smoke  # 追加数据管线冒烟（需 pyarrow，含独立判定器对账）
+scripts/preflight.sh --full   # 追加 workspace clippy/test（合 PR 前）
+```
+
+退出码非 0 会打印失败步骤的尾部输出。它覆盖的是 CI 的 rust 矩阵腿 +
+`check_layers` / `check_manifests` / `check_numbers` / `wasm_sync --skip-build`。
+改了 `scripts/*.py` 或 `.github/workflows/*` 也必须跑——"本地全绿、CI 全红"
+每次都出自这两处没对齐。
 
 # Web demo（无需 Rust，任选一个 demo 目录）
 cd examples/01-hello-triangle && python3 -m http.server 8000
@@ -27,7 +46,8 @@ cd examples/01-hello-triangle && python3 -m http.server 8000
 
 ## 代码规范
 
-- **Rust**：`cargo fmt` + `cargo clippy -- -D warnings` 零警告才让合。
+- **Rust**：`cargo fmt` + `cargo clippy --all-targets -- -D warnings` 零警告才让合；
+  提交前跑 `scripts/preflight.sh`（它按 CI 的 feature 分腿复现，见上）。
 - **跨层调用**：禁止上层 `use` 下层私有字段；跨层必须走 `contracts/` 里的 Protobuf/JSON Schema。
 - **能力判断**：新代码里不许出现 `#[cfg(target_os = "...")]`；要查 `oriera_pal::Capabilities` 位图。
 - **脑机接口**：v1 不许动 bit 40+，不许接真实硬件驱动。
@@ -36,7 +56,8 @@ cd examples/01-hello-triangle && python3 -m http.server 8000
 
 1. fork → 建分支 `feat/xxx` 或 `fix/xxx`
 2. commit message 用 Conventional Commits：`feat(pal): add android spatial backend`
-3. PR 模板会自动跑：单元测试 + `cargo clippy` + 契约兼容性检查
+3. 先本地 `scripts/preflight.sh --full`；PR 上再跑一遍：单元测试 + `cargo clippy`
+   （11 条 feature 腿）+ 契约兼容性检查
 4. 至少 1 个 Core Team 成员 approve 才能合并
 5. 合并前必须 **DCO 签名**：commit 里加一行 `Signed-off-by: Your Name <you@example.com>`
    （这等价于你声明这段代码你有权贡献，不需要签 CLA）
