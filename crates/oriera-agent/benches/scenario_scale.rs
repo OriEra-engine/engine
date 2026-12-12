@@ -41,6 +41,7 @@ fn ctx(frame: u64) -> FrameCtx<'static> {
         dt: 1.0 / 60.0,
         now: Timestamp(frame * 16_667),
         grants: Grants::EMPTY,
+        rng: None,
     }
 }
 

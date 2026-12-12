@@ -26,6 +26,7 @@ fn ctx(frame: u64) -> FrameCtx<'static> {
         dt: 1.0 / 60.0,
         now: Timestamp(frame),
         grants: oriera_common::Grants::EMPTY,
+        rng: None,
     }
 }
 
