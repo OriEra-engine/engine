@@ -187,6 +187,9 @@ struct PendingSpeech {
     /// the ledger must not depend on which road served the line.
     sys: String,
     user: String,
+    /// #156: frame the job was submitted on — replay bundles report
+    /// submit time, not the (load-dependent) harvest frame.
+    tick: u64,
 }
 
 impl<P: ModelProvider + 'static> CognitionSystem<P> {
@@ -206,7 +209,15 @@ impl<P: ModelProvider + 'static> CognitionSystem<P> {
                 world.resource_or_default::<UsageMeter>().record(done.usage);
             }
             let reply = done.result.unwrap_or_else(|_| "……".into());
-            record_fingerprint(world, self.provider.as_ref(), &p.sys, &p.user, &reply);
+            record_fingerprint(
+                world,
+                self.provider.as_ref(),
+                "cognition",
+                p.tick,
+                &p.sys,
+                &p.user,
+                &reply,
+            );
             Self::land_reply(
                 world, p.speaker, &p.persona, &p.partner, reply, p.turn, p.day,
             );
@@ -349,6 +360,7 @@ impl<P: ModelProvider + 'static> System<World> for CognitionSystem<P> {
                         day,
                         sys,
                         user,
+                        tick: ctx.frame.0,
                     }),
                     Err(_) => {
                         // 池满:本拍到此。回退本拍推进的 cursor——下一拍
@@ -380,7 +392,15 @@ impl<P: ModelProvider + 'static> System<World> for CognitionSystem<P> {
             ])
             .unwrap_or_else(|_| "……".into());
         meter_usage(world, &*self.provider);
-        record_fingerprint(world, self.provider.as_ref(), &sys, &user, &reply);
+        record_fingerprint(
+            world,
+            self.provider.as_ref(),
+            "cognition",
+            ctx.frame.0,
+            &sys,
+            &user,
+            &reply,
+        );
         Self::land_reply(world, speaker_e, &persona, &partner, reply, turn, day);
     }
 }
@@ -592,25 +612,42 @@ impl<P: ModelProvider> CognitionSystem<P> {
 /// twin of #67's world-state hash. Levels come from the provider itself
 /// (rule = strict, seeded http = pinned, else recorded), so a world can
 /// honestly answer "how replayable was my AI channel".
+///
+/// #156: the same call also lands in the world's
+/// [`ReplayTrail`](oriera_infer::ReplayTrail) with its full transcript —
+/// the ledger proves two runs agree, the trail lets a third party check
+/// the fingerprints themselves. `tick` is the frame the call was
+/// submitted on (async jobs report submit time, not harvest time).
 fn record_fingerprint<P: ModelProvider + ?Sized>(
     world: &mut oriera_ecs::World,
     provider: &P,
+    system: &str,
+    tick: u64,
     sys: &str,
     user: &str,
     reply: &str,
 ) {
-    let prompt = oriera_infer::prompt_fingerprint(
-        provider.id(),
-        provider.current_seed(),
-        &[
-            oriera_infer::ChatMessage::system(sys.to_string()),
-            oriera_infer::ChatMessage::user(user.to_string()),
-        ],
-    );
+    let messages = [
+        oriera_infer::ChatMessage::system(sys.to_string()),
+        oriera_infer::ChatMessage::user(user.to_string()),
+    ];
+    let prompt =
+        oriera_infer::prompt_fingerprint(provider.id(), provider.current_seed(), &messages);
     let response = oriera_infer::response_fingerprint(reply);
     world
         .resource_or_default::<oriera_infer::InferenceLedger>()
         .record(provider.determinism(), prompt, response, provider.id());
+    world
+        .resource_or_default::<oriera_infer::ReplayTrail>()
+        .record_call(
+            tick,
+            system,
+            provider.determinism(),
+            provider.id(),
+            provider.current_seed(),
+            &messages,
+            reply,
+        );
 }
 
 /// Record a provider call's token usage into the world's
@@ -646,10 +683,17 @@ pub struct DirectorSystem<P: ModelProvider> {
 
 /// In-flight director job bookkeeping: which world turn/day the beat
 /// belongs to (the frame that lands it may be many ticks later).
+///
+/// #156: the prompts ride along so the harvest frame can fingerprint
+/// exactly what was submitted (same rule as [`PendingSpeech`]), and
+/// `tick` is the submit frame.
 struct PendingBeat {
     job: u64,
     turn: u64,
     day: u32,
+    sys: String,
+    user: String,
+    tick: u64,
 }
 
 impl<P: ModelProvider> DirectorSystem<P> {
@@ -708,24 +752,43 @@ impl<P: ModelProvider + 'static> System<World> for DirectorSystem<P> {
                 if done.usage.total() > 0 {
                     world.resource_or_default::<UsageMeter>().record(done.usage);
                 }
-                let beat = done
-                    .result
-                    .ok()
-                    .and_then(Self::shaped_beat)
-                    .unwrap_or_else(|| self.next_rule_beat());
+                let (reply, shaped) = match done.result {
+                    Ok(reply) => {
+                        let shaped = Self::shaped_beat(reply.clone());
+                        (reply, shaped)
+                    }
+                    Err(_) => ("……".into(), None),
+                };
+                let beat = shaped.unwrap_or_else(|| self.next_rule_beat());
+                // #156: director calls now land in the same ledger/trail
+                // as cognition — a world's AI black box is not half empty.
+                record_fingerprint(
+                    world,
+                    self.provider.as_ref(),
+                    "director",
+                    p.tick,
+                    &p.sys,
+                    &p.user,
+                    &reply,
+                );
                 self.land_beat(world, beat, p.turn, p.day);
             }
             if !due || self.pending.is_some() {
                 return;
             }
             let (sys, user) = Self::director_prompts(world, day);
-            if let Ok(id) = self
-                .jobs
-                .as_mut()
-                .expect("checked above")
-                .submit(vec![ChatMessage::system(sys), ChatMessage::user(user)])
-            {
-                self.pending = Some(PendingBeat { job: id, turn, day });
+            if let Ok(id) = self.jobs.as_mut().expect("checked above").submit(vec![
+                ChatMessage::system(sys.clone()),
+                ChatMessage::user(user.clone()),
+            ]) {
+                self.pending = Some(PendingBeat {
+                    job: id,
+                    turn,
+                    day,
+                    sys,
+                    user,
+                    tick: ctx.frame.0,
+                });
             }
             return;
         }
@@ -735,13 +798,27 @@ impl<P: ModelProvider + 'static> System<World> for DirectorSystem<P> {
             return;
         }
         let (sys, user) = Self::director_prompts(world, day);
-        let beat = self
-            .provider
-            .complete(&[ChatMessage::system(sys), ChatMessage::user(user)])
-            .ok()
-            .and_then(Self::shaped_beat)
-            .unwrap_or_else(|| self.next_rule_beat());
+        let (reply, shaped) = match self.provider.complete(&[
+            ChatMessage::system(sys.clone()),
+            ChatMessage::user(user.clone()),
+        ]) {
+            Ok(reply) => {
+                let shaped = Self::shaped_beat(reply.clone());
+                (reply, shaped)
+            }
+            Err(_) => ("……".into(), None),
+        };
+        let beat = shaped.unwrap_or_else(|| self.next_rule_beat());
         meter_usage(world, &*self.provider);
+        record_fingerprint(
+            world,
+            self.provider.as_ref(),
+            "director",
+            ctx.frame.0,
+            &sys,
+            &user,
+            &reply,
+        );
         self.land_beat(world, beat, turn, day);
     }
 }
@@ -847,6 +924,7 @@ mod tests {
             dt: 0.0,
             now: Timestamp(0),
             grants: Grants::EMPTY,
+            rng: None,
         }
     }
 
@@ -868,6 +946,7 @@ mod tests {
             dt: 0.0,
             now: Timestamp(0),
             grants: Grants::new(entries),
+            rng: None,
         }
     }
 
@@ -1769,6 +1848,61 @@ mod tests {
         cog2.run(&ctx(), &mut w2);
         let ledger2 = w2.resource::<oriera_infer::InferenceLedger>().unwrap();
         assert!(ledger.matches(ledger2), "strict twins must match entrywise");
+    }
+
+    /// #156: 世界在与指纹台账并排的位置保留全文 trail——每回合一条，
+    /// tick 是提交帧；存下来的 messages 能重算出同一个 prompt 指纹。
+    #[test]
+    fn replay_trail_captures_transcripts_and_submit_ticks() {
+        let mut w = cafe_world();
+        let mut cog = CognitionSystem::new(Arc::new(RuleProvider::new()), 1);
+        for tick in 3..6u64 {
+            let c = FrameCtx {
+                frame: FrameIndex(tick),
+                ..ctx()
+            };
+            cog.run(&c, &mut w);
+        }
+        let trail = w.resource::<oriera_infer::ReplayTrail>().unwrap();
+        assert_eq!(trail.calls.len(), 3);
+        assert_eq!(
+            trail.calls.iter().map(|c| c.tick).collect::<Vec<_>>(),
+            vec![3, 4, 5],
+            "submit tick, not harvest frame"
+        );
+        let call = &trail.calls[0];
+        assert_eq!(call.system, "cognition");
+        assert_eq!(call.messages.len(), 2);
+        assert_eq!(call.messages[0].role, oriera_infer::Role::System);
+        assert_eq!(
+            call.prompt,
+            oriera_infer::prompt_fingerprint(call.provider.as_str(), call.seed, &call.messages),
+            "trail fingerprints re-derive from the stored transcript"
+        );
+        assert_eq!(
+            call.response,
+            oriera_infer::response_fingerprint(&call.reply)
+        );
+        assert!(!call.reply.is_empty());
+    }
+
+    /// #156: 导演调用此前不进台账——黑匣子不能只有一半。现在它和认知
+    /// 走同一条记录路径。
+    #[test]
+    fn director_calls_join_the_audit_trail() {
+        let mut w = cafe_world();
+        let mut d = DirectorSystem::new(Arc::new(RuleProvider::new()), 1);
+        d.run(&ctx(), &mut w);
+        let trail = w.resource::<oriera_infer::ReplayTrail>().unwrap();
+        assert_eq!(trail.calls.len(), 1, "director calls are audited too");
+        assert_eq!(trail.calls[0].system, "director");
+        assert_eq!(
+            w.resource::<oriera_infer::InferenceLedger>()
+                .unwrap()
+                .entries
+                .len(),
+            1
+        );
     }
 
     #[test]
