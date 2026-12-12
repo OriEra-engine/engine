@@ -7,6 +7,7 @@
   <link rel="stylesheet" href="engine/style.css">
 </head>
 <body>
+  <div class="disclaimer" id="disclaimerNote">基于公开事故调查报告的参数化重建，用于培训演练，不是事故调查结论。</div>
   <header class="topbar">
     <div class="title-block">
       <h1>危化阀门处置回放</h1>
@@ -15,6 +16,7 @@
     <div class="scene-switch" id="sceneSwitch">
       <a class="ps" data-s="1" href="?">场景 1 · 单阀</a>
       <a class="ps" data-s="2" href="?scene=2">场景 2 · 二次泄漏</a>
+      <a class="ps" data-s="3" href="?scene=3&preset=sealed">场景 3 · 加氯间换瓶</a>
     </div>
     <div class="policy-switch" id="policySwitch">
       <a class="ps" data-p="script" href="?">脚本</a>
@@ -32,11 +34,18 @@
   <main class="layout">
     <section class="canvas-panel">
       <canvas id="scene" aria-label="x-z 侧视场景画布"></canvas>
-      <div class="legend">
+      <div class="legend" id="legend12">
         <span><i class="dot green"></i>浓度达标</span>
         <span><i class="dot red"></i>浓度超限</span>
         <span><i class="pipe"></i>管路 / 阀体</span>
         <span><i class="dot arm"></i>机械臂末端</span>
+      </div>
+      <div class="legend" id="legend3" hidden>
+        <span><i class="dot arm-in"></i>机械臂（库内）</span>
+        <span><i class="dot arm-out"></i>机械臂（库外）</span>
+        <span><i class="dot leak-pad"></i>铅垫微漏</span>
+        <span><i class="dot leak-blow"></i>主阀对外大喷</span>
+        <span><i class="dot abs-on"></i>吸收运行</span>
       </div>
     </section>
 
@@ -64,9 +73,39 @@
         </div>
       </div>
 
+      <div class="hud hud3" id="hud3" hidden>
+        <div class="stat">
+          <div class="stat-label">探测器读数</div>
+          <div class="stat-value"><span id="hud3Det">--</span><span class="unit">ppm</span></div>
+          <div class="stat-tip" id="hud3DetTip">量程 0–10 ppm · 一级 1 ppm · 二级 3 ppm</div>
+        </div>
+        <div class="stat">
+          <div class="stat-label">报警灯</div>
+          <div class="alarm-lamps">
+            <span class="lamp" id="lampA1"><i></i>一级 1 ppm</span>
+            <span class="lamp" id="lampA2"><i></i>二级 3 ppm</span>
+          </div>
+          <div class="stat-tip" id="hud3AlarmTip">按探测器联锁动作</div>
+        </div>
+        <div class="stat">
+          <div class="stat-label">漏氯吸收装置</div>
+          <div class="stat-value"><span id="hud3Abs">--</span></div>
+          <div class="stat-tip" id="hud3AbsTip">二级报警联锁 / 门外手动开关</div>
+        </div>
+        <div class="stat">
+          <div class="stat-label">累计剂量 · 库外</div>
+          <div class="stat-value"><span id="hud3Dose">--</span><span class="unit">ppm·s</span></div>
+          <div class="stat-tip" id="hud3Out">上限 4000 ppm·s · 库外 -- ppm</div>
+        </div>
+      </div>
+
       <div class="layers" id="layerBars" hidden></div>
 
+      <div class="layers layers3" id="layerBars3" hidden></div>
+
       <div class="stages" id="stageStrip" hidden></div>
+
+      <div class="steps3" id="stepStrip3" hidden></div>
 
       <div class="verdict-box" id="verdictBox">
         <div class="reason-row">
@@ -80,6 +119,8 @@
           <span class="chip" id="chipSafe"><i></i>安全位</span>
         </div>
       </div>
+
+      <div class="sources" id="sourcesPanel" hidden></div>
 
       <div class="transport">
         <button class="btn primary" id="btnPlay" title="播放 / 暂停（空格）">▶ 播放</button>
@@ -102,7 +143,7 @@
   </footer>
 
   <div class="overlay" id="summaryOverlay" hidden>
-    <div class="summary-card">
+    <div class="summary-card" id="summaryCard">
       <h2>处置结算</h2>
       <div class="summary-grid">
         <div class="summary-stat">
@@ -115,7 +156,7 @@
         </div>
         <div class="summary-stat">
           <div class="stat-label" id="sumExposureLabel">累计暴露（三点之和）</div>
-          <div class="stat-value"><span id="sumExposure">--</span><span class="unit">mg·s/m³</span></div>
+          <div class="stat-value"><span id="sumExposure">--</span><span class="unit" id="sumExposureUnit">mg·s/m³</span></div>
         </div>
         <div class="summary-stat">
           <div class="stat-label" id="sumReboundLabel">中途反弹</div>

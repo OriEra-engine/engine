@@ -4,6 +4,7 @@
 
   // ---------- 状态 ----------
   var data = null, meta = null, summary = null, rows = [];
+  var isS3 = false; // 场景 3：加氯间换瓶（chlorine-room）
   var idx = 0;
   var playing = false;
   var speed = 1;
@@ -335,10 +336,225 @@
     ctx.beginPath(); ctx.arc(ee[0], ee[1], 4.5, 0, Math.PI * 2); ctx.fill();
   }
 
+  // ---------- 场景 3：加氯间换瓶（俯视平面 6 × 4 m） ----------
+  // 房间 x∈[0,6] 向右、z∈[0,4] 向下；门外开关在西墙外 x=-0.75。
+  // 四周留 ≥24 px 内边距，标签不被画布边框裁掉。
+  var PLAN = { xmin: -1.7, xmax: 6.9, zmin: -0.8, zmax: 4.7 };
+  var PLAN_PAD = { l: 64, r: 64, t: 36, b: 40 };
+
+  function planToScreen(x, z, size) {
+    var sx = PLAN_PAD.l + (x - PLAN.xmin) / (PLAN.xmax - PLAN.xmin) *
+      (size.w - PLAN_PAD.l - PLAN_PAD.r);
+    var sy = PLAN_PAD.t + (z - PLAN.zmin) / (PLAN.zmax - PLAN.zmin) *
+      (size.h - PLAN_PAD.t - PLAN_PAD.b);
+    return [sx, sy];
+  }
+
+  function planScaleX(size) { return (size.w - PLAN_PAD.l - PLAN_PAD.r) / (PLAN.xmax - PLAN.xmin); }
+  function planScaleZ(size) { return (size.h - PLAN_PAD.t - PLAN_PAD.b) / (PLAN.zmax - PLAN.zmin); }
+
+  function planRoundRect(x, y, w, h, r) {
+    ctx.beginPath();
+    if (ctx.roundRect) { ctx.roundRect(x, y, w, h, r); return; }
+    ctx.rect(x, y, w, h);
+  }
+
+  function drawScene3Grid(size) {
+    ctx.strokeStyle = 'rgba(90,120,140,0.10)';
+    ctx.lineWidth = 1;
+    for (var gx = 0; gx <= 6; gx += 1) {
+      var a = planToScreen(gx, 0, size), b = planToScreen(gx, 4, size);
+      ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
+    }
+    for (var gz = 0; gz <= 4; gz += 1) {
+      var c = planToScreen(0, gz, size), d = planToScreen(6, gz, size);
+      ctx.beginPath(); ctx.moveTo(c[0], c[1]); ctx.lineTo(d[0], d[1]); ctx.stroke();
+    }
+  }
+
+  function drawScene3(row, size) {
+    ctx.fillStyle = '#0e1317';
+    ctx.fillRect(0, 0, size.w, size.h);
+    drawScene3Grid(size);
+
+    var r0 = planToScreen(0, 0, size), r1 = planToScreen(6, 4, size);
+    var rw = r1[0] - r0[0], rh = r1[1] - r0[1];
+
+    // 室内浅色底
+    ctx.fillStyle = '#1b262e';
+    ctx.fillRect(r0[0], r0[1], rw, rh);
+
+    // 标题与房间参数
+    ctx.fillStyle = '#9fb2c2';
+    ctx.font = '11px -apple-system, "PingFang SC", sans-serif';
+    ctx.textAlign = 'start';
+    ctx.fillText('加氯间 6.0 × 4.0 m · 容积 84 m³ · 换气 10 次/h', r0[0], r0[1] - 12);
+
+    // 墙体 2.5 px 亮线；西墙门洞 z∈[1.1,1.9]
+    var dTop = planToScreen(0, 1.1, size), dBot = planToScreen(0, 1.9, size);
+    ctx.strokeStyle = '#c3cfd8';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.moveTo(r0[0], r0[1]); ctx.lineTo(r1[0], r0[1]);
+    ctx.lineTo(r1[0], r1[1]); ctx.lineTo(r0[0], r1[1]);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(r0[0], r0[1]); ctx.lineTo(r0[0], dTop[1]);
+    ctx.moveTo(r0[0], dBot[1]); ctx.lineTo(r0[0], r1[1]);
+    ctx.stroke();
+
+    // 门扇外开示意 + 门标签
+    ctx.strokeStyle = '#8fa3b3';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(r0[0], dBot[1]);
+    ctx.lineTo(r0[0] - 26, (dTop[1] + dBot[1]) / 2);
+    ctx.stroke();
+    ctx.fillStyle = '#c8d4de';
+    ctx.font = '10px -apple-system, "PingFang SC", sans-serif';
+    ctx.textAlign = 'start';
+    ctx.fillText('门（通室外）', r0[0] + 12, (dTop[1] + dBot[1]) / 2 + 3);
+
+    // 室外急停 / 风机开关（西墙外）
+    var sw = planToScreen(-0.75, 1.9, size);
+    ctx.fillStyle = row.absorber ? 'rgba(63,185,111,0.85)' : 'rgba(120,132,146,0.85)';
+    ctx.strokeStyle = '#c3cfd8';
+    ctx.lineWidth = 1.5;
+    planRoundRect(sw[0] - 12, sw[1] - 8, 24, 16, 3);
+    ctx.fill(); ctx.stroke();
+    ctx.fillStyle = row.absorber ? '#08111a' : '#1a2127';
+    ctx.font = '10px ui-monospace, Menlo, monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText(row.absorber ? '开' : '关', sw[0], sw[1] + 4);
+    ctx.fillStyle = '#9fb2c2';
+    ctx.font = '10px -apple-system, "PingFang SC", sans-serif';
+    ctx.fillText('室外急停/风机开关', sw[0], sw[1] - 14);
+
+    // 液氯瓶（卧式胶囊，中心 (1.7,2.0)，长约 2.0 m，直径 0.824 m）
+    var cy = planToScreen(1.7, 2.0, size);
+    var cLen = 2.0 * planScaleX(size);
+    var cDia = 0.824 * planScaleZ(size);
+    ctx.fillStyle = '#3a4a56';
+    ctx.strokeStyle = '#c3cfd8';
+    ctx.lineWidth = 1.5;
+    planRoundRect(cy[0] - cLen / 2, cy[1] - cDia / 2, cLen, cDia, cDia / 2);
+    ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#e6eef4';
+    ctx.font = '10px -apple-system, "PingFang SC", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('液氯瓶 1000 kg / 800 L', cy[0], cy[1] + cDia / 2 + 15);
+    ctx.fillStyle = '#9fb2c2';
+    ctx.fillText('Φ824 mm · 2.0 MPa · 卧式', cy[0], cy[1] + cDia / 2 + 30);
+
+    // 主阀 (2.55,2.0)
+    var mv = planToScreen(2.55, 2.0, size);
+    ctx.fillStyle = '#222b32';
+    ctx.strokeStyle = '#c3cfd8';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.arc(mv[0], mv[1], 7, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#c3cfd8';
+    ctx.beginPath(); ctx.arc(mv[0], mv[1], 2.5, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#c8d4de';
+    ctx.font = '10px -apple-system, "PingFang SC", sans-serif';
+    ctx.textAlign = 'end';
+    ctx.fillText('主阀 ' + fmt(row.main_deg, 1) + '°', mv[0] - 10, mv[1] - 12);
+
+    // 轭钳阀 (3.0,2.0)，含铅垫
+    var yv = planToScreen(3.0, 2.0, size);
+    ctx.strokeStyle = row.yoke_on ? '#5aa9e6' : '#7f8ea3';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.arc(yv[0], yv[1], 7, 0, Math.PI * 2); ctx.stroke();
+    ctx.fillStyle = '#9aa7b4'; // 铅垫
+    ctx.fillRect(yv[0] - 3, yv[1] - 3, 6, 6);
+    ctx.fillStyle = '#c8d4de';
+    ctx.font = '10px -apple-system, "PingFang SC", sans-serif';
+    ctx.textAlign = 'start';
+    ctx.fillText('轭钳阀（含铅垫）', yv[0] + 12, yv[1] + 4);
+
+    // 泄漏羽流：铅垫微漏（琥珀小股）/ 主阀对外大喷（红锥）
+    if (row.leak !== 'none') {
+      var inten = Math.max(0, Math.min(1, row.q_mg_s / meta.q_blow_mg_s));
+      var src = planToScreen(3.0, 2.0, size);
+      if (row.leak === 'blow') {
+        var g2 = ctx.createLinearGradient(src[0], src[1], src[0] + 160, src[1] + 30);
+        g2.addColorStop(0, 'rgba(229,83,75,' + (0.40 * inten) + ')');
+        g2.addColorStop(1, 'rgba(229,83,75,0)');
+        ctx.fillStyle = g2;
+        ctx.beginPath();
+        ctx.moveTo(src[0] - 3, src[1] - 7);
+        ctx.lineTo(src[0] + 160, src[1] - 44);
+        ctx.lineTo(src[0] + 132, src[1] + 54);
+        ctx.lineTo(src[0] + 3, src[1] + 7);
+        ctx.closePath(); ctx.fill();
+        var halo = 24 + 40 * inten;
+        var grad = ctx.createRadialGradient(src[0], src[1], 2, src[0], src[1], halo);
+        grad.addColorStop(0, 'rgba(229,83,75,' + (0.45 * inten) + ')');
+        grad.addColorStop(1, 'rgba(229,83,75,0)');
+        ctx.fillStyle = grad;
+        ctx.beginPath(); ctx.arc(src[0], src[1], halo, 0, Math.PI * 2); ctx.fill();
+      } else {
+        var haloP = 14 + 18 * inten;
+        var gradP = ctx.createRadialGradient(src[0], src[1], 2, src[0], src[1], haloP);
+        gradP.addColorStop(0, 'rgba(233,161,59,' + (0.5 * inten) + ')');
+        gradP.addColorStop(1, 'rgba(233,161,59,0)');
+        ctx.fillStyle = gradP;
+        ctx.beginPath(); ctx.arc(src[0], src[1], haloP, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+
+    // 漏氯吸收装置 (5.3,3.3)
+    var ab = planToScreen(5.3, 3.3, size);
+    var aw = 0.95 * planScaleX(size), ah = 0.7 * planScaleZ(size);
+    ctx.fillStyle = row.absorber ? 'rgba(63,185,111,0.28)' : 'rgba(120,132,146,0.15)';
+    ctx.strokeStyle = row.absorber ? '#3fb96f' : '#5b6b78';
+    ctx.lineWidth = 1.5;
+    planRoundRect(ab[0] - aw / 2, ab[1] - ah / 2, aw, ah, 4);
+    ctx.fill(); ctx.stroke();
+    ctx.fillStyle = row.absorber ? '#4ade80' : '#7f8ea3';
+    ctx.font = '10px -apple-system, "PingFang SC", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('漏氯吸收装置', ab[0], ab[1] - ah / 2 - 8);
+    ctx.fillStyle = '#9fb2c2';
+    ctx.fillText(row.absorber ? '运行' : '停机', ab[0], ab[1] + 4);
+
+    // 探测器 (4.5,1.2)，低区 0.3 m
+    var dt = planToScreen(4.5, 1.2, size);
+    ctx.fillStyle = '#e8a33d';
+    ctx.beginPath(); ctx.arc(dt[0], dt[1], 5, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#c3cfd8'; ctx.lineWidth = 1; ctx.stroke();
+    var detTxt = row.det_over ? '>10' : fmt(row.det_ppm, 2);
+    ctx.fillStyle = '#d8e0e8';
+    ctx.font = '10px -apple-system, "PingFang SC", sans-serif';
+    ctx.textAlign = 'start';
+    ctx.fillText('探测器（低区 0.3 m） ' + detTxt + ' ppm', dt[0] + 11, dt[1] + 4);
+
+    // 机械臂末端（row.arm；库内蓝 / 库外橙）
+    var arm = planToScreen(row.arm[0], row.arm[1], size);
+    var base = planToScreen(0.25, 1.5, size);
+    ctx.strokeStyle = row.inside ? '#5aa9e6' : '#e8a33d';
+    ctx.lineWidth = 3; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(base[0], base[1]); ctx.lineTo(arm[0], arm[1]); ctx.stroke();
+    ctx.fillStyle = '#2c3740';
+    ctx.strokeStyle = '#5b6b78';
+    ctx.lineWidth = 1.5;
+    ctx.fillRect(base[0] - 7, base[1] - 5, 14, 7);
+    ctx.strokeRect(base[0] - 7, base[1] - 5, 14, 7);
+    ctx.fillStyle = row.inside ? '#5aa9e6' : '#e8a33d';
+    ctx.beginPath(); ctx.arc(arm[0], arm[1], 6, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#08111a';
+    ctx.beginPath(); ctx.arc(arm[0], arm[1], 2.5, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = row.inside ? '#5aa9e6' : '#e8a33d';
+    ctx.font = '10px -apple-system, "PingFang SC", sans-serif';
+    ctx.textAlign = 'end';
+    ctx.fillText('机械臂末端 · ' + (row.inside ? '库内' : '库外'), arm[0] - 10, arm[1] + 20);
+    ctx.textAlign = 'start';
+  }
+
   function draw() {
     if (!rows.length) return;
     var row = rows[idx];
     var size = canvasSize();
+    if (isS3) { drawScene3(row, size); return; }
     drawGrid(size);
     drawSafeZone(size);
     drawSamples(row, size);
@@ -428,9 +644,137 @@
     if (box.innerHTML !== html) box.innerHTML = html;
   }
 
+  // ---------- 场景 3：HUD / 三层浓度 / 步骤清单 / 出处 ----------
+  var STEP_NAMES = ['换瓶', '检漏', '关阀', '撤离'];
+
+  function ppm3ToPct(v) { return Math.max(0, Math.min(1, v / 10)) * 100; }
+
+  function buildLayers3() {
+    var box = $('layerBars3');
+    var a1 = ppm3ToPct(meta.alarm1_ppm), a2 = ppm3ToPct(meta.alarm2_ppm),
+        idl = ppm3ToPct(meta.thr_idlh_ppm);
+    var html = '<div class="lhead"><span>三层浓度（线性轴 0–10 ppm）</span>' +
+      '<span>一级 ' + fmt(meta.alarm1_ppm, 0) + ' · 二级 ' + fmt(meta.alarm2_ppm, 0) +
+      ' · IDLH ' + fmt(meta.thr_idlh_ppm, 0) + '</span></div>';
+    for (var i = 0; i < 3; i++) {
+      html += '<div class="lrow" data-i="' + i + '">' +
+        '<span class="lname">' + meta.layer_name[i] + '</span>' +
+        '<div class="ltrack">' +
+        '<div class="lfill"></div>' +
+        '<i class="lthr a1" style="left:' + a1 + '%"></i>' +
+        '<i class="lthr a2" style="left:' + a2 + '%"></i>' +
+        '<i class="lthr idlh" style="left:' + idl + '%"></i>' +
+        '</div>' +
+        '<span class="lval">--</span>' +
+        '</div>';
+    }
+    box.innerHTML = html;
+  }
+
+  function renderLayers3(row) {
+    var cells = $('layerBars3').querySelectorAll('.lrow');
+    for (var i = 0; i < cells.length; i++) {
+      var v = row.conc_ppm[i];
+      var el = cells[i];
+      el.querySelector('.lfill').style.width = ppm3ToPct(v) + '%';
+      el.querySelector('.lval').textContent = fmt(v, 2) + ' ppm';
+      el.classList.toggle('bad', v > meta.thr_idlh_ppm);
+      el.classList.toggle('over', v > meta.alarm2_ppm && v <= meta.thr_idlh_ppm);
+      el.classList.toggle('warn', v > meta.alarm1_ppm && v <= meta.alarm2_ppm);
+    }
+  }
+
+  function buildSteps3() {
+    var box = $('stepStrip3');
+    var html = '';
+    for (var i = 0; i < 4; i++) {
+      html += '<div class="step3" data-i="' + i + '">' +
+        '<div class="si">第 ' + (i + 1) + ' 步</div>' +
+        '<div class="sn">' + STEP_NAMES[i] + '</div>' +
+        '</div>';
+    }
+    box.innerHTML = html;
+  }
+
+  function renderSteps3(row) {
+    var cells = $('stepStrip3').querySelectorAll('.step3');
+    for (var i = 0; i < cells.length; i++) {
+      var el = cells[i];
+      el.classList.toggle('ok', i < row.step);
+      el.classList.toggle('now', i === row.step);
+      el.querySelector('.sn').textContent =
+        STEP_NAMES[i] + (i < row.step ? ' ✓' : '');
+    }
+  }
+
+  function leakLabel(leak) {
+    if (leak === 'gasket') return '垫漏';
+    if (leak === 'blow') return '大喷';
+    return '无';
+  }
+
+  function buildSources3() {
+    var box = $('sourcesPanel');
+    var det = document.createElement('details');
+    det.className = 'src-details';
+    var sum = document.createElement('summary');
+    sum.textContent = '出处（' + meta.sources.length + ' 条 · 标准条款 / 报告原文）';
+    det.appendChild(sum);
+    var ul = document.createElement('ul');
+    meta.sources.forEach(function (s) {
+      var li = document.createElement('li');
+      var k = document.createElement('span');
+      k.className = 'src-k'; k.textContent = s.k;
+      var v = document.createElement('span');
+      v.className = 'src-v'; v.textContent = s.v;
+      li.appendChild(k); li.appendChild(v); ul.appendChild(li);
+    });
+    det.appendChild(ul);
+    box.appendChild(det);
+  }
+
+  function renderScene3(row) {
+    // 探测器读数：超量程显示 >10
+    $('hud3Det').textContent = row.det_over ? '>10' : fmt(row.det_ppm, 2);
+    // 两级报警灯
+    $('lampA1').classList.toggle('on', row.alarm >= 1);
+    $('lampA2').classList.toggle('on', row.alarm >= 2);
+    // 吸收装置运行状态
+    $('hud3Abs').textContent = row.absorber ? '运行' : '停机';
+    $('hud3Abs').classList.toggle('running', row.absorber);
+    // 累计剂量 / 库外
+    $('hud3Dose').textContent = fmt(row.dose, 1);
+    $('hud3Out').textContent = '上限 ' + fmt(meta.dose_limit, 0) +
+      ' ppm·s · 库外 ' + fmt(row.out_ppm, 2) + ' ppm';
+
+    renderLayers3(row);
+    renderSteps3(row);
+
+    var vbox = $('verdictBox');
+    vbox.classList.toggle('done', !!row.done);
+    vbox.classList.toggle('fail', !row.done && row.outcome !== 'pending');
+    $('phaseBadge').textContent = row.phase;
+    $('reason').textContent = row.reason;
+
+    // 四个状态片：库内/库外、轭钳、泄漏类型、吸收装置
+    setChip('chipOpen', row.inside);
+    $('chipOpen').lastChild.textContent = row.inside ? '库内' : '库外';
+    setChip('chipFlow', row.yoke_on);
+    $('chipFlow').lastChild.textContent = '轭钳 ' + (row.yoke_on ? '在位' : '拆下');
+    setChip('chipConc', row.leak === 'none');
+    $('chipConc').lastChild.textContent = '泄漏 ' + leakLabel(row.leak);
+    setChip('chipSafe', row.absorber);
+    $('chipSafe').lastChild.textContent = '吸收 ' + (row.absorber ? '运行' : '停机');
+
+    $('timeline').value = idx;
+    $('timeLabel').textContent = fmt(row.t, 2) + ' s';
+    $('tickLabel').textContent = 'tick ' + row.tick;
+  }
+
   function render() {
     if (!rows.length) return;
     var row = rows[idx];
+    if (isS3) { renderScene3(row); draw(); return; }
 
     var isL2 = meta && meta.scene === 'leak2';
     $('hudOpen').textContent = fmt(isL2 ? row.openMax : row.open, 2);
@@ -521,7 +865,8 @@
       if (idx >= rows.length - 1) {
         idx = rows.length - 1;
         pause();
-        if (rows[idx].done) openSummary();
+        var last = rows[idx];
+        if (last.done || (isS3 && last.outcome !== 'pending')) openSummary();
         break;
       }
     }
@@ -541,8 +886,51 @@
   function isDone() { return summary && summary.done_tick != null; }
 
   // ---------- 结算卡 ----------
+  // 四种结局：颜色 + 一句话；correct_abort 文案必须原样出现「处置正确：已止损」。
+  var OUTCOME3 = {
+    sealed:          { cls: 'oc-sealed',    text: '处置完成：泄漏已断源' },
+    correct_abort:   { cls: 'oc-abort',     text: '处置正确：已止损' },
+    failed_exposure: { cls: 'oc-exposure',   text: '处置失败：逞强操作，吸入超限' },
+    failed_timeout:  { cls: 'oc-timeout',   text: '处置失败：预算耗尽未止损' }
+  };
+
+  function openSummary3() {
+    if (!summary) return;
+    var card = $('summaryCard');
+    Object.keys(OUTCOME3).forEach(function (k) { card.classList.remove(OUTCOME3[k].cls); });
+    var om = OUTCOME3[summary.outcome] || { cls: '', text: summary.verdict };
+    card.classList.add(om.cls);
+
+    var dur = summary.ticks * meta.dt;
+    $('sumTime').textContent = fmt(dur, 1);
+    $('sumTimeUnit').style.display = '';
+    $('sumTime').classList.remove('fallback');
+
+    $('sumPeak').textContent = fmt(summary.worst_peak_ppm, 2);
+    $('sumPeakUnit').textContent = 'ppm（最差层）';
+
+    $('sumExposureLabel').textContent = '累计暴露';
+    $('sumExposure').textContent = fmt(summary.dose, 1);
+    $('sumExposureUnit').textContent = 'ppm·s';
+
+    $('sumReboundLabel').textContent = '泄漏总量 / 库外';
+    $('sumRebound').textContent = fmt(summary.leak_total_kg, 4) + ' kg · ' +
+      fmt(summary.out_ppm, 2) + ' ppm';
+
+    $('sumVerdict').textContent = om.text;
+    var adv = $('sumAdvice');
+    if (summary.advice) {
+      adv.hidden = false;
+      adv.textContent = '建议：' + summary.advice;
+    } else {
+      adv.hidden = true;
+    }
+    $('summaryOverlay').hidden = false;
+  }
+
   function openSummary() {
     if (!summary) return;
+    if (isS3) return openSummary3();
     if (isDone()) {
       $('sumTime').textContent = fmt(summary.done_s, 1);
       $('sumTimeUnit').style.display = '';
@@ -650,14 +1038,19 @@
   // ---------- 启动 ----------
   function init() {
     bindEvents();
-    // 场景 1/2 × 脚本/残差：页面只换记录文件，不算模型、不算判据。
+    // 场景 1/2/3 × 脚本/残差：页面只换记录文件，不算模型、不算判据。
     var q = new URLSearchParams(location.search);
-    var sceneNo = q.get('scene') === '2' ? 2 : 1;
+    var sceneNo = q.get('scene') === '3' ? 3 : (q.get('scene') === '2' ? 2 : 1);
     var preset2 = q.get('preset') || 'normal';
+    var PRESETS3 = ['sealed', 'abort', 'proceed', 'timeout'];
+    var preset3 = q.get('preset') || 'sealed';
+    if (PRESETS3.indexOf(preset3) < 0) preset3 = 'sealed';
     var pol = q.get('policy') === 'trained' ? 'trained' : 'script';
-    var traceUrl = q.get('trace') || (sceneNo === 2
-      ? 'data/scene2/trace-' + preset2 + '.json'
-      : (pol === 'trained' ? 'data/trace-trained.json' : 'data/trace.json'));
+    var traceUrl = q.get('trace') || (sceneNo === 3
+      ? 'data/scene3/trace-' + preset3 + '.json'
+      : sceneNo === 2
+        ? 'data/scene2/trace-' + preset2 + '.json'
+        : (pol === 'trained' ? 'data/trace-trained.json' : 'data/trace.json'));
     var sw = document.querySelectorAll('#policySwitch .ps');
     for (var i = 0; i < sw.length; i++) {
       if (sw[i].getAttribute('data-p') === pol) sw[i].classList.add('on');
@@ -666,6 +1059,7 @@
         sw[i].title = '场景 2 还没有训练权重（训练这条线按计划先停）';
       }
     }
+    if (sceneNo === 3) $('policySwitch').hidden = true;
     var ss = document.querySelectorAll('#sceneSwitch .ps');
     for (var j = 0; j < ss.length; j++) {
       if (ss[j].getAttribute('data-s') === String(sceneNo)) ss[j].classList.add('on');
@@ -677,6 +1071,7 @@
       })
       .then(function (json) {
         data = json; meta = json.meta; summary = json.summary; rows = json.rows;
+        isS3 = meta.scene === 'chlorine-room';
         if (meta.scene === 'leak2') {
           document.body.classList.add('scene2');
           $('timeNote').hidden = false;
@@ -688,15 +1083,37 @@
           $('cfdNote').title = meta.model_note;
           buildLayers();
         }
+        if (isS3) {
+          document.body.classList.add('scene3');
+          $('hud').hidden = true;
+          $('layerBars').hidden = true;
+          $('stageStrip').hidden = true;
+          $('legend12').hidden = true;
+          $('legend3').hidden = false;
+          $('hud3').hidden = false;
+          $('layerBars3').hidden = false;
+          $('stepStrip3').hidden = false;
+          $('sourcesPanel').hidden = false;
+          $('timeNote').hidden = false;
+          $('timeNote').textContent =
+            '时间压缩 ×' + fmt(meta.time_scale, 0) + ' · 回放采样 6 Hz';
+          $('cfdNote').textContent =
+            '三层分区集中参数模型（低 0–1.0 m / 中 1.0–2.0 m / 高 2.0 m 以上），非 CFD';
+          $('cfdNote').title = meta.model_note;
+          buildLayers3();
+          buildSteps3();
+          buildSources3();
+        }
+        var durS = summary.duration_s != null ? summary.duration_s : summary.ticks * meta.dt;
         $('metaChips').innerHTML =
           '<span>seed ' + meta.seed + '</span>' +
           '<span>' + rows.length + ' ticks</span>' +
-          '<span>' + fmt(summary.duration_s, 2) + ' s</span>' +
+          '<span>' + fmt(durS, 2) + ' s</span>' +
           '<span>' + summary.verdict + '</span>';
         var tl = $('timeline');
         tl.max = rows.length - 1;
-        // 场景 2 的截断集保留该按钮：跳到最后一帧，看它卡在哪一段
-        if (!isDone() && meta.scene !== 'leak2') {
+        // 场景 2/3 的截断集与终局失败集保留该按钮：跳到最后一帧，看它卡在哪一步
+        if (!isDone() && meta.scene !== 'leak2' && !isS3) {
           var nearBtn = $('btnNear');
           nearBtn.disabled = true;
           nearBtn.classList.add('disabled');
@@ -717,6 +1134,9 @@
     openSummary: openSummary,
     closeSummary: closeSummary,
     nearTick: nearTick,
+    meta: function () { return meta; },
+    summary: function () { return summary; },
+    isScene3: function () { return isS3; },
     state: function () {
       if (!rows.length) return null;
       var r = rows[idx];
@@ -724,6 +1144,18 @@
         idx: idx, tick: r.tick, t: r.t, phase: r.phase, reason: r.reason,
         open: r.open, flow: r.flow, conc: r.conc, holdS: r.holdS,
         ok: [r.okOpen, r.okFlow, r.okConc, r.okSafe], done: r.done
+      };
+    },
+    state3: function () {
+      if (!rows.length) return null;
+      var r = rows[idx];
+      return {
+        idx: idx, tick: r.tick, t: r.t, phase: r.phase, step: r.step,
+        arm: r.arm, inside: r.inside, main_deg: r.main_deg, yoke_on: r.yoke_on,
+        leak: r.leak, q_mg_s: r.q_mg_s, conc_ppm: r.conc_ppm,
+        det_ppm: r.det_ppm, det_over: r.det_over, alarm: r.alarm,
+        absorber: r.absorber, dose: r.dose, out_ppm: r.out_ppm,
+        outcome: r.outcome, done: r.done, reason: r.reason
       };
     }
   };
