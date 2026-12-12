@@ -1,8 +1,15 @@
 # M0b（PLAN-embodied-general §四 M0b / §9.1 P-3）：钉工具链，跨提交复现有凭据。
 #
-# `stable` = 跟随 stable 频道；需要跨提交/跨机器逐位复现（比如重跑
-# contracts/golden/embodied_fingerprints.v2.json）时把下面改成具体版本号，
-# 例如 channel = "1.91.0"，并在 run_manifest.json 的 build.rustc 字段核对。
+# 这里钉**具体版本号**，不再跟随 `stable`：`stable` 每六周变一次，
+# 「同一条命令、同一份数据、换台机器跑出不同指纹」时无法判断是代码变了
+# 还是编译器变了。跨提交/跨机器逐位复现（比如重跑
+# contracts/golden/embodied_fingerprints.v2.json）依赖这一行是常量。
+#
+# 升级流程：改这一行 → 同步 .github/workflows/*.yml 的
+# `dtolnay/rust-toolchain@<版本>`（preflight 的 toolchain-pin 步骤会拦）
+# → 全量重建（rust-cache key 变了，慢是预期的）。
+# 版本号同时记进每个 run manifest 的 build.rustc / build.cargo 字段，
+# 事后能回答「这份权重是哪个编译器产出的」。
 #
 # Windows 提示：若本机 rustup 的 default host 是 msvc 但只装了
 # stable-x86_64-pc-windows-gnu（`rustup show` 看得到），"stable" 会解析到
@@ -12,4 +19,7 @@
 # 注意 gnu/msvc 的 libm（sin/cos/atan2）末位可能不同——跨工具链逐位对账是
 # M3 三平台矩阵的事，M0b 的金标在生成它的工具链上才逐位成立。
 [toolchain]
-channel = "stable"
+channel = "1.100.1"
+# CI 里 clippy / rustfmt 由 dtolnay/rust-toolchain 的 components 安装；
+# 本机 `rustup toolchain install 1.100.1 --component clippy,rustfmt` 即可。
+components = ["clippy", "rustfmt"]

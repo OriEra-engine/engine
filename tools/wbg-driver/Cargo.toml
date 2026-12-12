@@ -8,7 +8,12 @@ edition = "2021"
 # raw-dylib 依赖树——等价 `wasm-bindgen --target web --typescript`。
 # 用法：wbg-driver <input.wasm> <out-dir> [--out-name N]
 [dependencies]
-wasm-bindgen-cli-support = "=0.2.129"  # schema 必须与 workspace wasm-bindgen 同版
+# 必须与 workspace 的 wasm-bindgen 同版（以 Cargo.lock 的解析结果为准）。
+# 2026-12 实测：workspace 已解析到 0.2.130，而这里钉的是 0.2.129，导致
+# docs/WASM-RENDERER.md §2 的复现命令在 HEAD 上直接报 "bindgen format"
+# schema 错配（差一个 patch 就拒收）。scripts/wasm_sync.py 的 A 段会把
+# 这个错配变成红门，改版本时两处一起动。
+wasm-bindgen-cli-support = "=0.2.130"
 anyhow = "1"
 
 [[bin]]

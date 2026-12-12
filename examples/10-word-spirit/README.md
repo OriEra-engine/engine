@@ -47,7 +47,7 @@ stage1 世界与物理 → stage2 言灵通道 → stage3 星座与胜负 → st
 
 | 视频 | 内容 | 时长 |
 |---|---|---|
-| [docs/demo.mp4](docs/demo.mp4) | **最终演示片**：标题 → 四阶段流程 → 22 秒自动演奏实录（重力聚群 → 传送折跃 → 胜利结算）→ 结尾 | 42s |
+| [最终演示片](https://github.com/OriEra-engine/engine/releases/download/media-v1/demo.mp4)（封面 `docs/demo.jpg`） | **最终演示片**：标题 → 四阶段流程 → 22 秒自动演奏实录（重力聚群 → 传送折跃 → 胜利结算）→ 结尾 | 42s |
 | [docs/process.mp4](docs/process.mp4) | **制作流程片**：四个阶段的浏览器实测画面 | 16s |
 
 实录来自浏览器标签页原生录像（24fps），自动演奏用 `?demo=1` 谱面模式。

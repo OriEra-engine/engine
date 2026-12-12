@@ -393,6 +393,55 @@ impl SimCore {
         self.gripper_cmd
     }
 
+    /// 判定面板数据：把这一 tick 的判据拆成「在区 / 松爪 / 停稳」三块，给浏览器
+    /// HUD 用。**只读**——不改判据、不参与 `step()` 的 success。
+    ///
+    /// 公式与 `tasks::obj_in_zone` / `released_and_resting` 逐字对应（3D 中心距 +
+    /// 高度带、夹爪命令 < `release_below`、`still_steps >= rest_steps`），这样
+    /// 页面上看到的三盏灯就是引擎真正在判的三件事，而不是另写一套近似。
+    pub fn judge_json(&self) -> String {
+        let p = &self.env.task_params;
+        let o = self.env.cube_pos();
+        let g = self.env.goal();
+        let d = ((o[0] - g[0]).powi(2) + (o[1] - g[1]).powi(2) + (o[2] - g[2]).powi(2)).sqrt();
+        let in_zone = d < p.goal_xz_tol && o[1] > p.goal_y_min && o[1] < p.goal_y_max;
+        let grip = self.gripper_cmd;
+        let released = grip < p.release_below;
+        let still = self.env.obj_still_steps();
+        let rested = still >= p.rest_steps;
+        let criteria = self.env.success_criteria();
+        let success_now = if criteria == "v2" {
+            in_zone && released && rested
+        } else {
+            in_zone
+        };
+        format!(
+            concat!(
+                "{{\"criteria\":\"{}\",\"task_id\":\"{}\",",
+                "\"d_obj_goal\":{:.4},\"goal_tol\":{:.4},\"obj_y\":{:.4},",
+                "\"goal_y_min\":{:.4},\"goal_y_max\":{:.4},\"in_zone\":{},",
+                "\"grip\":{:.4},\"release_below\":{:.4},\"released\":{},",
+                "\"still\":{},\"rest_steps\":{},\"rested\":{},",
+                "\"success_now\":{}}}"
+            ),
+            criteria,
+            self.env.task_id(),
+            d,
+            p.goal_xz_tol,
+            o[1],
+            p.goal_y_min,
+            p.goal_y_max,
+            in_zone,
+            grip,
+            p.release_below,
+            released,
+            still,
+            p.rest_steps,
+            rested,
+            success_now,
+        )
+    }
+
     pub fn randomization_receipt(&self) -> &str {
         self.env.randomization_receipt()
     }
@@ -587,8 +636,16 @@ impl SimCore {
     /// since reset), read off the last observation. `None` when the
     /// spec is not the 4-DoF + gripper preset family or the task is not
     /// pick_place (the browser falls back to its JS policy).
+    ///
+    /// The gate is the **task family**, not a criteria version: the scripted
+    /// phases only know where to move the arm, they never look at the success
+    /// rule. Gating on the exact id `pick_place@v1` made any new criteria
+    /// variant (`pick_place@v2`) return an empty action list, which froze the
+    /// whole episode (arm and cube static, 0 reward, still counter climbing
+    /// for free) — measurement would then compare a live v1 against a dead
+    /// v2 instead of reporting the same policy under two rules.
     pub fn baseline_action(&self, step: u64) -> Option<Vec<f32>> {
-        if self.env.task_id() != "pick_place@v1" {
+        if !self.env.task_id().starts_with("pick_place@") {
             return None;
         }
         let arm = self.ik.as_ref()?;
