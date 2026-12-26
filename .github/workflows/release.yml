@@ -86,6 +86,76 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  # ②b 独立采集 CLI（oriera-collect）：三平台预编译，干净机器零 Rust 工具链。
+  #    客户第一公里（P0-3）：下载 tar.gz → 解包 → 两条命令拿到数据包 + 校验结论。
+  #    包内自带：oriera-collect（二进制）+ episode_bundle.py（打包）+
+  #    verify_episode_bundle.py（零依赖校验器，第三方可独立跑）+ QUICKSTART.md。
+  build-collect:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            asset: linux-x86_64
+          - os: macos-14
+            asset: macos-arm64
+          - os: windows-latest
+            asset: windows-x86_64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.100.1
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: collect-${{ matrix.asset }}
+      - name: Build oriera-collect (release)
+        shell: bash
+        run: cargo build --release -p oriera-agent --example embodied_sim_collect --features rigid3d,cam,spec,urdf
+      - name: Package (bin + bundle/verify 脚本 + QUICKSTART)
+        shell: bash
+        run: |
+          set -euo pipefail
+          VER="${GITHUB_REF_NAME#v}"
+          if ! [[ "$GITHUB_REF_NAME" =~ ^v[0-9] ]]; then
+            VER="$(python -c "import tomllib; print(tomllib.load(open('Cargo.toml','rb'))['workspace']['package']['version'])")-$(git rev-parse --short HEAD)"
+          fi
+          EXT=""
+          case "${{ matrix.asset }}" in windows*) EXT=".exe";; esac
+          DIR="dist/oriera-collect-${VER}-${{ matrix.asset }}"
+          mkdir -p "$DIR"
+          cp "target/release/examples/embodied_sim_collect${EXT}" "$DIR/oriera-collect${EXT}"
+          cp scripts/episode_bundle.py scripts/verify_episode_bundle.py "$DIR/"
+          cat > "$DIR/QUICKSTART.md" <<'MD'
+          # oriera-collect 快速开始（无需 Rust 工具链）
+
+          > 需要：本目录的 oriera-collect + python3（只用标准库，不用 pip 装任何包）。
+
+          ```bash
+          # 1) 确定性采集 2 集（每集带逐位指纹回执）
+          ./oriera-collect --task pick_place --episodes 2 --out out/run1
+
+          # 2) 打包成可分发的 bundle（零依赖）
+          python3 episode_bundle.py --run out/run1 --out out/dist
+
+          # 3) 第三方独立校验（退出码 0 就是全部结论）
+          python3 verify_episode_bundle.py \
+            --bundle out/dist/pick_place-v1-course-v1-*.tar.gz \
+            --manifest out/dist/pick_place-v1-course-v1-*.bundle.json
+          ```
+
+          - 想加相机 / 改任务 / 导入 LeRobot 训练：见仓库 docs/EPISODE-DELIVERY.md、docs/EMBODIED-PIPELINES.md。
+          - `--require-success-rate 0.9` 可以把成功率做成验收硬闸。
+          MD
+          (cd dist && tar czf "oriera-collect-${VER}-${{ matrix.asset }}.tar.gz" "oriera-collect-${VER}-${{ matrix.asset }}")
+          ls -lh dist/oriera-collect-*.tar.gz
+      - uses: actions/upload-artifact@v4
+        with:
+          name: collect-${{ matrix.asset }}
+          path: dist/oriera-collect-*.tar.gz
+          if-no-files-found: error
+          retention-days: 14
+
   # ③ oriera-sim wheel（maturin，PyO3）：配置全在根 pyproject.toml
   #    （module-name/features python,spec/manifest-path），此处只管调用与冒烟。
   build-wheel:
@@ -130,7 +200,7 @@ jobs:
   #    vX.Y.Z-代号.md，前缀通配两种命名都认）；挂全部构建产物。
   #    dispatch（构建预演）不发——见文件头注释。
   github-release:
-    needs: [versions-guard, build-engine, build-wheel]
+    needs: [versions-guard, build-engine, build-collect, build-wheel]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
