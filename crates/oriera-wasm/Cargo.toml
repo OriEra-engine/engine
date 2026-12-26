@@ -24,5 +24,8 @@ crate-type = ["cdylib", "rlib"]
 # subsys enum.
 [dependencies]
 oriera-embodied = { workspace = true, features = ["rigid3d", "spec"] }
-wasm-bindgen = "0.2"
+# 精确钉版：Cargo.lock 被 .gitignore 排除，CI fresh checkout 会解析到
+# 最新 0.2.x（2026-12 起是 0.2.131），与 tools/wbg-driver 钉的 0.2.130
+# schema 错配、产物字节漂移。升级时三处同改：这里、wbg-driver、重打 vendor。
+wasm-bindgen = "=0.2.130"
 serde_json = { workspace = true }
