@@ -311,6 +311,10 @@ def ensure_vendor() -> str:
             ["git", "sparse-checkout", "set", MENAGERIE_DIR],
             cwd=str(VENDOR), check=True, capture_output=True, text=True,
         )
+    if not (VENDOR / ".git").exists() and (VENDOR / "UPSTREAM_REV").exists():
+        # 快照模式（无 .git，如经 GitHub API 拉取的目录）：读 UPSTREAM_REV 里
+        # 记的上游 commit，报告里照样能指回 menagerie 的 revision。
+        return (VENDOR / "UPSTREAM_REV").read_text(encoding="utf-8").strip()[:10]
     rev = subprocess.run(
         ["git", "rev-parse", "--short", "HEAD"], cwd=str(VENDOR),
         check=True, capture_output=True, text=True,

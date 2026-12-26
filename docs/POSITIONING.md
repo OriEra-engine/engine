@@ -52,7 +52,7 @@
 | 稳态（每航点末 10 tick）max \|Δq\| | **0.0005 rad**（容差 0.05 → **PASS**） |
 | 分关节 max \|Δq\| | j1 0.0328 · j2 0.0252 · j3 0.0262 · j4 0.0377 · j5 0.0188 · j6 0.0440 · j7 0.0190 rad |
 
-结论：**平衡态（重力下 PD 的稳态下垂）两引擎一致到 5e−4 rad；差异全在目标跳变后的瞬态**。根因（按影响排序）：① 伺服形式——rapier ForceBased 电机是约束式隐式弹簧-阻尼（ERP/CFM），MuJoCo position 执行器是显式 `kp·(ctrl−q) − kv·q̇`，仅速度项隐式（implicitfast）；② 饱和——每次目标跳变 kp·误差都远超 effort（MuJoCo 侧 600 tick 中各关节饱和 11–51 tick：肩 j2 51、腕 j5 35），约束冲量钳与显式力钳塑形不同；③ 积分器——rapier 约简坐标辛欧拉 + 4 次 PGS 迭代、f32，MuJoCo 全质量矩阵、f64；④ joint4 起点 q=0 在其限位外，两侧限位约束的软化方式不同。机读全量：`out/mjcf-crosscheck/report.json` 的 `dynamics` 节。
+结论：**平衡态（重力下 PD 的稳态下垂）两引擎一致到 5e−4 rad；差异全在目标跳变后的瞬态**。根因（按影响排序）：① 伺服形式——rapier ForceBased 电机是约束式隐式弹簧-阻尼（ERP/CFM），MuJoCo position 执行器是显式 `kp·(ctrl−q) − kv·q̇`，仅速度项隐式（implicitfast）；② 饱和——每次目标跳变 kp·误差都远超 effort（MuJoCo 侧 600 tick 中各关节饱和 11–51 tick：肩 j2 51、腕 j5 35），约束冲量钳与显式力钳塑形不同；③ 积分器——rapier 约简坐标辛欧拉 + 4 次 PGS 迭代、f32，MuJoCo 全质量矩阵、f64；④ joint4 起点 q=0 在其限位外，两侧限位约束的软化方式不同。机读全量：`out/mjcf-crosscheck/report.json` 的 `dynamics` 节（2026-12-26 复跑同读数，已归档 `results/reference/mjcf/report.json`）。
 
 ## 4. 什么时候用谁
 

@@ -1,0 +1,2000 @@
+{
+  "meta": {
+    "generated_utc": "2026-12-26T18:18:21.106942+00:00",
+    "mujoco_version": "4.2.0",
+    "seed": 20261101,
+    "mjcf_source": {
+      "path": "/Users/mac/Developer/oriera/engine/out/mjcf-crosscheck/mujoco_menagerie/franka_emika_panda/panda_nohand.xml",
+      "url": "https://github.com/google-deepmind/mujoco_menagerie/tree/main/franka_emika_panda",
+      "revision": "0b8773ab17",
+      "license": "Apache-2.0 (menagerie franka_emika_panda LICENSE)"
+    },
+    "urdf_source": {
+      "path": "/Users/mac/Developer/oriera/engine/out/mjcf-crosscheck/panda_converted.urdf",
+      "kind": "converted-ref (换算参照)",
+      "provenance": "7-joint minimal URDF converted 1:1 from the menagerie panda_nohand.xml listed above"
+    },
+    "rust_probe": "cargo run --example urdf_chain_dump -p oriera-agent --features urdf (+ urdf_traj_dump for the v2 dynamics section)",
+    "fk_algorithm": "URDF FK from urdf_chain_dump output: T = prod Trans(origin_xyz)·Rz(y)Ry(p)Rx(r)·Rot(axis,q); rpy extrinsic XYZ; ends at fixed attachment joint. Hand-computed in this script because the Rust side has no FK implementation.",
+    "tolerances": {
+      "limit_rad": 0.02,
+      "mass_rel": 0.05,
+      "length_m": 0.001,
+      "damping_rel": 0.1,
+      "inertia_rel": 0.05,
+      "effort_rel": 0.1,
+      "fk_m": 0.005
+    },
+    "status_rule": "PASS <= tol < TOLERANCE <= 2*tol < FAIL; structural absences (armature, inertia off-diagonals) are recorded as FAIL"
+  },
+  "validate_chain_report": [],
+  "skipped": [],
+  "params": [
+    {
+      "item": "type",
+      "element": "joint1",
+      "mjcf_value": "hinge",
+      "oriera_value": "revolute",
+      "diff": "-",
+      "tol": null,
+      "status": "PASS",
+      "note": ""
+    },
+    {
+      "item": "axis",
+      "element": "joint1",
+      "mjcf_value": "(0, 0, 1)",
+      "oriera_value": "(0, 0, 1)",
+      "diff": 0.0,
+      "tol": 0.02,
+      "status": "PASS",
+      "note": ""
+    },
+    {
+      "item": "limit lower",
+      "element": "joint1",
+      "mjcf_value": "-2.8973",
+      "oriera_value": "-2.8973",
+      "diff": 4.959106458812812e-09,
+      "tol": 0.02,
+      "status": "PASS",
+      "note": ""
+    },
+    {
+      "item": "limit upper",
+      "element": "joint1",
+      "mjcf_value": "2.8973",
+      "oriera_value": "2.8973",
+      "diff": 4.959106458812812e-09,
+      "tol": 0.02,
+      "status": "PASS",
+      "note": ""
+    },
+    {
+      "item": "damping",
+      "element": "joint1",
+      "mjcf_value": "1",
+      "oriera_value": "1",
+      "diff": 0.0,
+      "tol": 0.1,
+      "status": "PASS",
+      "note": ""
+    },
+    {
+      "item": "armature",
+      "element": "joint1",
+      "mjcf_value": "0.1",
+      "oriera_value": "n/a (no URDF concept)",
+      "diff": "structural",
+      "tol": null,
+      "status": "STRUCTURAL",
+      "note": "URDF 1.0 has no armature semantics; OriEra ArmDescription has no rotor-inertia field"
+    },
+    {
+      "item": "effort",
+      "element": "joint1",
+      "mjcf_value": "87",
+      "oriera_value": "87",
+      "diff": 0.0,
+      "tol": 0.1,
+      "status": "PASS",
+      "note": ""
+    },
+    {
+      "item": "type",
+      "element": "joint2",
+      "mjcf_value": "hinge",
+      "oriera_value": "revolute",
+      "diff": "-",
+      "tol": null,
+      "status": "PASS",
+      "note": ""
+    },
+    {
+      "item": "axis",
+      "element": "joint2",
+      "mjcf_value": "(0, 0, 1)",
+      "oriera_value": "(0, 0, 1)",
+      "diff": 0.0,
+      "tol": 0.02,
+      "status": "PASS",
+      "note": ""
+    },
+    {
+      "item": "limit lower",
+      "element": "joint2",
+      "mjcf_value": "-1.7628",
+      "oriera_value": "-1.7628",
+      "diff": 2.1743774336613342e-08,
+      "tol": 0.02,
+      "status": "PASS",
+      "note": ""
+    },
+    {
+      "item": "limit upper",
+      "element": "joint2",
+      "mjcf_value": "1.7628",
+      "oriera_value": "1.7628",
+      "diff": 2.1743774336613342e-08,
+      "tol": 0.02,
+      "status": "PASS",
+      "note": ""
+    },
+    {
+      "item": "damping",
+      "element": "joint2",
+      "mjcf_value": "1",
+      "oriera_value": "1",
+      "diff": 0.0,
+      "tol": 0.1,
+      "status": "PASS",
+      "note": ""
+    },
+    {
+      "item": "armature",
+      "element": "joint2",
+      "mjcf_value": "0.1",
+      "oriera_value": "n/a (no URDF concept)",
+      "diff": "structural",
+      "tol": null,
+      "status": "STRUCTURAL",
+      "note": "URDF 1.0 has no armature semantics; OriEra ArmDescription has no rotor-inertia field"
+    },
+    {
+      "item": "effort",
+      "element": "joint2",
+      "mjcf_value": "87",
+      "oriera_value": "87",
+      "diff": 0.0,
+      "tol": 0.1,
+      "status": "PASS",
+      "note": ""
+    },
+    {
+      "item": "type",
+      "element": "joint3",
+      "mjcf_value": "hinge",
+      "oriera_value": "revolute",
+      "diff": "-",
+      "tol": null,
+      "status": "PASS",
+      "note": ""
+    },
+    {
+      "item": "axis",
+      "element": "joint3",
+      "mjcf_value": "(0, 0, 1)",
+      "oriera_value": "(0, 0, 1)",
+      "diff": 0.0,
+      "tol": 0.02,
+      "status": "PASS",
+      "note": ""
+    },
+    {
+      "item": "limit lower",
+      "element": "joint3",
+      "mjcf_value": "-2.8973",
+      "oriera_value": "-2.8973",
+      "diff": 4.959106458812812e-09,
+      "tol": 0.02,
+      "status": "PASS",
+      "note": ""
+    },
+    {
+      "item": "limit upper",
+      "element": "joint3",
+      "mjcf_value": "2.8973",
+      "oriera_value": "2.8973",
+      "diff": 4.959106458812812e-09,
+      "tol": 0.02,
+      "status": "PASS",
+      "note": ""
+    },
+    {
+      "item": "damping",
+      "element": "joint3",
+      "mjcf_value": "1",
+      "oriera_value": "1",
+      "diff": 0.0,
+      "tol": 0.1,
+      "status": "PASS",
+      "note": ""
+    },
+    {
+      "item": "armature",
+      "element": "joint3",
+      "mjcf_value": "0.1",
+      "oriera_value": "n/a (no URDF concept)",
+      "diff": "structural",
+      "tol": null,
+      "status": "STRUCTURAL",
+      "note": "URDF 1.0 has no armature semantics; OriEra ArmDescription has no rotor-inertia field"
+    },
+    {
+      "item": "effort",
+      "element": "joint3",
+      "mjcf_value": "87",
+      "oriera_value": "87",
+      "diff": 0.0,
+      "tol": 0.1,
+      "status": "PASS",
+      "note": ""
+    },
+    {
+      "item": "type",
+      "element": "joint4",
+      "mjcf_value": "hinge",
+      "oriera_value": "revolute",
+      "diff": "-",
+      "tol": null,
+      "status": "PASS",
+      "note": ""
+    },
+    {
+      "item": "axis",
+      "element": "joint4",
+      "mjcf_value": "(0, 0, 1)",
+      "oriera_value": "(0, 0, 1)",
+      "diff": 0.0,
+      "tol": 0.02,
+      "status": "PASS",
+      "note": ""
+    },
+    {
+      "item": "limit lower",
+      "element": "joint4",
+      "mjcf_value": "-3.0718",
+      "oriera_value": "-3.0718",
+      "diff": 6.484985437538171e-09,
+      "tol": 0.02,
+      "status": "PASS",
+      "note": ""
+    },
+    {
+      "item": "limit upper",
+      "element": "joint4",
+      "mjcf_value": "-0.0698",
+      "oriera_value": "-0.0698",
+      "diff": 3.0875206002978217e-09,
+      "tol": 0.02,
+      "status": "PASS",
+      "note": ""
+    },
+    {
+      "item": "damping",
+      "element": "joint4",
+      "mjcf_value": "1",
+      "oriera_value": "1",
+      "diff": 0.0,
+      "tol": 0.1,
+      "status": "PASS",
+      "note": ""
+    },
+    {
+      "item": "armature",
+      "element": "joint4",
+      "mjcf_value": "0.1",
+      "oriera_value": "n/a (no URDF concept)",
+      "diff": "structural",
+      "tol": null,
+      "status": "STRUCTURAL",
+      "note": "URDF 1.0 has no armature semantics; OriEra ArmDescription has no rotor-inertia field"
+    },
+    {
+      "item": "effort",
+      "element": "joint4",
+      "mjcf_value": "87",
+      "oriera_value": "87",
+      "diff": 0.0,
+      "tol": 0.1,
+      "status": "PASS",
+      "note": ""
+    },
+    {
+      "item": "type",
+      "element": "joint5",
+      "mjcf_value": "hinge",
+      "oriera_value": "revolute",
+      "diff": "-",
+      "tol": null,
+      "status": "PASS",
+      "note": ""
+    },
+    {
+      "item": "axis",
+      "element": "joint5",
+      "mjcf_value": "(0, 0, 1)",
+      "oriera_value": "(0, 0, 1)",
+      "diff": 0.0,
+      "tol": 0.02,
+      "status": "PASS",
+      "note": ""
+    },
+    {
+      "item": "limit lower",
+      "element": "joint5",
+      "mjcf_value": "-2.8973",
+      "oriera_value": "-2.8973",
+      "diff": 4.959106458812812e-09,
+      "tol": 0.02,
+      "status": "PASS",
+      "note": ""
+    },
+    {
+      "item": "limit upper",
+      "element": "joint5",
+      "mjcf_value": "2.8973",
+      "oriera_value": "2.8973",
+      "diff": 4.959106458812812e-09,
+      "tol": 0.02,
+      "status": "PASS",
+      "note": ""
+    },
+    {
+      "item": "damping",
+      "element": "joint5",
+      "mjcf_value": "1",
+      "oriera_value": "1",
+      "diff": 0.0,
+      "tol": 0.1,
+      "status": "PASS",
+      "note": ""
+    },
+    {
+      "item": "armature",
+      "element": "joint5",
+      "mjcf_value": "0.1",
+      "oriera_value": "n/a (no URDF concept)",
+      "diff": "structural",
+      "tol": null,
+      "status": "STRUCTURAL",
+      "note": "URDF 1.0 has no armature semantics; OriEra ArmDescription has no rotor-inertia field"
+    },
+    {
+      "item": "effort",
+      "element": "joint5",
+      "mjcf_value": "12",
+      "oriera_value": "12",
+      "diff": 0.0,
+      "tol": 0.1,
+      "status": "PASS",
+      "note": ""
+    },
+    {
+      "item": "type",
+      "element": "joint6",
+      "mjcf_value": "hinge",
+      "oriera_value": "revolute",
+      "diff": "-",
+      "tol": null,
+      "status": "PASS",
+      "note": ""
+    },
+    {
+      "item": "axis",
+      "element": "joint6",
+      "mjcf_value": "(0, 0, 1)",
+      "oriera_value": "(0, 0, 1)",
+      "diff": 0.0,
+      "tol": 0.02,
+      "status": "PASS",
+      "note": ""
+    },
+    {
+      "item": "limit lower",
+      "element": "joint6",
+      "mjcf_value": "-0.0175",
+      "oriera_value": "-0.0175",
+      "diff": 7.450580430390374e-11,
+      "tol": 0.02,
+      "status": "PASS",
+      "note": ""
+    },
+    {
+      "item": "limit upper",
+      "element": "joint6",
+      "mjcf_value": "3.7525",
+      "oriera_value": "3.7525",
+      "diff": 5.7220459037665705e-08,
+      "tol": 0.02,
+      "status": "PASS",
+      "note": ""
+    },
+    {
+      "item": "damping",
+      "element": "joint6",
+      "mjcf_value": "1",
+      "oriera_value": "1",
+      "diff": 0.0,
+      "tol": 0.1,
+      "status": "PASS",
+      "note": ""
+    },
+    {
+      "item": "armature",
+      "element": "joint6",
+      "mjcf_value": "0.1",
+      "oriera_value": "n/a (no URDF concept)",
+      "diff": "structural",
+      "tol": null,
+      "status": "STRUCTURAL",
+      "note": "URDF 1.0 has no armature semantics; OriEra ArmDescription has no rotor-inertia field"
+    },
+    {
+      "item": "effort",
+      "element": "joint6",
+      "mjcf_value": "12",
+      "oriera_value": "12",
+      "diff": 0.0,
+      "tol": 0.1,
+      "status": "PASS",
+      "note": ""
+    },
+    {
+      "item": "type",
+      "element": "joint7",
+      "mjcf_value": "hinge",
+      "oriera_value": "revolute",
+      "diff": "-",
+      "tol": null,
+      "status": "PASS",
+      "note": ""
+    },
+    {
+      "item": "axis",
+      "element": "joint7",
+      "mjcf_value": "(0, 0, 1)",
+      "oriera_value": "(0, 0, 1)",
+      "diff": 0.0,
+      "tol": 0.02,
+      "status": "PASS",
+      "note": ""
+    },
+    {
+      "item": "limit lower",
+      "element": "joint7",
+      "mjcf_value": "-2.8973",
+      "oriera_value": "-2.8973",
+      "diff": 4.959106458812812e-09,
+      "tol": 0.02,
+      "status": "PASS",
+      "note": ""
+    },
+    {
+      "item": "limit upper",
+      "element": "joint7",
+      "mjcf_value": "2.8973",
+      "oriera_value": "2.8973",
+      "diff": 4.959106458812812e-09,
+      "tol": 0.02,
+      "status": "PASS",
+      "note": ""
+    },
+    {
+      "item": "damping",
+      "element": "joint7",
+      "mjcf_value": "1",
+      "oriera_value": "1",
+      "diff": 0.0,
+      "tol": 0.1,
+      "status": "PASS",
+      "note": ""
+    },
+    {
+      "item": "armature",
+      "element": "joint7",
+      "mjcf_value": "0.1",
+      "oriera_value": "n/a (no URDF concept)",
+      "diff": "structural",
+      "tol": null,
+      "status": "STRUCTURAL",
+      "note": "URDF 1.0 has no armature semantics; OriEra ArmDescription has no rotor-inertia field"
+    },
+    {
+      "item": "effort",
+      "element": "joint7",
+      "mjcf_value": "12",
+      "oriera_value": "12",
+      "diff": 0.0,
+      "tol": 0.1,
+      "status": "PASS",
+      "note": ""
+    },
+    {
+      "item": "body pos",
+      "element": "link1",
+      "mjcf_value": "(0, 0, 0.333)",
+      "oriera_value": "(0, 0, 0.333)",
+      "diff": 4.291534405620467e-09,
+      "tol": 0.001,
+      "status": "PASS",
+      "note": ""
+    },
+    {
+      "item": "body rot",
+      "element": "link1",
+      "mjcf_value": "quat (1, 0, 0, 0)",
+      "oriera_value": "rpy (0, 0, 0)",
+      "diff": 0.0,
+      "tol": 0.02,
+      "status": "PASS",
+      "note": ""
+    },
+    {
+      "item": "mass",
+      "element": "link1",
+      "mjcf_value": "4.97068",
+      "oriera_value": "4.97068",
+      "diff": 1.0363497569077303e-08,
+      "tol": 0.05,
+      "status": "PASS",
+      "note": ""
+    },
+    {
+      "item": "inertial com",
+      "element": "link1",
+      "mjcf_value": "(0.003875, 0.002081, -0.04762)",
+      "oriera_value": "(0.003875, 0.002081, -0.04762)",
+      "diff": 1.5449523951827082e-09,
+      "tol": 0.001,
+      "status": "PASS",
+      "note": ""
+    },
+    {
+      "item": "inertia ixx",
+      "element": "link1",
+      "mjcf_value": "0.70337",
+      "oriera_value": "0.70337",
+      "diff": 3.541517878994979e-08,
+      "tol": 0.05,
+      "status": "PASS",
+      "note": ""
+    },
+    {
+      "item": "inertia iyy",
+      "element": "link1",
+      "mjcf_value": "0.70661",
+      "oriera_value": "0.70661",
+      "diff": 3.393013326435086e-08,
+      "tol": 0.05,
+      "status": "PASS",
+      "note": ""
+    },
+    {
+      "item": "inertia izz",
+      "element": "link1",
+      "mjcf_value": "0.009117",
+      "oriera_value": "0.009117",
+      "diff": 2.1391511266571857e-08,
+      "tol": 0.05,
+      "status": "PASS",
+      "note": ""
+    },
+    {
+      "item": "body pos",
+      "element": "link2",
+      "mjcf_value": "(0, 0, 0)",
+      "oriera_value": "(0, 0, 0)",
+      "diff": 0.0,
+      "tol": 0.001,
+      "status": "PASS",
+      "note": ""
+    },
+    {
+      "item": "body rot",
+      "element": "link2",
+      "mjcf_value": "quat (0.707107, -0.707107, 0, 0)",
+      "oriera_value": "rpy (-1.5708, 0, 0)",
+      "diff": 4.2146848510894035e-08,
+      "tol": 0.02,
+      "status": "PASS",
+      "note": ""
+    },
+    {
+      "item": "mass",
+      "element": "link2",
+      "mjcf_value": "0.646926",
+      "oriera_value": "0.646926",
+      "diff": 2.19296474896725e-08,
+      "tol": 0.05,
+      "status": "PASS",
+      "note": ""
+    },
+    {
+      "item": "inertial com",
+      "element": "link2",
+      "mjcf_value": "(-0.003141, -0.02872, 0.003495)",
+      "oriera_value": "(-0.003141, -0.02872, 0.003495)",
+      "diff": 7.587671289888132e-10,
+      "tol": 0.001,
+      "status": "PASS",
+      "note": ""
+    },
+    {
+      "item": "inertia ixx",
+      "element": "link2",
+      "mjcf_value": "0.007962",
+      "oriera_value": "0.007962",
+      "diff": 4.710279250533113e-08,
+      "tol": 0.05,
+      "status": "PASS",
+      "note": ""
+    },
+    {
+      "item": "inertia iyy",
+      "element": "link2",
+      "mjcf_value": "0.02811",
+      "oriera_value": "0.02811",
+      "diff": 2.228547979282748e-08,
+      "tol": 0.05,
+      "status": "PASS",
+      "note": ""
+    },
+    {
+      "item": "inertia izz",
+      "element": "link2",
+      "mjcf_value": "0.025995",
+      "oriera_value": "0.025995",
+      "diff": 2.5611998737149488e-08,
+      "tol": 0.05,
+      "status": "PASS",
+      "note": ""
+    },
+    {
+      "item": "body pos",
+      "element": "link3",
+      "mjcf_value": "(0, -0.316, 0)",
+      "oriera_value": "(0, -0.316, 0)",
+      "diff": 1.4543533322086688e-08,
+      "tol": 0.001,
+      "status": "PASS",
+      "note": ""
+    },
+    {
+      "item": "body rot",
+      "element": "link3",
+      "mjcf_value": "quat (0.707107, 0.707107, 0, 0)",
+      "oriera_value": "rpy (1.5708, 0, 0)",
+      "diff": 4.2146848510894035e-08,
+      "tol": 0.02,
+      "status": "PASS",
+      "note": ""
+    },
+    {
+      "item": "mass",
+      "element": "link3",
+      "mjcf_value": "3.2286",
+      "oriera_value": "3.2286",
+      "diff": 2.4249752175345706e-08,
+      "tol": 0.05,
+      "status": "PASS",
+      "note": ""
+    },
+    {
+      "item": "inertial com",
+      "element": "link3",
+      "mjcf_value": "(0.027518, 0.039252, -0.066502)",
+      "oriera_value": "(0.027518, 0.039252, -0.066502)",
+      "diff": 2.588748937437657e-09,
+      "tol": 0.001,
+      "status": "PASS",
+      "note": ""
+    },
+    {
+      "item": "inertia ixx",
+      "element": "link3",
+      "mjcf_value": "0.037242",
+      "oriera_value": "0.037242",
+      "diff": 2.5242588169368126e-08,
+      "tol": 0.05,
+      "status": "PASS",
+      "note": ""
+    },
+    {
+      "item": "inertia iyy",
+      "element": "link3",
+      "mjcf_value": "0.036155",
+      "oriera_value": "0.036155",
+      "diff": 9.100197469840658e-09,
+      "tol": 0.05,
+      "status": "PASS",
+      "note": ""
+    },
+    {
+      "item": "inertia izz",
+      "element": "link3",
+      "mjcf_value": "0.01083",
+      "oriera_value": "0.01083",
+      "diff": 3.962635083100463e-09,
+      "tol": 0.05,
+      "status": "PASS",
+      "note": ""
+    },
+    {
+      "item": "body pos",
+      "element": "link4",
+      "mjcf_value": "(0.0825, 0, 0)",
+      "oriera_value": "(0.0825, 0, 0)",
+      "diff": 3.2782554587607038e-09,
+      "tol": 0.001,
+      "status": "PASS",
+      "note": ""
+    },
+    {
+      "item": "body rot",
+      "element": "link4",
+      "mjcf_value": "quat (0.707107, 0.707107, 0, 0)",
+      "oriera_value": "rpy (1.5708, 0, 0)",
+      "diff": 4.2146848510894035e-08,
+      "tol": 0.02,
+      "status": "PASS",
+      "note": ""
+    },
+    {
+      "item": "mass",
+      "element": "link4",
+      "mjcf_value": "3.5879",
+      "oriera_value": "3.58789",
+      "diff": 2.326310447443197e-08,
+      "tol": 0.05,
+      "status": "PASS",
+      "note": ""
+    },
+    {
+      "item": "inertial com",
+      "element": "link4",
+      "mjcf_value": "(-0.05317, 0.104419, 0.027454)",
+      "oriera_value": "(-0.05317, 0.104419, 0.027454)",
+      "diff": 7.283687611381318e-10,
+      "tol": 0.001,
+      "status": "PASS",
+      "note": ""
+    },
+    {
+      "item": "inertia ixx",
+      "element": "link4",
+      "mjcf_value": "0.025853",
+      "oriera_value": "0.025853",
+      "diff": 2.2483443589307714e-08,
+      "tol": 0.05,
+      "status": "PASS",
+      "note": ""
+    },
+    {
+      "item": "inertia iyy",
+      "element": "link4",
+      "mjcf_value": "0.019552",
+      "oriera_value": "0.019552",
+      "diff": 6.804295793778813e-09,
+      "tol": 0.05,
+      "status": "PASS",
+      "note": ""
+    },
+    {
+      "item": "inertia izz",
+      "element": "link4",
+      "mjcf_value": "0.028323",
+      "oriera_value": "0.028323",
+      "diff": 1.0484422717350236e-08,
+      "tol": 0.05,
+      "status": "PASS",
+      "note": ""
+    },
+    {
+      "item": "body pos",
+      "element": "link5",
+      "mjcf_value": "(-0.0825, 0.384, 0)",
+      "oriera_value": "(-0.0825, 0.384, 0)",
+      "diff": 3.3378600994282692e-09,
+      "tol": 0.001,
+      "status": "PASS",
+      "note": ""
+    },
+    {
+      "item": "body rot",
+      "element": "link5",
+      "mjcf_value": "quat (0.707107, -0.707107, 0, 0)",
+      "oriera_value": "rpy (-1.5708, 0, 0)",
+      "diff": 4.2146848510894035e-08,
+      "tol": 0.02,
+      "status": "PASS",
+      "note": ""
+    },
+    {
+      "item": "mass",
+      "element": "link5",
+      "mjcf_value": "1.22595",
+      "oriera_value": "1.22595",
+      "diff": 4.1148269679753484e-08,
+      "tol": 0.05,
+      "status": "PASS",
+      "note": ""
+    },
+    {
+      "item": "inertial com",
+      "element": "link5",
+      "mjcf_value": "(-0.011953, 0.041065, -0.038437)",
+      "oriera_value": "(-0.011953, 0.041065, -0.038437)",
+      "diff": 1.4071464549125778e-09,
+      "tol": 0.001,
+      "status": "PASS",
+      "note": ""
+    },
+    {
+      "item": "inertia ixx",
+      "element": "link5",
+      "mjcf_value": "0.035549",
+      "oriera_value": "0.035549",
+      "diff": 2.6558765251394398e-09,
+      "tol": 0.05,
+      "status": "PASS",
+      "note": ""
+    },
+    {
+      "item": "inertia iyy",
+      "element": "link5",
+      "mjcf_value": "0.029474",
+      "oriera_value": "0.029474",
+      "diff": 1.6449215607042794e-08,
+      "tol": 0.05,
+      "status": "PASS",
+      "note": ""
+    },
+    {
+      "item": "inertia izz",
+      "element": "link5",
+      "mjcf_value": "0.008627",
+      "oriera_value": "0.008627",
+      "diff": 3.069704810655358e-08,
+      "tol": 0.05,
+      "status": "PASS",
+      "note": ""
+    },
+    {
+      "item": "body pos",
+      "element": "link6",
+      "mjcf_value": "(0, 0, 0)",
+      "oriera_value": "(0, 0, 0)",
+      "diff": 0.0,
+      "tol": 0.001,
+      "status": "PASS",
+      "note": ""
+    },
+    {
+      "item": "body rot",
+      "element": "link6",
+      "mjcf_value": "quat (0.707107, 0.707107, 0, 0)",
+      "oriera_value": "rpy (1.5708, 0, 0)",
+      "diff": 4.2146848510894035e-08,
+      "tol": 0.02,
+      "status": "PASS",
+      "note": ""
+    },
+    {
+      "item": "mass",
+      "element": "link6",
+      "mjcf_value": "1.66656",
+      "oriera_value": "1.66656",
+      "diff": 2.822302130836287e-08,
+      "tol": 0.05,
+      "status": "PASS",
+      "note": ""
+    },
+    {
+      "item": "inertial com",
+      "element": "link6",
+      "mjcf_value": "(0.060149, -0.014117, -0.010517)",
+      "oriera_value": "(0.060149, -0.014117, -0.010517)",
+      "diff": 9.050369273455594e-10,
+      "tol": 0.001,
+      "status": "PASS",
+      "note": ""
+    },
+    {
+      "item": "inertia ixx",
+      "element": "link6",
+      "mjcf_value": "0.001964",
+      "oriera_value": "0.001964",
+      "diff": 2.734408578156874e-08,
+      "tol": 0.05,
+      "status": "PASS",
+      "note": ""
+    },
+    {
+      "item": "inertia iyy",
+      "element": "link6",
+      "mjcf_value": "0.004354",
+      "oriera_value": "0.004354",
+      "diff": 2.1027269332660666e-08,
+      "tol": 0.05,
+      "status": "PASS",
+      "note": ""
+    },
+    {
+      "item": "inertia izz",
+      "element": "link6",
+      "mjcf_value": "0.005433",
+      "oriera_value": "0.005433",
+      "diff": 2.917698386130002e-08,
+      "tol": 0.05,
+      "status": "PASS",
+      "note": ""
+    },
+    {
+      "item": "body pos",
+      "element": "link7",
+      "mjcf_value": "(0.088, 0, 0)",
+      "oriera_value": "(0.088, 0, 0)",
+      "diff": 4.768371530960991e-10,
+      "tol": 0.001,
+      "status": "PASS",
+      "note": ""
+    },
+    {
+      "item": "body rot",
+      "element": "link7",
+      "mjcf_value": "quat (0.707107, 0.707107, 0, 0)",
+      "oriera_value": "rpy (1.5708, 0, 0)",
+      "diff": 4.2146848510894035e-08,
+      "tol": 0.02,
+      "status": "PASS",
+      "note": ""
+    },
+    {
+      "item": "mass",
+      "element": "link7",
+      "mjcf_value": "0.735522",
+      "oriera_value": "0.735522",
+      "diff": 3.7824276047931256e-08,
+      "tol": 0.05,
+      "status": "PASS",
+      "note": ""
+    },
+    {
+      "item": "inertial com",
+      "element": "link7",
+      "mjcf_value": "(0.010517, -0.004252, 0.061597)",
+      "oriera_value": "(0.010517, -0.004252, 0.061597)",
+      "diff": 8.075237284410619e-10,
+      "tol": 0.001,
+      "status": "PASS",
+      "note": ""
+    },
+    {
+      "item": "inertia ixx",
+      "element": "link7",
+      "mjcf_value": "0.012516",
+      "oriera_value": "0.012516",
+      "diff": 2.4616202078123032e-08,
+      "tol": 0.05,
+      "status": "PASS",
+      "note": ""
+    },
+    {
+      "item": "inertia iyy",
+      "element": "link7",
+      "mjcf_value": "0.010027",
+      "oriera_value": "0.010027",
+      "diff": 2.5008154241195223e-08,
+      "tol": 0.05,
+      "status": "PASS",
+      "note": ""
+    },
+    {
+      "item": "inertia izz",
+      "element": "link7",
+      "mjcf_value": "0.004815",
+      "oriera_value": "0.004815",
+      "diff": 2.2715371142565308e-08,
+      "tol": 0.05,
+      "status": "PASS",
+      "note": ""
+    },
+    {
+      "item": "body pos",
+      "element": "attachment",
+      "mjcf_value": "(0, 0, 0.107)",
+      "oriera_value": "(0, 0, 0.107)",
+      "diff": 7.748603841895019e-10,
+      "tol": 0.001,
+      "status": "PASS",
+      "note": ""
+    },
+    {
+      "item": "body rot",
+      "element": "attachment",
+      "mjcf_value": "quat (0.382683, 0, 0, 0.923879)",
+      "oriera_value": "rpy (0, 0, 2.35619)",
+      "diff": 2.1073424255447017e-08,
+      "tol": 0.02,
+      "status": "PASS",
+      "note": ""
+    },
+    {
+      "item": "mass",
+      "element": "attachment",
+      "mjcf_value": "0",
+      "oriera_value": "none",
+      "diff": "-",
+      "tol": null,
+      "status": "PASS",
+      "note": "massless site body on both sides"
+    },
+    {
+      "item": "inertia ixy",
+      "element": "link1",
+      "mjcf_value": "-0.000139",
+      "oriera_value": "-0.000139",
+      "diff": 2.787912357319692e-08,
+      "tol": 0.05,
+      "status": "PASS",
+      "note": ""
+    },
+    {
+      "item": "inertia ixz",
+      "element": "link1",
+      "mjcf_value": "0.006772",
+      "oriera_value": "0.006772",
+      "diff": 1.817096853534516e-08,
+      "tol": 0.05,
+      "status": "PASS",
+      "note": ""
+    },
+    {
+      "item": "inertia iyz",
+      "element": "link1",
+      "mjcf_value": "0.019169",
+      "oriera_value": "0.019169",
+      "diff": 4.740635338044498e-08,
+      "tol": 0.05,
+      "status": "PASS",
+      "note": ""
+    },
+    {
+      "item": "inertia ixy",
+      "element": "link2",
+      "mjcf_value": "-0.003925",
+      "oriera_value": "-0.003925",
+      "diff": 3.777491832251071e-08,
+      "tol": 0.05,
+      "status": "PASS",
+      "note": ""
+    },
+    {
+      "item": "inertia ixz",
+      "element": "link2",
+      "mjcf_value": "0.010254",
+      "oriera_value": "0.010254",
+      "diff": 3.0581239177744525e-08,
+      "tol": 0.05,
+      "status": "PASS",
+      "note": ""
+    },
+    {
+      "item": "inertia iyz",
+      "element": "link2",
+      "mjcf_value": "0.000704",
+      "oriera_value": "0.000704",
+      "diff": 7.810413957642721e-09,
+      "tol": 0.05,
+      "status": "PASS",
+      "note": ""
+    },
+    {
+      "item": "inertia ixy",
+      "element": "link3",
+      "mjcf_value": "-0.004761",
+      "oriera_value": "-0.004761",
+      "diff": 3.441570444869454e-08,
+      "tol": 0.05,
+      "status": "PASS",
+      "note": ""
+    },
+    {
+      "item": "inertia ixz",
+      "element": "link3",
+      "mjcf_value": "-0.011396",
+      "oriera_value": "-0.011396",
+      "diff": 1.4195069431792453e-08,
+      "tol": 0.05,
+      "status": "PASS",
+      "note": ""
+    },
+    {
+      "item": "inertia iyz",
+      "element": "link3",
+      "mjcf_value": "-0.012805",
+      "oriera_value": "-0.012805",
+      "diff": 4.096220087493702e-09,
+      "tol": 0.05,
+      "status": "PASS",
+      "note": ""
+    },
+    {
+      "item": "inertia ixy",
+      "element": "link4",
+      "mjcf_value": "0.007796",
+      "oriera_value": "0.007796",
+      "diff": 2.8682248385915634e-08,
+      "tol": 0.05,
+      "status": "PASS",
+      "note": ""
+    },
+    {
+      "item": "inertia ixz",
+      "element": "link4",
+      "mjcf_value": "-0.001332",
+      "oriera_value": "-0.001332",
+      "diff": 1.0789911973051942e-08,
+      "tol": 0.05,
+      "status": "PASS",
+      "note": ""
+    },
+    {
+      "item": "inertia iyz",
+      "element": "link4",
+      "mjcf_value": "0.008641",
+      "oriera_value": "0.008641",
+      "diff": 1.0905560464054574e-08,
+      "tol": 0.05,
+      "status": "PASS",
+      "note": ""
+    },
+    {
+      "item": "inertia ixy",
+      "element": "link5",
+      "mjcf_value": "-0.002117",
+      "oriera_value": "-0.002117",
+      "diff": 2.5776123792344607e-08,
+      "tol": 0.05,
+      "status": "PASS",
+      "note": ""
+    },
+    {
+      "item": "inertia ixz",
+      "element": "link5",
+      "mjcf_value": "-0.004037",
+      "oriera_value": "-0.004037",
+      "diff": 5.617187762462553e-08,
+      "tol": 0.05,
+      "status": "PASS",
+      "note": ""
+    },
+    {
+      "item": "inertia iyz",
+      "element": "link5",
+      "mjcf_value": "0.000229",
+      "oriera_value": "0.000229",
+      "diff": 1.0964391339334376e-08,
+      "tol": 0.05,
+      "status": "PASS",
+      "note": ""
+    },
+    {
+      "item": "inertia ixy",
+      "element": "link6",
+      "mjcf_value": "0.000109",
+      "oriera_value": "0.000109",
+      "diff": 4.776232473402383e-09,
+      "tol": 0.05,
+      "status": "PASS",
+      "note": ""
+    },
+    {
+      "item": "inertia ixz",
+      "element": "link6",
+      "mjcf_value": "-0.001158",
+      "oriera_value": "-0.001158",
+      "diff": 2.589044639959326e-08,
+      "tol": 0.05,
+      "status": "PASS",
+      "note": ""
+    },
+    {
+      "item": "inertia iyz",
+      "element": "link6",
+      "mjcf_value": "0.000341",
+      "oriera_value": "0.000341",
+      "diff": 1.8478969977029393e-08,
+      "tol": 0.05,
+      "status": "PASS",
+      "note": ""
+    },
+    {
+      "item": "inertia ixy",
+      "element": "link7",
+      "mjcf_value": "-0.000428",
+      "oriera_value": "-0.000428",
+      "diff": 1.462263723349464e-09,
+      "tol": 0.05,
+      "status": "PASS",
+      "note": ""
+    },
+    {
+      "item": "inertia ixz",
+      "element": "link7",
+      "mjcf_value": "-0.001196",
+      "oriera_value": "-0.001196",
+      "diff": 2.2189770459589458e-08,
+      "tol": 0.05,
+      "status": "PASS",
+      "note": ""
+    },
+    {
+      "item": "inertia iyz",
+      "element": "link7",
+      "mjcf_value": "-0.000741",
+      "oriera_value": "-0.000741",
+      "diff": 5.1329592683979334e-09,
+      "tol": 0.05,
+      "status": "PASS",
+      "note": ""
+    },
+    {
+      "item": "FK end-effector",
+      "element": "sample 0",
+      "mjcf_value": "(-0.167521, -0.202675, 0.915593)",
+      "oriera_value": "(-0.167521, -0.202675, 0.915593)",
+      "diff": 0.0,
+      "tol": 0.005,
+      "status": "PASS",
+      "note": "err_mm=0.0"
+    },
+    {
+      "item": "FK end-effector",
+      "element": "sample 1",
+      "mjcf_value": "(-0.117369, -0.411643, 0.467912)",
+      "oriera_value": "(-0.117369, -0.411643, 0.467912)",
+      "diff": 0.0,
+      "tol": 0.005,
+      "status": "PASS",
+      "note": "err_mm=0.0"
+    },
+    {
+      "item": "FK end-effector",
+      "element": "sample 2",
+      "mjcf_value": "(-0.38365, -0.214237, 0.260039)",
+      "oriera_value": "(-0.38365, -0.214237, 0.260039)",
+      "diff": 0.0,
+      "tol": 0.005,
+      "status": "PASS",
+      "note": "err_mm=0.0"
+    },
+    {
+      "item": "FK end-effector",
+      "element": "sample 3",
+      "mjcf_value": "(0.367423, -0.165328, 1.06629)",
+      "oriera_value": "(0.367423, -0.165328, 1.06629)",
+      "diff": 0.0,
+      "tol": 0.005,
+      "status": "PASS",
+      "note": "err_mm=0.0"
+    },
+    {
+      "item": "FK end-effector",
+      "element": "sample 4",
+      "mjcf_value": "(-0.199182, 0.269746, 0.927733)",
+      "oriera_value": "(-0.199182, 0.269746, 0.927733)",
+      "diff": 0.0,
+      "tol": 0.005,
+      "status": "PASS",
+      "note": "err_mm=0.0"
+    },
+    {
+      "item": "FK end-effector",
+      "element": "sample 5",
+      "mjcf_value": "(-0.251701, 0.410842, 0.174748)",
+      "oriera_value": "(-0.251701, 0.410842, 0.174748)",
+      "diff": 0.0,
+      "tol": 0.005,
+      "status": "PASS",
+      "note": "err_mm=0.0"
+    },
+    {
+      "item": "FK end-effector",
+      "element": "sample 6",
+      "mjcf_value": "(0.312336, 0.489853, 0.444806)",
+      "oriera_value": "(0.312336, 0.489853, 0.444806)",
+      "diff": 0.0,
+      "tol": 0.005,
+      "status": "PASS",
+      "note": "err_mm=0.0"
+    },
+    {
+      "item": "FK end-effector",
+      "element": "sample 7",
+      "mjcf_value": "(0.062215, -0.267841, 0.004486)",
+      "oriera_value": "(0.062215, -0.267841, 0.004486)",
+      "diff": 0.0,
+      "tol": 0.005,
+      "status": "PASS",
+      "note": "err_mm=0.0"
+    },
+    {
+      "item": "FK end-effector",
+      "element": "sample 8",
+      "mjcf_value": "(0.122562, 0.00221, 1.17246)",
+      "oriera_value": "(0.122562, 0.00221, 1.17246)",
+      "diff": 0.0,
+      "tol": 0.005,
+      "status": "PASS",
+      "note": "err_mm=0.0"
+    },
+    {
+      "item": "FK end-effector",
+      "element": "sample 9",
+      "mjcf_value": "(0.044892, 0.249097, 1.09978)",
+      "oriera_value": "(0.044892, 0.249097, 1.09978)",
+      "diff": 0.0,
+      "tol": 0.005,
+      "status": "PASS",
+      "note": "err_mm=0.0"
+    }
+  ],
+  "fk": [
+    {
+      "sample": 0,
+      "q": [
+        0.477554,
+        -0.45052,
+        -0.083816,
+        -0.256192,
+        -1.898618,
+        0.174541,
+        0.095454
+      ],
+      "mujoco_xpos": [
+        -0.167521,
+        -0.202675,
+        0.915593
+      ],
+      "oriera_fk": [
+        -0.167521,
+        -0.202675,
+        0.915593
+      ],
+      "err_mm": 0.0,
+      "status": "PASS"
+    },
+    {
+      "sample": 1,
+      "q": [
+        -1.222766,
+        -0.213852,
+        -0.344898,
+        -2.246561,
+        -1.038333,
+        1.243925,
+        0.685325
+      ],
+      "mujoco_xpos": [
+        -0.117369,
+        -0.411643,
+        0.467912
+      ],
+      "oriera_fk": [
+        -0.117369,
+        -0.411643,
+        0.467912
+      ],
+      "err_mm": 0.0,
+      "status": "PASS"
+    },
+    {
+      "sample": 2,
+      "q": [
+        2.075723,
+        0.340252,
+        1.617119,
+        -2.625806,
+        0.864573,
+        2.872162,
+        0.600788
+      ],
+      "mujoco_xpos": [
+        -0.38365,
+        -0.214237,
+        0.260039
+      ],
+      "oriera_fk": [
+        -0.38365,
+        -0.214237,
+        0.260039
+      ],
+      "err_mm": 0.0,
+      "status": "PASS"
+    },
+    {
+      "sample": 3,
+      "q": [
+        1.148997,
+        0.018427,
+        -1.642825,
+        -0.94334,
+        -0.221393,
+        2.972991,
+        -0.587912
+      ],
+      "mujoco_xpos": [
+        0.367423,
+        -0.165328,
+        1.06629
+      ],
+      "oriera_fk": [
+        0.367423,
+        -0.165328,
+        1.06629
+      ],
+      "err_mm": 0.0,
+      "status": "PASS"
+    },
+    {
+      "sample": 4,
+      "q": [
+        1.850441,
+        -0.60645,
+        0.263334,
+        -1.801955,
+        -2.207558,
+        2.061973,
+        -2.338067
+      ],
+      "mujoco_xpos": [
+        -0.199182,
+        0.269746,
+        0.927733
+      ],
+      "oriera_fk": [
+        -0.199182,
+        0.269746,
+        0.927733
+      ],
+      "err_mm": 0.0,
+      "status": "PASS"
+    },
+    {
+      "sample": 5,
+      "q": [
+        -0.235758,
+        -0.43352,
+        2.394357,
+        -2.376784,
+        2.29019,
+        2.40159,
+        -0.387669
+      ],
+      "mujoco_xpos": [
+        -0.251701,
+        0.410842,
+        0.174748
+      ],
+      "oriera_fk": [
+        -0.251701,
+        0.410842,
+        0.174748
+      ],
+      "err_mm": 0.0,
+      "status": "PASS"
+    },
+    {
+      "sample": 6,
+      "q": [
+        -0.032842,
+        1.046053,
+        1.364782,
+        -1.478574,
+        0.393606,
+        1.109734,
+        2.427994
+      ],
+      "mujoco_xpos": [
+        0.312336,
+        0.489853,
+        0.444806
+      ],
+      "oriera_fk": [
+        0.312336,
+        0.489853,
+        0.444806
+      ],
+      "err_mm": 0.0,
+      "status": "PASS"
+    },
+    {
+      "sample": 7,
+      "q": [
+        -2.035556,
+        0.900224,
+        0.26636,
+        -2.754198,
+        2.538065,
+        1.43043,
+        0.699689
+      ],
+      "mujoco_xpos": [
+        0.062215,
+        -0.267841,
+        0.004486
+      ],
+      "oriera_fk": [
+        0.062215,
+        -0.267841,
+        0.004486
+      ],
+      "err_mm": 0.0,
+      "status": "PASS"
+    },
+    {
+      "sample": 8,
+      "q": [
+        0.474417,
+        -0.099847,
+        -0.176799,
+        -0.33411,
+        2.514227,
+        2.691749,
+        0.970874
+      ],
+      "mujoco_xpos": [
+        0.122562,
+        0.00221,
+        1.172459
+      ],
+      "oriera_fk": [
+        0.122562,
+        0.00221,
+        1.172459
+      ],
+      "err_mm": 0.0,
+      "status": "PASS"
+    },
+    {
+      "sample": 9,
+      "q": [
+        -0.729691,
+        -0.459509,
+        1.03658,
+        -0.515553,
+        2.195569,
+        3.253602,
+        1.028776
+      ],
+      "mujoco_xpos": [
+        0.044892,
+        0.249097,
+        1.099776
+      ],
+      "oriera_fk": [
+        0.044892,
+        0.249097,
+        1.099776
+      ],
+      "err_mm": 0.0,
+      "status": "PASS"
+    }
+  ],
+  "arm_description_reduction": {
+    "base": [
+      0.019999999552965164,
+      0.5,
+      0.0
+    ],
+    "home": [
+      0.0,
+      0.0,
+      0.0,
+      0.0
+    ],
+    "kd": 4.0,
+    "kp": 60.0,
+    "limits": [
+      [
+        -2.8973000049591064,
+        2.8973000049591064
+      ],
+      [
+        -1.7627999782562256,
+        1.7627999782562256
+      ],
+      [
+        -2.8973000049591064,
+        2.8973000049591064
+      ],
+      [
+        -3.0717999935150146,
+        -0.0697999969124794
+      ]
+    ],
+    "link_radius": 0.02199999988079071,
+    "links": [
+      0.3330000042915344,
+      0.009999999776482582,
+      0.3160000145435333
+    ],
+    "mass_scale": 1.0,
+    "passive_damping": 1.0,
+    "shoulder_height": 0.11999999731779099,
+    "skipped": []
+  },
+  "dynamics": {
+    "meta": {
+      "waypoints": [
+        [
+          0.0,
+          -0.785,
+          0.0,
+          -2.356,
+          0.0,
+          1.571,
+          0.785
+        ],
+        [
+          0.5,
+          -0.3,
+          0.3,
+          -1.8,
+          0.4,
+          1.9,
+          0.2
+        ],
+        [
+          -0.6,
+          0.2,
+          -0.4,
+          -2.6,
+          -0.5,
+          2.4,
+          1.2
+        ],
+        [
+          0.3,
+          -1.0,
+          0.6,
+          -1.2,
+          0.8,
+          1.2,
+          -0.6
+        ],
+        [
+          0.0,
+          -0.785,
+          0.0,
+          -2.356,
+          0.0,
+          1.571,
+          0.785
+        ]
+      ],
+      "ticks_per_waypoint": 120,
+      "tick_dt": 0.016666666666666666,
+      "substeps": 2,
+      "gains": {
+        "kp": 300.0,
+        "kd": 30.0,
+        "armature": 0.05
+      },
+      "gravity": 9.8,
+      "settle_tail_ticks": 10,
+      "tol_settled_rad": 0.05,
+      "rule": "PASS = settled (last ticks of every waypoint) max |dq| <= tol; transient numbers are measured and reported, never tuned",
+      "rust_probe": "cargo run --example urdf_traj_dump -p oriera-agent --features urdf -- panda_converted.urdf dyn_targets.json --stride 1",
+      "rust_joints": [
+        {
+          "armature": 0.05000000074505806,
+          "damping": 1.0,
+          "effort": 87.0,
+          "kd": 30.0,
+          "kp": 300.0,
+          "limits": [
+            -2.8973000049591064,
+            2.8973000049591064
+          ],
+          "name": "joint1",
+          "velocity_limit": null
+        },
+        {
+          "armature": 0.05000000074505806,
+          "damping": 1.0,
+          "effort": 87.0,
+          "kd": 30.0,
+          "kp": 300.0,
+          "limits": [
+            -1.7627999782562256,
+            1.7627999782562256
+          ],
+          "name": "joint2",
+          "velocity_limit": null
+        },
+        {
+          "armature": 0.05000000074505806,
+          "damping": 1.0,
+          "effort": 87.0,
+          "kd": 30.0,
+          "kp": 300.0,
+          "limits": [
+            -2.8973000049591064,
+            2.8973000049591064
+          ],
+          "name": "joint3",
+          "velocity_limit": null
+        },
+        {
+          "armature": 0.05000000074505806,
+          "damping": 1.0,
+          "effort": 87.0,
+          "kd": 30.0,
+          "kp": 300.0,
+          "limits": [
+            -3.0717999935150146,
+            -0.0697999969124794
+          ],
+          "name": "joint4",
+          "velocity_limit": null
+        },
+        {
+          "armature": 0.05000000074505806,
+          "damping": 1.0,
+          "effort": 12.0,
+          "kd": 30.0,
+          "kp": 300.0,
+          "limits": [
+            -2.8973000049591064,
+            2.8973000049591064
+          ],
+          "name": "joint5",
+          "velocity_limit": null
+        },
+        {
+          "armature": 0.05000000074505806,
+          "damping": 1.0,
+          "effort": 12.0,
+          "kd": 30.0,
+          "kp": 300.0,
+          "limits": [
+            -0.017500000074505806,
+            3.752500057220459
+          ],
+          "name": "joint6",
+          "velocity_limit": null
+        },
+        {
+          "armature": 0.05000000074505806,
+          "damping": 1.0,
+          "effort": 12.0,
+          "kd": 30.0,
+          "kp": 300.0,
+          "limits": [
+            -2.8973000049591064,
+            2.8973000049591064
+          ],
+          "name": "joint7",
+          "velocity_limit": null
+        }
+      ],
+      "rust_steps_per_s": 61.976597946498394,
+      "mujoco": {
+        "saturated_ticks": [
+          13,
+          51,
+          11,
+          11,
+          35,
+          19,
+          25
+        ],
+        "forcerange": [
+          87.0,
+          87.0,
+          87.0,
+          87.0,
+          12.0,
+          12.0,
+          12.0
+        ],
+        "integrator": 3,
+        "timestep": 0.008333333333333333,
+        "shipped": {
+          "gain_kp": [
+            4500.0,
+            4500.0,
+            3500.0,
+            3500.0,
+            2000.0,
+            2000.0,
+            2000.0
+          ],
+          "armature": [
+            0.1,
+            0.1,
+            0.1,
+            0.1,
+            0.1,
+            0.1,
+            0.1
+          ],
+          "timestep": 0.002,
+          "gravity": [
+            0.0,
+            0.0,
+            -9.81
+          ]
+        },
+        "steps_per_s": 66643.82999266146
+      },
+      "root_cause": [
+        "Servo formulation: OriEra/rapier ForceBased motors are soft velocity constraints (ERP/CFM from kp/kd, i.e. an implicit spring-damper) solved by the PGS solver with the effort as an impulse clamp; MuJoCo's position actuator is an explicit force kp*(ctrl-q) - kv*qdot, clamped by forcerange, with only the velocity-dependent part treated implicitly (implicitfast). Same equilibrium, different transient damping.",
+        "Saturation: right after every waypoint step kp*error exceeds the effort clamp (87 / 12 N*m; see mujoco.saturated_ticks per joint); a clamped constraint impulse (rapier) and a clamped explicit force (MuJoCo) shape the slew differently - transient deviations peak in the first ticks after each target step, then decay to the shared equilibrium.",
+        "Integrator / solver: rapier integrates reduced coordinates with symplectic Euler per substep and iterative PGS constraint solving (4 solver iterations default); MuJoCo's implicitfast factorizes the full joint-space mass matrix (Cholesky) and, with contacts off, only solves joint-limit constraints. f32 (rapier) vs f64 (MuJoCo).",
+        "Joint limits: joint4 starts outside its range (q=0 > -0.0698) on both sides; rapier's limit is an ERP-softened constraint, MuJoCo's a soft solref/solimp constraint - the first-ticks transient differs."
+      ]
+    },
+    "result": {
+      "max_rad": 0.0440345721787766,
+      "mean_rad": 0.0024095708139506974,
+      "per_joint_max_rad": [
+        0.032837078730542646,
+        0.025202979508868073,
+        0.026242146543458744,
+        0.037742697738911674,
+        0.018806018884463538,
+        0.0440345721787766,
+        0.01899635492551694
+      ],
+      "per_joint_mean_rad": [
+        0.002053063460226782,
+        0.0030530244791318497,
+        0.002290579788422625,
+        0.0037731141376148958,
+        0.0012055304064017345,
+        0.002589921412445622,
+        0.0019017620134113718
+      ],
+      "worst": {
+        "tick": 5,
+        "joint": "joint6",
+        "rust": 0.5240153074264526,
+        "mujoco": 0.47998073524767604
+      },
+      "settled_max_rad": 0.00047149918869626717,
+      "settled_mean_rad": 8.263117057710889e-05,
+      "settled_per_joint_max_rad": [
+        0.00014985253956201205,
+        0.00047149918869626717,
+        0.000373091954808058,
+        0.00024052628224713324,
+        0.00011943551848581091,
+        4.765158354547161e-05,
+        1.0595727352624706e-05
+      ],
+      "grid30_max_rad": 0.0143370956267308,
+      "grid30_mean_rad": 0.0006209900482164396,
+      "samples": 601,
+      "verdict": "PASS",
+      "rust_settled_q": [
+        [
+          1.9545392206055112e-05,
+          -0.7774251699447632,
+          0.0022559917997568846,
+          -2.418657064437866,
+          -0.0020436153281480074,
+          1.5655616521835327,
+          0.7849911451339722
+        ],
+        [
+          0.4999675452709198,
+          -0.24449701607227325,
+          0.30741968750953674,
+          -1.8628743886947632,
+          0.398020476102829,
+          1.8943065404891968,
+          0.2000739872455597
+        ],
+        [
+          -0.5998501777648926,
+          0.2772256135940552,
+          -0.3939247131347656,
+          -2.6323537826538086,
+          -0.5009235143661499,
+          2.3966312408447266,
+          1.1998531818389893
+        ],
+        [
+          0.29981592297554016,
+          -1.0972257852554321,
+          0.6424888968467712,
+          -1.1978225708007812,
+          0.7998043298721313,
+          1.1944695711135864,
+          -0.6001801490783691
+        ],
+        [
+          1.9544542738003656e-05,
+          -0.777424693107605,
+          0.0022559938952326775,
+          -2.4186558723449707,
+          -0.0020436111371964216,
+          1.56556236743927,
+          0.7849911451339722
+        ]
+      ],
+      "mujoco_settled_q": [
+        [
+          -1.0055821954500627e-09,
+          -0.7775883849574187,
+          0.0022412971342586486,
+          -2.4186820262864472,
+          -0.0020989450463534736,
+          1.5655459293739227,
+          0.7849910527324294
+        ],
+        [
+          0.5000001456782868,
+          -0.24473819825248974,
+          0.3070468750072405,
+          -1.8630059577808107,
+          0.39790105166915213,
+          1.8942682211293964,
+          0.20007303050259406
+        ],
+        [
+          -0.5999999833475145,
+          0.2771345402196415,
+          -0.3939236464806394,
+          -2.632367792741979,
+          -0.5009831408047252,
+          2.3966117319863622,
+          1.199855355339335
+        ],
+        [
+          0.29981196102667157,
+          -1.0967889658853616,
+          0.6426448613118587,
+          -1.1975820445185341,
+          0.7996920499754997,
+          1.1944221341579124,
+          -0.6001702339694275
+        ],
+        [
+          -3.1372999818762816e-09,
+          -0.7775883094053616,
+          0.0022412952560248046,
+          -2.418682067832898,
+          -0.00209894429315864,
+          1.5655459284770532,
+          0.7849910512539362
+        ]
+      ]
+    }
+  },
+  "summary": {
+    "pass": 125,
+    "tolerance": 0,
+    "fail": 0,
+    "total": 132,
+    "verdict": "PASS",
+    "dynamics_verdict": "PASS",
+    "dynamics_max_rad": 0.0440345721787766,
+    "dynamics_mean_rad": 0.0024095708139506974,
+    "dynamics_settled_max_rad": 0.00047149918869626717
+  }
+}

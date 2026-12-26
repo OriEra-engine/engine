@@ -1048,3 +1048,33 @@ jobs:
             out/golden-nightly/GOLDEN-RECONCILIATION.md
             out/golden-nightly/native-draft.json
           if-no-files-found: warn
+
+  # MuJoCo 第三方参照系对照的夜间复跑（P0-2 基准他证）：Franka Panda 7 关节的
+  # 运动学/参数（132 项）+ 动力学 measurement-only 读数。归档在
+  # results/reference/mjcf/report.json；夜间重跑防漂移，产物上传 artifact。
+  # 依赖 mujoco + numpy（pip 装）与 cargo（脚本内 cargo run urdf_chain_dump /
+  # urdf_traj_dump）；menagerie 由脚本自己稀疏克隆。
+  mjcf-nightly:
+    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.matrix_only != true)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: dtolnay/rust-toolchain@1.100.1
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: mjcf-nightly
+      - name: Install mujoco + numpy
+        run: python -m pip install mujoco numpy
+      - name: MJCF Panda cross-check（menagerie sparse clone 由脚本自理）
+        run: python scripts/mjcf_crosscheck.py
+      - name: Upload report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mjcf-crosscheck
+          path: out/mjcf-crosscheck/report.json
+          if-no-files-found: warn

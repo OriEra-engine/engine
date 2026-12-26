@@ -303,7 +303,8 @@ PLAN-embodied-general §9.1 P-12（「审稿人问『凭什么不用 ManiSkill/I
   不是"误差"，是可解释的设计差异）。
 - 复跑：`python scripts/mjcf_crosscheck.py`（exit code = 运动学/参数
   verdict；动力学只随 SUMMARY 行附报）。2026-11-01 实测报告：
-  `out/mjcf-crosscheck/report.json`（max 0.0440 / settled 0.0005 / PASS）。
+  `out/mjcf-crosscheck/report.json`（max 0.0440 / settled 0.0005 / PASS）；
+  2026-12-26 复跑同读数（mujoco 4.2.0 / menagerie 0b8773ab17），归档 `results/reference/mjcf/report.json`。
 - rigid3d.rs 头注释矛盾项已在 M2/M3 波次修正（Grasping 段之后接 M0b/M2/
   M3 三段如实描述），本项无余量。
 
