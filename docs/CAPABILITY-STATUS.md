@@ -16,7 +16,7 @@
 | 危化垂直切片：加氯间泄漏处置（场景 1–3） | ✅ 实装（垂直切片） | `examples/18-hazard-valve`（`data/scene2` `scene3`） | 一阶简化模型（四判据连续保持 2 s），**非 CFD**；场景 1–3 已上线，含结果时间轴回放 |
 | 训练脚本（BC / 残差 / PPO / 探针） | ✅ 实装 | `scripts/train_tiny_models.py` · `train_residual_probe.py` · `train_ppo.py` | 离线训练可跑；**训完回灌固定 12 seed 评测的闭环未建**（📋） |
 | 训练→gym→成功率闸门 回灌闭环 | 📋 规划 | 证据：`docs/TRAINING-PLAN.md` 待办 | 不可当作已有 |
-| 预编译采集 CLI（三平台免 Rust 工具链分发） | 📋 规划 | 本次新增 `.github/workflows/release-collect.yml` | 仅 macOS 本机可构建；三平台产物待 CI 首发 |
+| 预编译采集 CLI（三平台免 Rust 工具链分发） | 📋 规划 | `.github/workflows/release.yml` 的 `build-collect` 腿（macOS 本机已验收 collect→verify 16/16） | 三平台产物待 CI 首发（v* tag 或 workflow_dispatch 预演） |
 | 外部策略榜（PPO / ACT 等第三方基线） | 📋 规划 | `docs/POSITIONING.md` 外部策略列为空 | 目前榜上基线均为脚本 DLS-IK（自证） |
 
 ## 2. 渲染 / 物理 / 生成
