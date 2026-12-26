@@ -13,7 +13,7 @@
 | 确定性采集 + 逐位指纹回执 | ✅ 实装 | `embodied_sim_collect` · `docs/SUCCESS-OBSERVABILITY.md` | 同平台（同构建）逐位可复现（双跑一致已验）；跨平台只承诺统计一致 |
 | LeRobotDataset v2.1 / v3.0 导出 | ✅ 实装 | `crates/oriera-embodied/src/lerobot` · `scripts/jsonl_to_lerobot_v21.py` | 导出链已跑通；**纯 Python 校验需 pyarrow**，干净环境见 `docs/EPISODE-DELIVERY.md` |
 | Gymnasium 桥（SB3 / lerobot-train） | ✅ 实装 | `scripts/oriera_gym.py` · `crates/oriera-agent`（PyO3 `oriera_sim`） | 可用；`oriera-sim` **尚未发布 PyPI**，只能源码装 |
-| 危化垂直切片：加氯间泄漏处置（场景 1–3） | ✅ 实装（垂直切片） | `examples/18-hazard-valve`（`data/scene2` `scene3`） | 一阶简化模型（四判据连续保持 2 s），**非 CFD**；场景 1–3 已上线，含结果时间轴回放 |
+| 危化垂直切片：加氯间泄漏处置（场景 1–3） | ✅ 实装（垂直切片） | `examples/18-hazard-valve`（`data/scene2` `scene3`）· 场景 3 可交付包：`docs/CHLORINE-ROOM-PARAMS.md` / `CHLORINE-ROOM-TRAINING.md` / `results/chlorine-room/`（`scripts/chlorine_ledger.py`、`chlorine_deliverable.py`） | 一阶简化模型（四判据连续保持 2 s），**非 CFD**；场景 1–3 已上线，含结果时间轴回放；场景 3 含参数溯源表、培训考核指标、可复核账本 + 双证书、离线四结局回放单文件 |
 | 训练脚本（BC / 残差 / PPO / 探针） | ✅ 实装 | `scripts/train_tiny_models.py` · `train_residual_probe.py` · `train_ppo.py` | 离线训练可跑；**训完回灌固定 12 seed 评测的闭环未建**（📋） |
 | 训练→gym→成功率闸门 回灌闭环 | 📋 规划 | 证据：`docs/TRAINING-PLAN.md` 待办 | 不可当作已有 |
 | 预编译采集 CLI（三平台免 Rust 工具链分发） | 📋 规划 | `.github/workflows/release.yml` 的 `build-collect` 腿（macOS 本机已验收 collect→verify 16/16） | 三平台产物待 CI 首发（v* tag 或 workflow_dispatch 预演） |

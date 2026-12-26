@@ -76,6 +76,27 @@ python3 -m http.server 8031       # 起本地静态服务
 | 中途反弹 | 无 |
 | 90 s 内未完成时 | 结算卡直接写最后那一帧卡在哪一条 |
 
+## 场景 3（加氯间换瓶 · `chlorine-room@1`）可交付包
+
+按《重庆江东水务有限公司“2022·6·9”氯气泄漏事故调查报告》参数化重建：同一套物理、四种决策
+（`sealed` 断源通过 / `abort` 主阀滑丝后撤退止损判通过 / `proceed` 逞强拆阀吸入超限 / `timeout` 耗时失败）。
+页面上 `?scene=3&preset=sealed|abort|proceed|timeout` 四个结局已入库（`data/scene3/`，seed 7）。
+
+| 交付物 | 位置 | 说明 |
+| --- | --- | --- |
+| 参数逐条溯源表 | `docs/CHLORINE-ROOM-PARAMS.md` | 每个常量 → 类别（标准条款/事故报告/物性推导/标定占位/场景设定）→ 出处 |
+| 培训考核指标 | `docs/CHLORINE-ROOM-TRAINING.md` | 100 分制（结果 60 + 报警响应 20 + 暴露控制 20，失败一票否决） |
+| 可复核账本 + 双证书 | `results/chlorine-room/{ledger.json,CERTIFICATES.md}` | 4 档位 × 12 seed = 48 集逐集读数 + `trace.jsonl` sha256；成功率证书 + 复现性证书 |
+| 离线四结局回放 | `out/chlorine-deliverable/加氯间换瓶_四结局回放.html`（生成物，不随仓库） | 单文件内嵌四结局 trace，`file://` 双击即开、无需网络/构建 |
+
+```bash
+python3 scripts/chlorine_ledger.py            # 生成/刷新账本 + 双证书（results/chlorine-room/）
+python3 scripts/chlorine_ledger.py --verify   # 重跑 48 集逐字段比对（判定 PASS/FAIL）
+python3 scripts/chlorine_deliverable.py       # 组装 out/chlorine-deliverable/ + zip（含离线回放单文件）
+```
+
+口径：以上均为**公开事故报告的参数化重建，用于培训演练，不是事故调查结论**；扩散是三层分区集中参数（非 CFD），源强为标定等效值。
+
 ## 不做什么
 
 不动 `pick_place` 的 spec / 锚 / 判据；不建台账；不写新规范章节；不接 CI 门禁。
