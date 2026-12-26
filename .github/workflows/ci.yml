@@ -969,3 +969,82 @@ jobs:
             out/ssd-recompute.json
             out/flip-rate.json
           if-no-files-found: warn
+
+  # 金标三方对账（GOLDEN-RECONCILIATION，夜间腿）：把「入库金标锚 × 当前源码
+  # 原生 CLI × 源码重打的浏览器 wasm」摆到一张表上并按 --strict 判红。
+  # 为什么进夜间：跨机浮点（wasm vs native）1 ulp 级不保证逐位，不能当 PR
+  # 硬门；但「锚 = 原生 12/12」「跨目标翻面集 ⊆ evidence/known-flips.json」
+  # 必须每天被重证一次——否则锚会再次悄悄变旧、vendor wasm 会再次落后源码。
+  # 判红时自动把表与 JSON 传成 artifact，日志里点名首个分歧集（golden_reconcile
+  # 的 verdict 行）。
+  golden-nightly:
+    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.matrix_only != true)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: dtolnay/rust-toolchain@1.100.1
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: golden-nightly
+      # 1) wasm 同源：按当前源码重建 + 符号面与 vendor 对拍（同 wasm-sync 腿）
+      - name: wasm-sync（重建 + 符号面）
+        run: python3 scripts/wasm_sync.py --json out/golden-nightly/wasm-sync.json
+      # 2) 把本次源码重打的 glue 写进工作区 vendor（CI 临时目录，不回写仓库），
+      #    让第 4 步测的是「当前源码」而不是「提交进仓的旧产物」
+      - name: 重打 vendor（本次源码 → examples/15-embodied-sim/vendor/oriera）
+        env:
+          CARGO_PROFILE_RELEASE_OPT_LEVEL: z
+          CARGO_PROFILE_RELEASE_LTO: fat
+          CARGO_PROFILE_RELEASE_PANIC: abort
+          CARGO_PROFILE_RELEASE_STRIP: symbols
+        run: |
+          cargo build -q --release --target wasm32-unknown-unknown -p oriera-wasm
+          tools/wbg-driver/target/release/wbg-driver \
+            target/wasm32-unknown-unknown/release/oriera_wasm.wasm \
+            examples/15-embodied-sim/vendor/oriera web --typescript
+      # 3) 原生 CLI 12 集（release；金标锚同 profile）
+      - name: 原生 CLI 采集 12 集
+        run: |
+          mkdir -p out/golden-nightly
+          cargo run -q --release -p oriera-agent --example embodied_sim_collect \
+            --features rigid3d,cam,spec,urdf -- \
+            --task pick_place --episodes 12 --seed0 1000 \
+            --fingerprints out/golden-nightly/native-draft.json \
+            --out out/golden-nightly/run-native
+      # 4) 浏览器 wasm 跑同一 12 集，对拍锚与原生参照
+      - name: wasm 金样 12 集
+        run: |
+          node examples/15-embodied-sim/tools/wasm_golden_check.mjs \
+            --episodes 12 --seed0 1000 \
+            --rust-ref out/golden-nightly/run-native \
+            > out/golden-nightly/wasm.log 2>&1 || true
+          tail -40 out/golden-nightly/wasm.log
+      # 5) 三方对账表 + --strict 判红（锚=原生 12/12；翻面集 ⊆ known-flips）
+      - name: 三方对账（--strict）
+        run: |
+          python3 scripts/golden_reconcile.py \
+            --native out/golden-nightly/run-native \
+            --wasm-log out/golden-nightly/wasm.log \
+            --out out/golden-nightly/GOLDEN-RECONCILIATION.md \
+            --json out/golden-nightly/reconcile.json --strict
+      - name: Upload 对账产物
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: golden-nightly
+          path: |
+            out/golden-nightly/wasm-sync.json
+            out/golden-nightly/wasm.log
+            out/golden-nightly/reconcile.json
+            out/golden-nightly/GOLDEN-RECONCILIATION.md
+            out/golden-nightly/native-draft.json
+          if-no-files-found: warn
