@@ -1,13 +1,13 @@
 # 加氯间换瓶（chlorine-room@1）· 可复核账本双证书
 
-> 自动生成：`python3 scripts/chlorine_ledger.py`（2026-12-26T19:29:56Z）
+> 自动生成：`python3 scripts/chlorine_ledger.py`（2026-12-26T19:33:18Z）
 > 账本：`results/chlorine-room/ledger.json` · 复核：`python3 scripts/chlorine_ledger.py --verify`
 
 ## 0. 口径
 
 - 场景：`chlorine-room · chlorine-room/1` · 基线：全零动作脚本（env_cli actions=0）；档位只改世界不改判据
 - seed 带：1000..1011（12 个）× 4 档位 = 48 集 · 预算 900 s/集
-- 代码版本：`d8a72072271b`（生成时工作树干净：True）· env_cli `52db32a315c7`
+- 代码版本：`0fe0509a339e`（生成时工作树干净：True）· env_cli `52db32a315c7`
 - 逐集读数指纹 `episodes_sha256`：`51bc449127ce7b603efc8ec542b867c26ba9097d7a5c295a8635f6a9fc06b708`
 
 ## 1. 成功率证书（脚本基线）
