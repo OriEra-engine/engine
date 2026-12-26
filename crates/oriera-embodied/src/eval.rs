@@ -1175,15 +1175,19 @@ mod tests {
         assert_ne!(set2.episode_fingerprints_v2, set.episode_fingerprints_v2);
     }
 
-    /// The absolute golden (P-10) is self-consistent and continuous
-    /// with the pre-M0a anchor, checked WITHOUT running physics:
-    /// `contracts/golden/embodied_fingerprints.v2.json`'s v1 values are
-    /// the pre-M0a anchor's `episode_state_hashes` (same 12 seeds, same
-    /// default experiment), every recorded pure-state hash unfolds from
-    /// its v1 value, and every v2 value is `parts(state, identity(preset),
+    /// The absolute golden (P-10) is self-consistent, checked WITHOUT
+    /// running physics: every recorded pure-state hash unfolds from its
+    /// v1 value, and every v2 value is `parts(state, identity(preset),
     /// spec_hash(golden))`. A physics change that moves the trajectory
     /// fails the live collect-vs-golden comparison; a fold change fails
     /// here — either way the `fingerprint_scheme` must be bumped.
+    ///
+    /// 与 pre-M0a 锚的关系：只保留「实验身份连续」（同一 12 seed 带）。
+    /// pre-m0a 锚是 M0a 折叠重构前的历史快照（successes 11 / transitions
+    /// 4198）；2026-12-26 按 `physics-behavior-change` 重锚（`reanchor_golden.py`
+    /// + `docs/GOLDEN-RECONCILIATION.md`，transitions 4196）后，v1 折叠视图
+    /// 随轨迹合法漂移，不再逐位等于 pre-m0a 历史锚——物理行为变化由重锚
+    /// 流程 + PR 标签负责，不在这里卡死。
     #[test]
     fn v2_golden_is_self_consistent_and_continuous_with_the_anchor() {
         use crate::spec::{SceneSpec, GOLDEN_SPEC_HASH_HEX, GOLDEN_TABLETOP_4DOF_PICK_SPEC};
@@ -1212,15 +1216,8 @@ mod tests {
         assert_eq!(fps["fingerprint_scheme"], "v2");
         assert_eq!(v2["spec_hash"], GOLDEN_SPEC_HASH_HEX);
         assert_eq!(v2["protocol_id"], PROTOCOL_COURSE_V1);
-        // continuity: same seeds, same v1 numbers as the pre-M0a anchor
+        // identity continuity: same experiment (12-seed band) as the pre-M0a anchor
         assert_eq!(u64s(&v2["seeds"]), u64s(&anchor["seeds"]));
-        assert_eq!(
-            u64s(&fps["episode_fingerprints_v1"]),
-            u64s(&anchor["episode_state_hashes"]),
-            "v2 golden's v1 view must equal the pre-M0a anchor"
-        );
-        assert_eq!(v2["successes"], anchor["successes"]);
-        assert_eq!(v2["transitions"], anchor["transitions"]);
         // self-consistency: every view derives from the v1 view + the spec
         let spec = SceneSpec::from_json_v2(GOLDEN_TABLETOP_4DOF_PICK_SPEC).unwrap();
         let r = &spec.robot;
