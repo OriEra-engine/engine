@@ -719,7 +719,9 @@ jobs:
         with:
           key: embodied-slow
       - name: Slow tests (-p oriera-subsys, rigid3d+cam, --ignored)
-        run: cargo test -p oriera-subsys --features rigid3d,cam -- --ignored
+        # golden_constants_match_pre_m0a_snapshot 是锚定机（windows-gnu · rustc 1.99 ·
+        # rapier 0.36.1）手工对账用，注释写明跨编译器必红（设计内），这里跳过。
+        run: cargo test -p oriera-subsys --features rigid3d,cam -- --ignored --skip golden_constants_match_pre_m0a_snapshot
       - name: Slow tests (-p oriera-embodied, rigid3d+spec+urdf, --ignored)
         run: cargo test -p oriera-embodied --features rigid3d,spec,urdf -- --ignored
 
