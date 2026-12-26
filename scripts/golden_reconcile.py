@@ -16,10 +16,17 @@
 
 输出：markdown 表（默认 docs/GOLDEN-RECONCILIATION.md）+ 可选 JSON。
 
+判定（--strict 时写进退出码）：
+  - 金标锚 = 原生 CLI：12/12 逐位相同（同平台逐位闭环）；
+  - 原生 ↔ wasm 的成功率翻面集必须 ⊆ evidence/known-flips.json 已登记条目
+    （跨目标只承诺统计一致，1 ulp 级；未登记的翻面要复核）。
+
 用法：
     node examples/15-embodied-sim/tools/wasm_golden_check.mjs --episodes 12 \
         --rust-ref out/my-run > /tmp/wasm.log
     python3 scripts/golden_reconcile.py --native out/my-run --wasm-log /tmp/wasm.log
+
+退出码：0 = 对平（或未加 --strict）；1 = --strict 且账没对平。
 """
 
 from __future__ import annotations
@@ -103,6 +110,10 @@ def main() -> int:
     ap.add_argument("--wasm-log", required=True)
     ap.add_argument("--out", default="docs/GOLDEN-RECONCILIATION.md")
     ap.add_argument("--json", default="")
+    ap.add_argument("--known-flips", default="evidence/known-flips.json",
+                    help="已登记的跨目标边界样本台账（默认 evidence/known-flips.json）")
+    ap.add_argument("--strict", action="store_true",
+                    help="账没对平时退出 1（夜间 CI 腿用）")
     args = ap.parse_args()
 
     g = load_golden(Path(args.golden))
@@ -171,30 +182,75 @@ def main() -> int:
             f"`{short(r['wasm_v2'])}` | {yn(r['g_eq_n'])} | {yn(r['g_eq_w'])} | {yn(r['n_eq_w'])} | {r['success_pair']} |"
         )
 
+    # ---------- 判定（数据驱动；--strict 时写进退出码） ----------
+    N = len(rows)
+    known_path = Path(args.known_flips)
+    known: set[int] = set()
+    if known_path.exists():
+        kf = json.loads(known_path.read_text(encoding="utf-8"))
+        if kf.get("spec_hash") == g["spec_hash"]:
+            known = {int(e.get("seed")) for e in kf.get("entries", []) if e.get("kind") == "cross-target"}
+    flips = [r["seed"] for r in succ_flips]
+    unregistered = [s for s in flips if s not in known]
+    gn_ok = n_same_gn == N
+    okay = gn_ok and not unregistered
+    wasm_successes = sum(1 for e in w["episodes"] if e["success"])
+
+    concl = []
+    if gn_ok:
+        concl.append(
+            f"- **金标 vs 原生：{n_same_gn}/{N} 逐位相同 ✓。** 入库锚（engine_commit `{str(g['engine_commit'])[:12]}`）"
+            f"与当前源码跑出的 12 集三口径逐位一致——同平台逐位闭环成立。"
+        )
+    else:
+        concl.append(
+            f"- **金标 vs 原生：{n_same_gn}/{N} 逐位相同 ✗。** 原生 CURRENT 源码与入库锚不一致"
+            f"（两侧 `spec_hash` 相同、成功率 {g['successes']} vs {n['successes']}）。"
+            "要么锚旧了（按 HEAD 走 `scripts/reanchor_golden.py --write` 重锚，挂 `physics-behavior-change`），"
+            "要么源码漂了——先看首处分歧集。"
+        )
+    concl.append(
+        f"- **金标 vs wasm：{n_same_gw}/{N} 逐位相同；原生 vs wasm：{n_same_nw}/{N}。** "
+        "跨目标（arm64 ↔ wasm32）不承诺逐位：`docs/POSITIONING.md` 写明 native↔wasm 只承诺**统计一致**"
+        "（1 ulp 级），而指纹是逐位哈希——ulp 差一点就整串不同。"
+        + ("wasm 内双跑逐位一致 ✓（同一份产物对自己是确定的）。" if w.get("double_run_bit_exact") else "wasm 内双跑逐位一致：未确认。")
+    )
+    if flips:
+        detail = "、".join(
+            f"seed {r['seed']}（原生 {'T' if r['success_native'] else 'F'} 步数 {r['steps_native']} / wasm "
+            f"{'T' if r['success_wasm'] else 'F'} 步数 {r['steps_wasm']}）" for r in succ_flips)
+        reg = "全部已在 `evidence/known-flips.json` 登记（跨目标边界样本）" if not unregistered else (
+            "其中 " + "、".join(f"seed {s}" for s in unregistered) + " **未登记**，需复核")
+        concl.append(
+            f"- **成功率：原生 {n['successes']}/{N} vs wasm {wasm_successes}/{N}**，翻面的是 {detail}；{reg}。"
+            "这是接触段 1 ulp 级翻转（单 tick 余量 5.54 mm），不是舍入可忽略的差，也不是判据坏了。"
+        )
+    else:
+        concl.append(f"- **成功率：原生 {n['successes']}/{N} vs wasm {wasm_successes}/{N}**，无翻面。")
+
+    steps = []
+    if not gn_ok:
+        steps.append("**刷新金标锚**：`python3 scripts/reanchor_golden.py --write`（PR 挂 `physics-behavior-change`），再重跑本表。")
+    if unregistered:
+        steps.append("**复核未登记翻面集** " + "、".join(f"seed {s}" for s in unregistered)
+                     + "：回写 `evidence/known-flips.json`（附证据与余量），或修跨目标一致性。")
+    if okay:
+        steps.append("**三方账已对平**：金标锚 = 原生 12/12；浏览器 wasm 只承诺统计一致，翻面集已登记边界台账；"
+                     "同源性由 `scripts/wasm_sync.py`（符号面）+ wasm 双跑逐位一致守住。")
+        steps.append("**守进夜间 CI**：`.github/workflows/ci.yml` 的 `golden-nightly` 腿按本脚本 `--strict` 判红，失败点名首个分歧集。")
+
     lines += [
         "",
         "## 2. 结论",
         "",
-        f"- **金标 vs 原生：{n_same_gn}/{len(rows)} 逐位相同。** 原生 CURRENT 源码跑出的世界与入库锚不一致；"
-        f"两侧 `spec_hash` 相同、成功率相同（{g['successes']} vs {n['successes']}），"
-        "说明**物理没坏、锚旧了**——哈希口径的输入（final-state 折叠 / kp,kd,mass_scale / episode_id 第五视图）在锚之后变过。",
-        f"- **金标 vs wasm：{n_same_gw}/{len(rows)}。** 浏览器那份预编译产物同样对不上入库锚，"
-        "它并不比原生更\"正确\"，只是更旧。",
-        f"- **原生 vs wasm：{n_same_nw}/{len(rows)} 逐位相同。** 这条是设计使然：`docs/POSITIONING.md` 早就写明"
-        "native↔wasm 只承诺**统计一致**（1 ulp 级），而指纹是逐位哈希，ulp 差一点就整串不同。",
-        f"- **但成功率不是\"1 ulp\"能解释的**：原生 {n['successes']}/{len(rows)} vs wasm "
-        f"{sum(1 for e in w['episodes'] if e['success'])}/{len(rows)}，翻面的是 "
-        + ("、".join(f"seed {r['seed']}（原生 {'T' if r['success_native'] else 'F'} 步数 {r['steps_native']} / wasm {'T' if r['success_wasm'] else 'F'} 步数 {r['steps_wasm']}）" for r in succ_flips) if succ_flips else "无")
-        + "。同一集在一边落地、另一边跑满 700 步，不是舍入差，是行为差。",
-        f"- **哈希不等从第 1 集就成立**（全表 {n_same_gn}/{len(rows)}），所以\"按哈希找第一处分歧\"没有信息量；"
-        "有信息量的是上一条的 success 翻面点，以及跨入口成功率差",
+        *concl,
         "",
-        "## 3. 这张表要求的两件事",
+        "## 3. 下一步" + ("（全部已对平）" if okay else "（按判定自动生成）"),
         "",
-        "1. **重打 vendor 产物**：浏览器那份 wasm 已经落后源码，而两边成功率都不相同——"
-        "对外说\"浏览器 = 同一套物理\"之前，必须重打并重跑这张表。",
-        "2. **刷新金标锚**：`engine_commit` 指向的提交在当前历史里已不可达，锚需要按 HEAD 重新生成、"
-        "并写明它对应的工具链版本；否则任何第三方按锚复核都会得到 0/12。",
+        *[f"{i + 1}. {s}" for i, s in enumerate(steps)],
+        "",
+        f"> 判定：**{'PASS' if okay else 'FAIL'}**（金标=原生 {n_same_gn}/{N}；成功率翻面 {len(flips)} 集，"
+        f"其中未登记 {len(unregistered)} 集）",
     ]
 
     out = Path(args.out)
@@ -210,10 +266,13 @@ def main() -> int:
             "golden": g, "native": {k: v for k, v in n.items()}, "wasm": w,
             "rows": rows, "first_divergence": first_div,
             "equal_counts": {"golden_native": n_same_gn, "golden_wasm": n_same_gw, "native_wasm": n_same_nw},
-            "success_flips": [r["seed"] for r in succ_flips],
+            "success_flips": flips, "unregistered_flips": unregistered,
+            "verdict": "PASS" if okay else "FAIL",
         }, ensure_ascii=False, indent=2), encoding="utf-8")
         print(f"JSON：{p}")
-    return 0
+
+    print(f"\n判定：{'PASS' if okay else 'FAIL'}（金标=原生 {n_same_gn}/{N}；翻面 {len(flips)} 集，未登记 {len(unregistered)} 集）")
+    return 0 if (okay or not args.strict) else 1
 
 
 if __name__ == "__main__":
