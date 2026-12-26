@@ -1183,11 +1183,11 @@ mod tests {
     /// here — either way the `fingerprint_scheme` must be bumped.
     ///
     /// 与 pre-M0a 锚的关系：只保留「实验身份连续」（同一 12 seed 带）。
-    /// pre-m0a 锚是 M0a 折叠重构前的历史快照（successes 11 / transitions
+    /// pre-m0a 锚是 M0a 折叠重构前的历史快照（successes 11、transitions
     /// 4198）；2026-12-26 按 `physics-behavior-change` 重锚（`reanchor_golden.py`
-    /// + `docs/GOLDEN-RECONCILIATION.md`，transitions 4196）后，v1 折叠视图
+    /// 与 `docs/GOLDEN-RECONCILIATION.md`，transitions 4196）后，v1 折叠视图
     /// 随轨迹合法漂移，不再逐位等于 pre-m0a 历史锚——物理行为变化由重锚
-    /// 流程 + PR 标签负责，不在这里卡死。
+    /// 流程与 PR 标签负责，不在这里卡死。
     #[test]
     fn v2_golden_is_self_consistent_and_continuous_with_the_anchor() {
         use crate::spec::{SceneSpec, GOLDEN_SPEC_HASH_HEX, GOLDEN_TABLETOP_4DOF_PICK_SPEC};
