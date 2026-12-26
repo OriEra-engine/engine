@@ -75,13 +75,44 @@ def main() -> int:
     if n_layers < 11:
         FAIL.append(f"ARCHITECTURE.md 层行只覆盖 {n_layers}/11 层")
 
+    # 5) 能力三态表守卫（CAPABILITY-STATUS，P1-4）：能力名词必须带三态，
+    #    且 README 首屏必须链接到它——否则「文档提到但 crates/ 没落地」
+    #    的能力会再次被当成已实现讲。
+    cap = ROOT / "docs" / "CAPABILITY-STATUS.md"
+    if not cap.exists():
+        FAIL.append("docs/CAPABILITY-STATUS.md 不存在（能力三态表缺失）")
+    else:
+        ctext = cap.read_text(encoding="utf-8")
+        cap_rows = [
+            ln for ln in ctext.splitlines()
+            if ln.startswith("|") and not re.match(r"^\|\s*-+", ln) and "---" not in ln
+        ]
+        # 每个「能力行」= 有 ≥4 列的数据行（跳过表头行：含「能力 | 状态」）
+        bad_rows = []
+        n_cap = 0
+        for ln in cap_rows:
+            cells = [c.strip() for c in ln.strip().strip("|").split("|")]
+            if len(cells) < 4 or cells[0] in ("能力", "赛道"):
+                continue
+            n_cap += 1
+            if not any(m in cells[1] for m in ("✅", "📋", "🔒")):
+                bad_rows.append(cells[0])
+        if n_cap == 0:
+            FAIL.append("CAPABILITY-STATUS.md 里没有可校验的能力行")
+        if bad_rows:
+            FAIL.append(
+                "CAPABILITY-STATUS.md 以下能力行缺三态标记（✅/📋/🔒）：" + "、".join(bad_rows)
+            )
+        if "docs/CAPABILITY-STATUS.md" not in readme:
+            FAIL.append("README.md 没有链接 docs/CAPABILITY-STATUS.md（能力三态表入口）")
+
     if FAIL:
         print("数字守卫（W8）未通过：")
         for f in FAIL:
             print(f"  - {f}")
         return 1
 
-    print(f"数字守卫（W8）通过：{n_demos} 个 demo 目录，11 层清单覆盖。")
+    print(f"数字守卫（W8）通过：{n_demos} 个 demo 目录，11 层清单覆盖，能力三态表 {n_cap} 行全带标记。")
     return 0
 
 

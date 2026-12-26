@@ -24,7 +24,7 @@
 
 | 预设（spec_hash8） | 机器人 / 关节 | 抓取模型要点 | 伺服参数 | 基线（course@v1，12 集） | 吞吐（单环境，release） |
 |---|---|---|---|---|---|
-| `tabletop-4dof-pick`（c90869dc） | 4 轴转动（yaw/肩/肘/腕） | 6×9 cm 板、开 75 mm / 合 46 mm（2 mm/侧挤压） | kp/kd 60/4 N·m/rad、armature 0.02、effort 80 N·m | 脚本 11/12 = 91.7%（金标锚）· DLS 11/12 | 采集 2334 steps/s（本轮实测）· DLS 781 |
+| `tabletop-4dof-pick`（c90869dc） | 4 轴转动（yaw/肩/肘/腕） | 6×9 cm 板、开 75 mm / 合 46 mm（2 mm/侧挤压） | kp/kd 60/4 N·m/rad、armature 0.02、effort 80 N·m | 脚本 11/12 = 91.7%（口径：`course@v1 · 12 集（1000, 66538..66548）· release · 脚本 DLS-IK 基线`，金标锚）· DLS 11/12 | 采集 2334 steps/s（本轮实测）· DLS 781 |
 | `panda-7dof-pick`（b5535a74） | Panda 7 轴（URDF 真惯量全张量） | 外部 gripper2f：1.7 cm 指块、开 88 mm / 合 46 mm | 300/30、armature 0.05、effort 87/12、阻尼 1.0 | DLS 12/12 = 100% · paper@v1 100 集 **95%**（P2-Wave-3B 幽灵夹持破除器：碰撞对杀掉重生 + 40 tick 挤压沉降；heavy 排程只动 ≥6 DoF；此前 P1-B2 调参 80%） | 1380 / 1340（course 双跑）· 2095 / 2082（paper 双跑） |
 | `panda-contact-criterion`（95f75626，P2-Wave2 升格） | Panda 7 轴（同上） | 同 `panda-7dof-pick`；仅 `holding` 标签换 Contact 判据（物理逐位不变，success 不读 holding——两口径同 seeds 逐集零翻转，course 12 + paper 100；残余 5 失败集 Contact 口径归 grasp、TipRadius 归 lift） | 同 Panda | DLS 12/12 = 100% · paper@v1 100 集 95% | 1651 / 1619（course 双跑）· 2628 / 2384（paper 双跑） |
 | `stack-4dof`（249d5122，旧身份 ffc96325 复测逐位同） | 4 轴 | 同桌面板；判据 @v2（松爪 + 静止 10 步） | 同桌面 | DLS 11/12 = 91.7% | 1146 |

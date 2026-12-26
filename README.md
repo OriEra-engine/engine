@@ -31,6 +31,8 @@
 
 ## 这是什么
 
+> **能力现状先查这张表**：[docs/CAPABILITY-STATUS.md](docs/CAPABILITY-STATUS.md) —— 11 层、五端、八赛道的每一项能力都逐行标了 **✅ 实装 / 📋 规划 / 🔒 预留** 与证据路径；README 里出现的每个能力名词都能在表里找到对应行，📋 / 🔒 不当已实现讲。
+
 
 **不重造物理引擎，不重造数据集格式**——把自己做成便宜、可复位、可回放的训练场（world as benchmark）。物理与数据出口对接开源标准：[Rapier](https://rapier.rs) 3D 接触物理 × [LeRobotDataset v2.1](https://huggingface.co/docs/lerobot) 训练数据导出 × [Gymnasium](https://gymnasium.farama.org) Python 桥。
 
@@ -152,6 +154,16 @@ graph TB
 ### 在线 demo（零安装）
 
 直接打开 **https://oriera-engine.github.io/engine/**
+
+### 免 Rust 工具链：预编译采集 CLI（oriera-collect）
+
+下载 [Releases](https://github.com/OriEra-engine/engine/releases/latest) 里对应平台的 `oriera-collect-<版本>-<平台>.tar.gz`（macOS arm64 / Linux x86_64 / Windows x86_64，由 `.github/workflows/release.yml` 的 `build-collect` 腿构建；最新 tag 是否已带该包以 Releases 页为准）。解包后只需本机 python3（标准库，无 pip 依赖）：
+
+```bash
+./oriera-collect --task pick_place --episodes 2 --out out/run1      # 1) 确定性采集（每集带逐位指纹）
+python3 episode_bundle.py --run out/run1 --out out/dist              # 2) 打包分发包（零依赖）
+python3 verify_episode_bundle.py --bundle out/dist/*.tar.gz --manifest out/dist/*.bundle.json   # 3) 第三方独立校验
+```
 
 ### 本地跑 Web demo
 
