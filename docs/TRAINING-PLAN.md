@@ -362,11 +362,34 @@ j2 在 mass200 反升 1.381，不能单关节下结论——所以判据 `j0_pd_
   `oriera.pd_identify_report/1`；normal j0 a=248.31 / b=−14.09 / R²=0.99982，与离线差 0.08%，
   因在线从第 0 步累计含 settle 过渡，8400 vs 6708 样本）。
 
+**跨平台对照（P2-⑪，2026-12-27）**：把同一份 PD 辨识协议搬上 GitHub Actions
+`pd-identify-linux` job（Ubuntu / Linux x86_64，release 构建，run `52085915499`），
+与 macOS arm64 落库证据（`evidence/pd-identify.json`）对拍——这是硬闸前必须回答的问题：
+**dt±5% 只有约 ±1.7% 的分离度，会不会被跨平台 f32 浮点差吞掉？** 实测答案：不会。
+
+| 平台 | 来源 | engine.commit | source_tree_sha256 | j0 normal a | dt095 比值 | dt105 比值 |
+|---|---|---|---|---|---|---|
+| macOS arm64 | 本机落库 `evidence/pd-identify.json` | `3716bb79`（dirty，含 clippy 等价修复） | `f2ca31e2…` | 248.52347 | 1.016984 | 0.983475 |
+| Linux x86_64 | CI artifact → `evidence/pd-identify-linux.json` | `e1f4b61a`（clean） | `f2ca31e2…` | 248.52347 | 1.016984 | 0.983475 |
+
+- 两份证据的 `source_tree_sha256`（`f2ca31e2…`）与 `spec_hash`（`c90869dcf6a04875`）完全一致，
+  两平台各自的 `j0_pd_identify_separation@v1` 均 **8/8 pass**；
+- 跨平台读数差：j0 `a` 最大相对差 **2.2e-05%**（出现在 mass200；dt 两档 < 1e-5%），
+  j0 比值最大差 **1.3e-05pp**；dt±5% 分离度（1.65–1.70%）约为跨平台噪声底的 **7.7×10⁴ 倍**；
+- 判据 `pd_platform_parity@v1`（`scripts/compare_pd_platforms.py`，report-only）预注册阈值
+  j0 `a` 相对差 ≤2.0%、j0 比值差 ≤0.5pp，实测 **6/6 checks pass**，对照 JSON 落库
+  `evidence/pd-platform-compare.json`；
+- 结论：跨平台浮点差**远不足以**吞掉 dt±5% 的 1.7% 信号；但 PD 整体仍是 report-only
+  （不设硬闸、不进 success），跨平台对照的作用是证明"未来若把 dt 档升级为硬闸，信号在
+  Linux/macOS 两侧仍可分辨"，而不是现在就把 PD 升成硬闸。
+
 **边界与负结果（必须一起读）**：
 
 - **report-only**：不设硬闸、不进 success 谓词、不 reject 动作；仅作「参数漂了」的可解释读数。
-- **dt±5% 的分离度只有约 ±1.7%**（阈值 1%），远小于 mass±10% 的 ±5.6–6.4%；跨平台浮点差
-  可能吞掉这 1.7%，硬闸前须先做 Linux CI 对照。j0 以外关节同样未达判据级。
+- **dt±5% 的分离度只有约 ±1.7%**（阈值 1%），远小于 mass±10% 的 ±5.6–6.4%；P2-⑪ 的
+  Linux x86_64 CI 对照已证明该分离度约为跨平台噪声底的 7.7×10⁴ 倍（最大 j0 a 差
+  2.2e-05%、比值差 1.3e-05pp），**不会被跨平台浮点差吞掉**；但跨平台对照本身仍是 report-only，
+  PD 不设硬闸、不进 success。j0 以外关节同样未达判据级。
 - **接触轴（③）只作探索、不作判据**：开环自由空间下 dens200 / fricn030 的 a/b 与 normal
   **逐位相同**（relative diff 0.0），验证「一种激励协议覆盖不了三个轴」；闭环脚本
   `holding == true` 段（约 1900–2230 个转移）回归 R² 低（j1 0.22–0.49）、方向非单调
@@ -382,6 +405,11 @@ j2 在 mass200 反升 1.381，不能单关节下结论——所以判据 `j0_pd_
 python3 scripts/identify_pd.py --collect --work /tmp/pd-identify
 python3 scripts/identify_pd.py --work /tmp/pd-identify --out evidence/pd-identify.json
 python3 scripts/identify_pd.py --verify evidence/pd-identify.json --work /tmp/pd-identify
+
+# 跨平台对照（macOS 落库 vs Linux CI artifact；本地亦可自比对）
+python3 scripts/compare_pd_platforms.py evidence/pd-identify.json evidence/pd-identify-linux.json \
+  --baseline-label "macOS arm64" --other-label "Linux x86_64" --out /tmp/pd-platform-compare.json
+python3 scripts/check_numbers.py   # §9 PD 证据 + §10 跨平台对照
 ```
 
 **为什么这条路对齐四指标**：`a`/`b` 是物理量（等效增益、等效阻尼），不是黑箱分数，超限能直接说

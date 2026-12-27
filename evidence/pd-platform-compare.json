@@ -1,0 +1,198 @@
+{
+  "schema": "oriera.pd_platform_compare/1",
+  "criterion": {
+    "id": "pd_platform_parity@v1",
+    "report_only": true,
+    "target": "j0 a=kp/I_eff 与相对标称比值在两平台的差异",
+    "thresholds": {
+      "source_tree_sha256": "equal",
+      "spec_hash": "c90869dcf6a04875",
+      "other_criterion_verdict": "pass",
+      "max_j0_a_rel_diff_pct": 2.0,
+      "max_j0_ratio_delta_pp": 0.5
+    },
+    "checks": [
+      {
+        "id": "source_tree_sha256_equal",
+        "observed": {
+          "base": "f2ca31e284059644f32eedbf2cff07d43d20e1bb2118b503d3cd4bfb1931576b",
+          "other": "f2ca31e284059644f32eedbf2cff07d43d20e1bb2118b503d3cd4bfb1931576b"
+        },
+        "expect": "equal",
+        "pass": true
+      },
+      {
+        "id": "spec_hash_equal",
+        "observed": "c90869dcf6a04875",
+        "expect": "c90869dcf6a04875",
+        "pass": true
+      },
+      {
+        "id": "baseline_criterion_verdict",
+        "observed": "pass",
+        "expect": "pass",
+        "pass": true
+      },
+      {
+        "id": "other_criterion_verdict",
+        "observed": "pass",
+        "expect": "pass",
+        "pass": true
+      },
+      {
+        "id": "j0_a_rel_diff_max_pct",
+        "observed": 2.2e-05,
+        "expect": "<= 2.0",
+        "pass": true
+      },
+      {
+        "id": "j0_ratio_delta_max_pp",
+        "observed": 1.3e-05,
+        "expect": "<= 0.5",
+        "pass": true
+      }
+    ],
+    "verdict": "pass",
+    "observed": {
+      "max_j0_a_rel_diff_pct": 2.2e-05,
+      "max_j0_ratio_delta_pp": 1.3e-05,
+      "worst_config_for_ratio_delta": "mass200",
+      "base_criterion_verdict": "pass",
+      "other_criterion_verdict": "pass"
+    }
+  },
+  "baseline": {
+    "label": "macOS arm64",
+    "engine": {
+      "version": "oriera-engine/0.13.0",
+      "commit": "3716bb792e84a61a55505b35c60c1a4d16877f3a",
+      "dirty": true,
+      "source_tree_sha256": "f2ca31e284059644f32eedbf2cff07d43d20e1bb2118b503d3cd4bfb1931576b"
+    },
+    "platform_note": "macOS arm64 落库（evidence/pd-identify.json）"
+  },
+  "other": {
+    "label": "Linux x86_64",
+    "engine": {
+      "version": "oriera-engine/0.13.0",
+      "commit": "e1f4b61a0a197ff6014505d7e23f7695e9ca1d9f",
+      "dirty": false,
+      "source_tree_sha256": "f2ca31e284059644f32eedbf2cff07d43d20e1bb2118b503d3cd4bfb1931576b"
+    },
+    "platform_note": "Linux x86_64 CI（out/pd-identify-linux.json）"
+  },
+  "source_tree_sha256_equal": true,
+  "spec_hash_equal": true,
+  "configs": {
+    "dens200": {
+      "j0_a_base": 248.5234708860032,
+      "j0_a_other": 248.52346950934012,
+      "j0_a_rel_diff_pct": 1e-06,
+      "j0_b_base": -14.081344180427225,
+      "j0_b_other": -14.081344070485008,
+      "j0_r2_base": 0.9999372465059503,
+      "j0_r2_other": 0.999937246404818,
+      "ratio_base": 1.0,
+      "ratio_other": 1.0,
+      "ratio_delta_pp": 0.0
+    },
+    "dt095": {
+      "j0_a_base": 252.74442647085527,
+      "j0_a_other": 252.74442670917585,
+      "j0_a_rel_diff_pct": 0.0,
+      "j0_b_base": -13.906742653076682,
+      "j0_b_other": -13.906742959992336,
+      "j0_r2_base": 0.9999481698509011,
+      "j0_r2_other": 0.9999481699190852,
+      "ratio_base": 1.0169841326044742,
+      "ratio_other": 1.0169841391968701,
+      "ratio_delta_pp": 1e-06
+    },
+    "dt105": {
+      "j0_a_base": 244.41663268791592,
+      "j0_a_other": 244.41663162140117,
+      "j0_a_rel_diff_pct": 0.0,
+      "j0_b_base": -14.221663112211175,
+      "j0_b_other": -14.221663049607539,
+      "j0_r2_base": 0.9999247982928331,
+      "j0_r2_other": 0.9999247984411382,
+      "ratio_base": 0.9834750489221556,
+      "ratio_other": 0.9834750500785818,
+      "ratio_delta_pp": 0.0
+    },
+    "dt130": {
+      "j0_a_base": 225.45825863815773,
+      "j0_a_other": 225.45825829723867,
+      "j0_a_rel_diff_pct": 0.0,
+      "j0_b_base": -14.564125071201888,
+      "j0_b_other": -14.564125002120997,
+      "j0_r2_base": 0.999837827400126,
+      "j0_r2_other": 0.9998378271337727,
+      "ratio_base": 0.9071910103073307,
+      "ratio_other": 0.9071910139608179,
+      "ratio_delta_pp": 0.0
+    },
+    "fricn030": {
+      "j0_a_base": 248.5234708860032,
+      "j0_a_other": 248.52346950934012,
+      "j0_a_rel_diff_pct": 1e-06,
+      "j0_b_base": -14.081344180427225,
+      "j0_b_other": -14.081344070485008,
+      "j0_r2_base": 0.9999372465059503,
+      "j0_r2_other": 0.999937246404818,
+      "ratio_base": 1.0,
+      "ratio_other": 1.0,
+      "ratio_delta_pp": 0.0
+    },
+    "mass090": {
+      "j0_a_base": 264.4391221310945,
+      "j0_a_other": 264.4391205466872,
+      "j0_a_rel_diff_pct": 1e-06,
+      "j0_b_base": -15.492603683683031,
+      "j0_b_other": -15.492603566099541,
+      "j0_r2_base": 0.9999440013401658,
+      "j0_r2_other": 0.9999440012936812,
+      "ratio_base": 1.0640408376253194,
+      "ratio_other": 1.0640408371441512,
+      "ratio_delta_pp": -0.0
+    },
+    "mass110": {
+      "j0_a_base": 234.4786509359517,
+      "j0_a_other": 234.47865097910358,
+      "j0_a_rel_diff_pct": 0.0,
+      "j0_b_base": -12.835739079180966,
+      "j0_b_other": -12.83573912152088,
+      "j0_r2_base": 0.9999312480781115,
+      "j0_r2_other": 0.9999312481401963,
+      "ratio_base": 0.9434869475306266,
+      "ratio_other": 0.9434869529305815,
+      "ratio_delta_pp": 1e-06
+    },
+    "mass200": {
+      "j0_a_base": 149.54676906081343,
+      "j0_a_other": 149.54680125167195,
+      "j0_a_rel_diff_pct": 2.2e-05,
+      "j0_b_base": -7.218013215393723,
+      "j0_b_other": -7.218009957195106,
+      "j0_r2_base": 0.9758121158926462,
+      "j0_r2_other": 0.9758122102040117,
+      "ratio_base": 0.6017410288359042,
+      "ratio_other": 0.6017411616976143,
+      "ratio_delta_pp": 1.3e-05
+    },
+    "normal": {
+      "j0_a_base": 248.5234708860032,
+      "j0_a_other": 248.52346950934012,
+      "j0_a_rel_diff_pct": 1e-06,
+      "j0_b_base": -14.081344180427225,
+      "j0_b_other": -14.081344070485008,
+      "j0_r2_base": 0.9999372465059503,
+      "j0_r2_other": 0.999937246404818,
+      "ratio_base": 1.0,
+      "ratio_other": 1.0,
+      "ratio_delta_pp": 0.0
+    }
+  },
+  "errors": [],
+  "note": "report-only：只验证 PD 辨识读数的跨平台稳定性，不设硬闸、不进 success、不改执行路径；阈值 2% / 0.5pp 按 dt±5% 分离度 ~1.7% 的噪声预算预先给定。"
+}

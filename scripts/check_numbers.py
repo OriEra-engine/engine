@@ -173,13 +173,94 @@ def main() -> int:
         except Exception as exc:  # noqa: BLE001
             FAIL.append(f"PD 证据解析失败：{exc}")
 
+    # 10) P2-⑪ PD 参数辨识跨平台对照（Linux x86_64 CI vs macOS arm64 落库）：
+    #     Linux 证据 schema/判据 + 对照 JSON 自洽 + 读数一致（report-only，不做硬闸）
+    pd_linux_path = ROOT / "evidence" / "pd-identify-linux.json"
+    pd_cmp_path = ROOT / "evidence" / "pd-platform-compare.json"
+    pd_cmp_script = ROOT / "scripts" / "compare_pd_platforms.py"
+    if not pd_linux_path.exists() or not pd_cmp_path.exists() or not pd_cmp_script.exists():
+        FAIL.append(
+            "P2-⑪ PD 跨平台对照材料缺失：evidence/pd-identify-linux.json / "
+            "evidence/pd-platform-compare.json / scripts/compare_pd_platforms.py"
+        )
+    else:
+        try:
+            pdl = json.loads(pd_linux_path.read_text(encoding="utf-8"))
+            cmp_ = json.loads(pd_cmp_path.read_text(encoding="utf-8"))
+            pdc = json.loads((ROOT / "evidence" / "pd-identify.json").read_text(encoding="utf-8"))
+            lcrit = pdl.get("criterion", {})
+            ccrit = cmp_.get("criterion", {})
+            cchecks = {c.get("id"): c for c in ccrit.get("checks", [])}
+            lcfg = pdl.get("configs", {})
+            ccfg = cmp_.get("configs", {})
+            expect_cfgs = (
+                "normal", "mass090", "mass110", "mass200",
+                "dt095", "dt105", "dt130", "dens200", "fricn030",
+            )
+            if pdl.get("schema") != "oriera.pd_identify/2":
+                FAIL.append("PD Linux 证据 schema 不是 oriera.pd_identify/2")
+            if lcrit.get("report_only") is not True or lcrit.get("verdict") != "pass":
+                FAIL.append("PD Linux 证据判据不是 report-only pass")
+            if pdl.get("protocol", {}).get("spec_hash") != "c90869dcf6a04875":
+                FAIL.append("PD Linux 证据 spec_hash 不是金标 c90869dcf6a04875")
+            lsha = pdl.get("engine", {}).get("source_tree_sha256", "")
+            if lsha != pdc.get("engine", {}).get("source_tree_sha256", ""):
+                FAIL.append("PD Linux 与 macOS 证据的 source_tree_sha256 不一致（非同源对拍）")
+            if lsha == "" or pdl.get("engine", {}).get("dirty") is not False:
+                FAIL.append("PD Linux 证据应为干净 CI checkout（dirty=false）")
+            if set(lcfg.keys()) != set(expect_cfgs):
+                FAIL.append("PD Linux 证据配置集不是 9 档开环全集")
+            if cmp_.get("schema") != "oriera.pd_platform_compare/1":
+                FAIL.append("PD 跨平台对照 schema 不是 oriera.pd_platform_compare/1")
+            if ccrit.get("id") != "pd_platform_parity@v1" or ccrit.get("report_only") is not True:
+                FAIL.append("PD 跨平台对照判据不是 pd_platform_parity@v1 / report-only")
+            if ccrit.get("verdict") != "pass":
+                FAIL.append("PD 跨平台对照判据未通过")
+            need_checks = (
+                "source_tree_sha256_equal", "spec_hash_equal",
+                "baseline_criterion_verdict", "other_criterion_verdict",
+                "j0_a_rel_diff_max_pct", "j0_ratio_delta_max_pp",
+            )
+            if any(not cchecks.get(k, {}).get("pass") for k in need_checks):
+                FAIL.append("PD 跨平台对照 6 项检查未全 PASS")
+            obs = ccrit.get("observed", {})
+            if obs.get("max_j0_a_rel_diff_pct", 99) > 2.0:
+                FAIL.append("PD 跨平台 j0 a 相对差超过 2.0% 预注册阈值")
+            if obs.get("max_j0_ratio_delta_pp", 99) > 0.5:
+                FAIL.append("PD 跨平台 j0 比值差超过 0.5pp 预注册阈值")
+            if set(ccfg.keys()) != set(expect_cfgs):
+                FAIL.append("PD 跨平台对照配置集不是 9 档开环全集")
+            # 对照 JSON 里的读数必须与两份证据逐档一致（防手工改数/旧版残留）
+            for name in expect_cfgs:
+                j0l = lcfg.get(name, {}).get("joints", [{}])[0]
+                j0c = pdc.get("configs", {}).get(name, {}).get("joints", [{}])[0]
+                row = ccfg.get(name, {})
+                if abs(j0l.get("a", 0.0) - row.get("j0_a_other", -1.0)) > 1e-9:
+                    FAIL.append(f"PD 跨平台对照 {name} 的 Linux j0 a 与 Linux 证据不一致")
+                if abs(j0c.get("a", 0.0) - row.get("j0_a_base", -1.0)) > 1e-9:
+                    FAIL.append(f"PD 跨平台对照 {name} 的 macOS j0 a 与落库证据不一致")
+                if abs(row.get("j0_a_rel_diff_pct", 99)) > 2.0:
+                    FAIL.append(f"PD 跨平台对照 {name} 的 j0 a 相对差超过 2.0%")
+                if abs(row.get("ratio_delta_pp", 99)) > 0.5:
+                    FAIL.append(f"PD 跨平台对照 {name} 的 j0 比值差超过 0.5pp")
+            # 分离度 vs 跨平台噪声：dt±5% 分离度 ~1.7% 必须远大于噪声（≥ 1000×）
+            dt_sep = min(
+                abs(pdc["criterion"]["observed"]["ratio_a"]["dt095"] - 1.0),
+                abs(pdc["criterion"]["observed"]["ratio_a"]["dt105"] - 1.0),
+            )
+            noise_pct = obs.get("max_j0_a_rel_diff_pct", 99)
+            if noise_pct <= 0 or dt_sep * 100 / noise_pct < 1000:
+                FAIL.append("PD 跨平台噪声未显著低于 dt±5% 分离度（须 ≥ 1000×）")
+        except Exception as exc:  # noqa: BLE001
+            FAIL.append(f"PD 跨平台对照材料解析失败：{exc}")
+
     if FAIL:
         print("数字守卫（W8）未通过：")
         for f in FAIL:
             print(f"  - {f}")
         return 1
 
-    print(f"数字守卫（W8）通过：{n_demos} 个 demo 目录，11 层清单覆盖，能力三态表 {n_cap} 行全带标记，PD 证据 §9 通过。")
+    print(f"数字守卫（W8）通过：{n_demos} 个 demo 目录，11 层清单覆盖，能力三态表 {n_cap} 行全带标记，PD 证据 §9 与跨平台对照 §10 通过。")
     return 0
 
 

@@ -1,0 +1,1064 @@
+{
+  "schema": "oriera.pd_identify/2",
+  "supersedes": "oriera.pd_identify/1（commit 73939b3；旧引擎系数在当前引擎不可复现，已由本证据取代）",
+  "method": "开环正弦激励（--excite --excite-period 12 --excite-amp 0.15，前 140 tick settle 后取转移，12 集池化）；每关节单变量 OLS：qdd = a·(cmd−q) + b·qd + c，qdd=(qd_{t+1}−qd_t)/dt（dt 为缩放后的真实步长）；a=kp/I_eff，b=−kd/I_eff",
+  "engine": {
+    "version": "oriera-engine/0.13.0",
+    "commit": "e1f4b61a0a197ff6014505d7e23f7695e9ca1d9f",
+    "dirty": false,
+    "note": "commit 为 P2-⑩ 远端首版提交（或测量时 HEAD）；dirty=true 表示测量源码含未提交/后续等价修复，实际测量源码以 source_tree_sha256 + source_anchor_files 为准",
+    "source_tree_sha256": "f2ca31e284059644f32eedbf2cff07d43d20e1bb2118b503d3cd4bfb1931576b",
+    "source_anchor_files": [
+      "crates/oriera-embodied/src/embodied_env/validity.rs",
+      "crates/oriera-embodied/src/embodied_env/env.rs",
+      "crates/oriera-embodied/src/embodied_env.rs",
+      "crates/oriera-agent/examples/embodied_sim_collect.rs",
+      "scripts/identify_pd.py"
+    ]
+  },
+  "protocol": {
+    "task": "pick_place",
+    "spec": "crates/oriera-embodied/specs/official/tabletop-4dof-pick.json",
+    "spec_hash": "c90869dcf6a04875",
+    "spec_hash_expected": "c90869dcf6a04875",
+    "episodes": 12,
+    "seed0": 1000,
+    "gate": "report",
+    "collect_protocol": {
+      "id": "course@v1",
+      "parameter_hash": "b3dd9c03e3a8edd0",
+      "note": "--gate report + --excite/--pd-identify 是派生报告口径；不改 success 谓词"
+    },
+    "excitation": {
+      "excite": true,
+      "period_ticks": 12,
+      "amp_rad": 0.15,
+      "settle_ticks_skipped": 140,
+      "policy": "Policy::Smoke（开环正弦，动作不看观测）"
+    }
+  },
+  "criterion": {
+    "id": "j0_pd_identify_separation@v1",
+    "report_only": true,
+    "target": "j0（基座/肩关节）的 a = kp/I_eff 相对标称比值；离线 skip=140 后池化 OLS",
+    "thresholds": {
+      "mass090_ratio_min": 1.03,
+      "mass110_ratio_max": 0.97,
+      "mass200_ratio_max": 0.8,
+      "dt095_ratio_min": 1.01,
+      "dt105_ratio_max": 0.99,
+      "min_j0_r2": 0.99,
+      "free_space_contact_abs_rel": 1e-06
+    },
+    "observed": {
+      "j0_normal_a": 248.52346950934012,
+      "j0_normal_b": -14.081344070485008,
+      "j0_normal_r2": 0.999937246404818,
+      "ratio_a": {
+        "mass090": 1.064041,
+        "mass110": 0.943487,
+        "mass200": 0.601741,
+        "dt095": 1.016984,
+        "dt105": 0.983475
+      },
+      "delta_pct": {
+        "mass090": 6.404,
+        "mass110": -5.651,
+        "mass200": -39.826,
+        "dt095": 1.698,
+        "dt105": -1.652
+      }
+    },
+    "checks": [
+      {
+        "id": "mass090_ratio_min",
+        "observed": 1.064041,
+        "expect": ">= 1.03",
+        "pass": true,
+        "detail": "质量 ×0.90 → j0 a +6.40%"
+      },
+      {
+        "id": "mass110_ratio_max",
+        "observed": 0.943487,
+        "expect": "<= 0.97",
+        "pass": true,
+        "detail": "质量 ×1.10 → j0 a -5.65%"
+      },
+      {
+        "id": "mass200_ratio_max",
+        "observed": 0.601741,
+        "expect": "<= 0.8",
+        "pass": true,
+        "detail": "质量 ×2.00 → j0 a -39.83%"
+      },
+      {
+        "id": "mass_ratio_monotonic",
+        "observed": [
+          1.064,
+          1.0,
+          0.9435,
+          0.6017
+        ],
+        "expect": "mass090 > normal(1) > mass110 > mass200",
+        "pass": true,
+        "detail": "j0 的质量方向单调"
+      },
+      {
+        "id": "dt095_ratio_min",
+        "observed": 1.016984,
+        "expect": ">= 1.01",
+        "pass": true,
+        "detail": "dt ×0.95（真实 dt 缩放）→ j0 a +1.70%"
+      },
+      {
+        "id": "dt105_ratio_max",
+        "observed": 0.983475,
+        "expect": "<= 0.99",
+        "pass": true,
+        "detail": "dt ×1.05（真实 dt 缩放）→ j0 a -1.65%"
+      },
+      {
+        "id": "j0_r2_min",
+        "observed": 0.999925,
+        "expect": ">= 0.99",
+        "pass": true,
+        "detail": "normal / mass±10% / dt±5% 的 j0 拟合 R²（mass200 为超阈值压力档，R²=0.9758，仅作方向参考）"
+      },
+      {
+        "id": "free_space_contact_invariance",
+        "observed": {
+          "dens200": 0.0,
+          "fricn030": 0.0
+        },
+        "expect": "abs(rel) <= 1e-06",
+        "pass": true,
+        "detail": "开环自由空间段 friction/density 与标称逐位一致（接触轴需单独协议）"
+      }
+    ],
+    "verdict": "pass"
+  },
+  "configs": {
+    "normal": {
+      "label": "标称",
+      "args": [],
+      "dt_real": 0.01666666753590107,
+      "dt_scale": 1.0,
+      "episodes": 12,
+      "transitions_per_episode": 559,
+      "samples_per_joint": 6708,
+      "joints": [
+        {
+          "joint": 0,
+          "solved": true,
+          "a": 248.52346950934012,
+          "b": -14.081344070485008,
+          "intercept": -0.003418291699493939,
+          "r2": 0.999937246404818,
+          "samples": 6708
+        },
+        {
+          "joint": 1,
+          "solved": true,
+          "a": 284.59398660948233,
+          "b": -9.534555793431668,
+          "intercept": -22.364749771890555,
+          "r2": 0.9999969853590204,
+          "samples": 6708
+        },
+        {
+          "joint": 2,
+          "solved": true,
+          "a": 349.63953000438494,
+          "b": -43.93921572794975,
+          "intercept": -9.431815729802917,
+          "r2": 0.9999968651820779,
+          "samples": 6708
+        },
+        {
+          "joint": 3,
+          "solved": true,
+          "a": 639.501413713943,
+          "b": -51.456723356486975,
+          "intercept": -2.11840323649173,
+          "r2": 0.9999999479625898,
+          "samples": 6708
+        }
+      ],
+      "episode_spread": {
+        "j0_a_std": 0.0,
+        "j0_b_std": 0.0,
+        "j0_a_all_equal": true
+      },
+      "rust_online": {
+        "schema": "oriera.pd_identify_report/1",
+        "transitions": 8400,
+        "j0_a": 248.3104749442366,
+        "j0_b": -14.087818879078622,
+        "j0_r2": 0.99982033659131,
+        "j0_a_rel_diff_vs_offline": -0.0008570400434374649,
+        "j0_b_rel_diff_vs_offline": -0.00045981467118508826
+      }
+    },
+    "mass090": {
+      "label": "mass ×0.90",
+      "args": [
+        "--mass-scale",
+        "0.90"
+      ],
+      "dt_real": 0.01666666753590107,
+      "dt_scale": 1.0,
+      "episodes": 12,
+      "transitions_per_episode": 559,
+      "samples_per_joint": 6708,
+      "joints": [
+        {
+          "joint": 0,
+          "solved": true,
+          "a": 264.4391205466872,
+          "b": -15.492603566099541,
+          "intercept": -0.0033393887468070333,
+          "r2": 0.9999440012936812,
+          "samples": 6708
+        },
+        {
+          "joint": 1,
+          "solved": true,
+          "a": 295.8491002221123,
+          "b": -10.929812022644805,
+          "intercept": -20.939224375110044,
+          "r2": 0.9999973873529747,
+          "samples": 6708
+        },
+        {
+          "joint": 2,
+          "solved": true,
+          "a": 348.64535803317375,
+          "b": -41.65770489825302,
+          "intercept": -8.470950126754543,
+          "r2": 0.9999981202539066,
+          "samples": 6708
+        },
+        {
+          "joint": 3,
+          "solved": true,
+          "a": 635.3574252940537,
+          "b": -51.11363215010217,
+          "intercept": -1.8951208034583513,
+          "r2": 0.9999999571737206,
+          "samples": 6708
+        }
+      ],
+      "ratio_a_vs_normal": [
+        1.0640408371441512,
+        1.0395479670765995,
+        0.99715658017502,
+        0.9935199698843153
+      ],
+      "ratio_b_vs_normal": [
+        0.8997780688725174,
+        0.8536632162586614,
+        1.051924250169205,
+        1.0066675680845028
+      ],
+      "episode_spread": {
+        "j0_a_std": 0.0,
+        "j0_b_std": 0.0,
+        "j0_a_all_equal": true
+      },
+      "rust_online": {
+        "schema": "oriera.pd_identify_report/1",
+        "transitions": 8400,
+        "j0_a": 264.2260820087211,
+        "j0_b": -15.49604536650478,
+        "j0_r2": 0.9998386932098141,
+        "j0_a_rel_diff_vs_offline": -0.000805624135814984,
+        "j0_b_rel_diff_vs_offline": -0.00022215765029776494
+      }
+    },
+    "mass110": {
+      "label": "mass ×1.10",
+      "args": [
+        "--mass-scale",
+        "1.10"
+      ],
+      "dt_real": 0.01666666753590107,
+      "dt_scale": 1.0,
+      "episodes": 12,
+      "transitions_per_episode": 559,
+      "samples_per_joint": 6708,
+      "joints": [
+        {
+          "joint": 0,
+          "solved": true,
+          "a": 234.47865097910358,
+          "b": -12.83573912152088,
+          "intercept": -0.00354994228672317,
+          "r2": 0.9999312481401963,
+          "samples": 6708
+        },
+        {
+          "joint": 1,
+          "solved": true,
+          "a": 274.8408852569471,
+          "b": -8.299370840104471,
+          "intercept": -23.740344285012732,
+          "r2": 0.9999964520260515,
+          "samples": 6708
+        },
+        {
+          "joint": 2,
+          "solved": true,
+          "a": 355.0251473912539,
+          "b": -46.51497581135569,
+          "intercept": -10.526192895458651,
+          "r2": 0.9999948851010455,
+          "samples": 6708
+        },
+        {
+          "joint": 3,
+          "solved": true,
+          "a": 643.1607661337237,
+          "b": -51.730121319821095,
+          "intercept": -2.3422613474109952,
+          "r2": 0.9999999390593933,
+          "samples": 6708
+        }
+      ],
+      "ratio_a_vs_normal": [
+        0.9434869529305815,
+        0.9657297700885074,
+        1.015403342370359,
+        1.0057221959815987
+      ],
+      "ratio_b_vs_normal": [
+        1.0884578164363556,
+        1.1295482432624824,
+        0.9413790155164855,
+        0.9946868369087545
+      ],
+      "episode_spread": {
+        "j0_a_std": 2.968550733539209e-14,
+        "j0_b_std": 0.0,
+        "j0_a_all_equal": true
+      },
+      "rust_online": {
+        "schema": "oriera.pd_identify_report/1",
+        "transitions": 8400,
+        "j0_a": 234.26624936892557,
+        "j0_b": -12.845291581664771,
+        "j0_r2": 0.9998018525867185,
+        "j0_a_rel_diff_vs_offline": -0.0009058462648564739,
+        "j0_b_rel_diff_vs_offline": -0.0007442080314544814
+      }
+    },
+    "mass200": {
+      "label": "mass ×2.00",
+      "args": [
+        "--mass-scale",
+        "2.00"
+      ],
+      "dt_real": 0.01666666753590107,
+      "dt_scale": 1.0,
+      "episodes": 12,
+      "transitions_per_episode": 559,
+      "samples_per_joint": 6708,
+      "joints": [
+        {
+          "joint": 0,
+          "solved": true,
+          "a": 149.54680125167195,
+          "b": -7.218009957195106,
+          "intercept": 0.8085389964758547,
+          "r2": 0.9758122102040117,
+          "samples": 6708
+        },
+        {
+          "joint": 1,
+          "solved": true,
+          "a": 220.75225563930877,
+          "b": -2.6981826777474076,
+          "intercept": -32.62246597969116,
+          "r2": 0.9873663052907341,
+          "samples": 6708
+        },
+        {
+          "joint": 2,
+          "solved": true,
+          "a": 482.79140764265185,
+          "b": -66.9150824056313,
+          "intercept": -23.730355193510054,
+          "r2": 0.9519188522256383,
+          "samples": 6708
+        },
+        {
+          "joint": 3,
+          "solved": true,
+          "a": 659.2846837717466,
+          "b": -52.072268283184904,
+          "intercept": -3.6163182874253437,
+          "r2": 0.9987641476871805,
+          "samples": 6708
+        }
+      ],
+      "ratio_a_vs_normal": [
+        0.6017411616976143,
+        0.77567435021817,
+        1.3808261544013545,
+        1.0309354594588167
+      ],
+      "ratio_b_vs_normal": [
+        1.4874061793345206,
+        1.7170101328049094,
+        0.47709884445965234,
+        0.988037619060322
+      ],
+      "episode_spread": {
+        "j0_a_std": 0.0,
+        "j0_b_std": 0.0,
+        "j0_a_all_equal": true
+      },
+      "rust_online": {
+        "schema": "oriera.pd_identify_report/1",
+        "transitions": 8400,
+        "j0_a": 149.54366683435916,
+        "j0_b": -7.203313049908367,
+        "j0_r2": 0.976119421973846,
+        "j0_a_rel_diff_vs_offline": -2.0959440700563696e-05,
+        "j0_b_rel_diff_vs_offline": 0.002036143947417061
+      }
+    },
+    "dt095": {
+      "label": "dt ×0.95",
+      "args": [
+        "--dt-scale",
+        "0.95"
+      ],
+      "dt_real": 0.015833334159106014,
+      "dt_scale": 0.95,
+      "episodes": 12,
+      "transitions_per_episode": 559,
+      "samples_per_joint": 6708,
+      "joints": [
+        {
+          "joint": 0,
+          "solved": true,
+          "a": 252.74442670917585,
+          "b": -13.906742959992336,
+          "intercept": -0.0033136483647651384,
+          "r2": 0.9999481699190852,
+          "samples": 6708
+        },
+        {
+          "joint": 1,
+          "solved": true,
+          "a": 294.7080212209928,
+          "b": -8.990621557090668,
+          "intercept": -23.16529184979994,
+          "r2": 0.9999972178553529,
+          "samples": 6708
+        },
+        {
+          "joint": 2,
+          "solved": true,
+          "a": 372.7487222503627,
+          "b": -47.16661759282067,
+          "intercept": -10.069640661873576,
+          "r2": 0.9999965798457656,
+          "samples": 6708
+        },
+        {
+          "joint": 3,
+          "solved": true,
+          "a": 669.4254438776074,
+          "b": -53.41334769970836,
+          "intercept": -2.2212295551108365,
+          "r2": 0.9999999563981155,
+          "samples": 6708
+        }
+      ],
+      "ratio_a_vs_normal": [
+        1.0169841391968701,
+        1.0355384691433727,
+        1.0660943350589904,
+        1.0467927506053174
+      ],
+      "ratio_b_vs_normal": [
+        1.012399463404821,
+        1.0570487234146466,
+        0.9265484872362442,
+        0.9619753413044572
+      ],
+      "episode_spread": {
+        "j0_a_std": 2.968550733539209e-14,
+        "j0_b_std": 0.0,
+        "j0_a_all_equal": true
+      },
+      "rust_online": {
+        "schema": "oriera.pd_identify_report/1",
+        "transitions": 8400,
+        "j0_a": 252.5199408603033,
+        "j0_b": -13.915920429721924,
+        "j0_r2": 0.9998209829738891,
+        "j0_a_rel_diff_vs_offline": -0.0008881930723277826,
+        "j0_b_rel_diff_vs_offline": -0.0006599294857171173
+      }
+    },
+    "dt105": {
+      "label": "dt ×1.05",
+      "args": [
+        "--dt-scale",
+        "1.05"
+      ],
+      "dt_real": 0.017500000912696125,
+      "dt_scale": 1.05,
+      "episodes": 12,
+      "transitions_per_episode": 559,
+      "samples_per_joint": 6708,
+      "joints": [
+        {
+          "joint": 0,
+          "solved": true,
+          "a": 244.41663162140117,
+          "b": -14.221663049607539,
+          "intercept": -0.0035796563583214798,
+          "r2": 0.9999247984411382,
+          "samples": 6708
+        },
+        {
+          "joint": 1,
+          "solved": true,
+          "a": 275.3545855726306,
+          "b": -9.977062241599562,
+          "intercept": -21.633253995726104,
+          "r2": 0.9999965924212398,
+          "samples": 6708
+        },
+        {
+          "joint": 2,
+          "solved": true,
+          "a": 329.3243487318563,
+          "b": -41.00648148274861,
+          "intercept": -8.870557640323018,
+          "r2": 0.9999972094775196,
+          "samples": 6708
+        },
+        {
+          "joint": 3,
+          "solved": true,
+          "a": 611.5716047859274,
+          "b": -49.61565032563408,
+          "intercept": -2.022393241918587,
+          "r2": 0.9999999405279014,
+          "samples": 6708
+        }
+      ],
+      "ratio_a_vs_normal": [
+        0.9834750500785818,
+        0.9675347987955558,
+        0.9418967836037478,
+        0.9563256494370959
+      ],
+      "ratio_b_vs_normal": [
+        0.9900351146580784,
+        0.9535891909644354,
+        1.0667452569786224,
+        1.035779056861008
+      ],
+      "episode_spread": {
+        "j0_a_std": 0.0,
+        "j0_b_std": 0.0,
+        "j0_a_all_equal": true
+      },
+      "rust_online": {
+        "schema": "oriera.pd_identify_report/1",
+        "transitions": 8400,
+        "j0_a": 244.21430603961397,
+        "j0_b": -14.22587412987167,
+        "j0_r2": 0.9998167129184223,
+        "j0_a_rel_diff_vs_offline": -0.0008277897475511935,
+        "j0_b_rel_diff_vs_offline": -0.000296103222910157
+      }
+    },
+    "dt130": {
+      "label": "dt ×1.30",
+      "args": [
+        "--dt-scale",
+        "1.30"
+      ],
+      "dt_real": 0.021666667796671393,
+      "dt_scale": 1.3,
+      "episodes": 12,
+      "transitions_per_episode": 543,
+      "samples_per_joint": 6524,
+      "joints": [
+        {
+          "joint": 0,
+          "solved": true,
+          "a": 225.45825829723867,
+          "b": -14.564125002120997,
+          "intercept": -0.005929495141663008,
+          "r2": 0.9998378271337727,
+          "samples": 6524
+        },
+        {
+          "joint": 1,
+          "solved": true,
+          "a": 238.71046183766327,
+          "b": -11.23082372232425,
+          "intercept": -18.732196945960474,
+          "r2": 0.9999921908464705,
+          "samples": 6524
+        },
+        {
+          "joint": 2,
+          "solved": true,
+          "a": 261.1491845211007,
+          "b": -30.315598990348256,
+          "intercept": -6.9753018628582835,
+          "r2": 0.9999970204900033,
+          "samples": 6524
+        },
+        {
+          "joint": 3,
+          "solved": true,
+          "a": 495.8658947442872,
+          "b": -41.78812026732219,
+          "intercept": -1.6240667696959963,
+          "r2": 0.9999998982919703,
+          "samples": 6524
+        }
+      ],
+      "ratio_a_vs_normal": [
+        0.9071910139608179,
+        0.8387754944563179,
+        0.746909780246603,
+        0.7753945247196814
+      ],
+      "ratio_b_vs_normal": [
+        0.9657148544045653,
+        0.8220926107474104,
+        1.3100559832918344,
+        1.187897760651833
+      ],
+      "episode_spread": {
+        "j0_a_std": 0.001535338871904752,
+        "j0_b_std": 0.0007510589983595914,
+        "j0_a_all_equal": false
+      },
+      "rust_online": {
+        "schema": "oriera.pd_identify_report/1",
+        "transitions": 8216,
+        "j0_a": 225.29440466818355,
+        "j0_b": -14.561324748519667,
+        "j0_r2": 0.9997562110395499,
+        "j0_a_rel_diff_vs_offline": -0.0007267581604356455,
+        "j0_b_rel_diff_vs_offline": 0.00019227063767462393
+      }
+    },
+    "dens200": {
+      "label": "density ×2.00",
+      "args": [
+        "--density-scale",
+        "2.00"
+      ],
+      "dt_real": 0.01666666753590107,
+      "dt_scale": 1.0,
+      "episodes": 12,
+      "transitions_per_episode": 559,
+      "samples_per_joint": 6708,
+      "joints": [
+        {
+          "joint": 0,
+          "solved": true,
+          "a": 248.52346950934012,
+          "b": -14.081344070485008,
+          "intercept": -0.003418291699493939,
+          "r2": 0.999937246404818,
+          "samples": 6708
+        },
+        {
+          "joint": 1,
+          "solved": true,
+          "a": 284.59398660948233,
+          "b": -9.534555793431668,
+          "intercept": -22.364749771890555,
+          "r2": 0.9999969853590204,
+          "samples": 6708
+        },
+        {
+          "joint": 2,
+          "solved": true,
+          "a": 349.63953000438494,
+          "b": -43.93921572794975,
+          "intercept": -9.431815729802917,
+          "r2": 0.9999968651820779,
+          "samples": 6708
+        },
+        {
+          "joint": 3,
+          "solved": true,
+          "a": 639.501413713943,
+          "b": -51.456723356486975,
+          "intercept": -2.11840323649173,
+          "r2": 0.9999999479625898,
+          "samples": 6708
+        }
+      ],
+      "ratio_a_vs_normal": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "ratio_b_vs_normal": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "episode_spread": {
+        "j0_a_std": 0.0,
+        "j0_b_std": 0.0,
+        "j0_a_all_equal": true
+      },
+      "rust_online": {
+        "schema": "oriera.pd_identify_report/1",
+        "transitions": 8400,
+        "j0_a": 248.3104749442366,
+        "j0_b": -14.087818879078622,
+        "j0_r2": 0.99982033659131,
+        "j0_a_rel_diff_vs_offline": -0.0008570400434374649,
+        "j0_b_rel_diff_vs_offline": -0.00045981467118508826
+      }
+    },
+    "fricn030": {
+      "label": "friction −0.30",
+      "args": [
+        "--friction-delta",
+        "-0.30"
+      ],
+      "dt_real": 0.01666666753590107,
+      "dt_scale": 1.0,
+      "episodes": 12,
+      "transitions_per_episode": 559,
+      "samples_per_joint": 6708,
+      "joints": [
+        {
+          "joint": 0,
+          "solved": true,
+          "a": 248.52346950934012,
+          "b": -14.081344070485008,
+          "intercept": -0.003418291699493939,
+          "r2": 0.999937246404818,
+          "samples": 6708
+        },
+        {
+          "joint": 1,
+          "solved": true,
+          "a": 284.59398660948233,
+          "b": -9.534555793431668,
+          "intercept": -22.364749771890555,
+          "r2": 0.9999969853590204,
+          "samples": 6708
+        },
+        {
+          "joint": 2,
+          "solved": true,
+          "a": 349.63953000438494,
+          "b": -43.93921572794975,
+          "intercept": -9.431815729802917,
+          "r2": 0.9999968651820779,
+          "samples": 6708
+        },
+        {
+          "joint": 3,
+          "solved": true,
+          "a": 639.501413713943,
+          "b": -51.456723356486975,
+          "intercept": -2.11840323649173,
+          "r2": 0.9999999479625898,
+          "samples": 6708
+        }
+      ],
+      "ratio_a_vs_normal": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "ratio_b_vs_normal": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "episode_spread": {
+        "j0_a_std": 0.0,
+        "j0_b_std": 0.0,
+        "j0_a_all_equal": true
+      },
+      "rust_online": {
+        "schema": "oriera.pd_identify_report/1",
+        "transitions": 8400,
+        "j0_a": 248.3104749442366,
+        "j0_b": -14.087818879078622,
+        "j0_r2": 0.99982033659131,
+        "j0_a_rel_diff_vs_offline": -0.0008570400434374649,
+        "j0_b_rel_diff_vs_offline": -0.00045981467118508826
+      }
+    }
+  },
+  "contact_axis_exploratory": {
+    "status": "exploratory_only",
+    "usable_as_criterion": false,
+    "filter": "observation.state[18] > 0.5（holding == true）",
+    "conclusion": "自由空间开环激励对 friction/density 逐位不敏感（dens200/fricn030 的 a/b 与 normal 完全相同）：无接触时摩擦不作用、密度只改被操作物体。闭环 holding==true 段的回归受策略轨迹随参数漂移、样本分布偏移影响，数值非单调且拟合不稳，不能作为判据；接触轴需专门的开环接触激励协议，本轮不纳入 j0 判据。",
+    "free_space_invariance": {
+      "dens200": {
+        "j0_a_rel_diff": 0.0,
+        "j0_b_rel_diff": 0.0,
+        "all_joints_a_rel_diff": [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "fricn030": {
+        "j0_a_rel_diff": 0.0,
+        "j0_b_rel_diff": 0.0,
+        "all_joints_a_rel_diff": [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ]
+      }
+    },
+    "holding_segments": {
+      "normal": {
+        "holding_transitions": 2308,
+        "holding_transitions_per_episode": 192,
+        "joints": [
+          {
+            "joint": 0,
+            "solved": true,
+            "a": 274.65197829278986,
+            "b": -21.283446151626144,
+            "intercept": -0.7945344091182982,
+            "r2": 0.8300369666110093,
+            "samples": 2308
+          },
+          {
+            "joint": 1,
+            "solved": true,
+            "a": 190.23806210661675,
+            "b": -18.503497550412416,
+            "intercept": 0.6476877255294775,
+            "r2": 0.3750505498042861,
+            "samples": 2308
+          },
+          {
+            "joint": 2,
+            "solved": true,
+            "a": 487.3718401960638,
+            "b": -38.48637217658579,
+            "intercept": 3.077460439334967,
+            "r2": 0.9151460746863734,
+            "samples": 2308
+          },
+          {
+            "joint": 3,
+            "solved": true,
+            "a": 602.8899560944908,
+            "b": -46.147114583957304,
+            "intercept": 0.3382419084012304,
+            "r2": 0.9910049993757577,
+            "samples": 2308
+          }
+        ],
+        "ratio_a_vs_normal": [
+          1.0,
+          1.0,
+          1.0,
+          1.0
+        ],
+        "ratio_b_vs_normal": [
+          1.0,
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      "dens200": {
+        "holding_transitions": 2084,
+        "holding_transitions_per_episode": 173,
+        "joints": [
+          {
+            "joint": 0,
+            "solved": true,
+            "a": 288.08959571380103,
+            "b": -19.557703653005273,
+            "intercept": -0.3767330412301578,
+            "r2": 0.8133221180629147,
+            "samples": 2084
+          },
+          {
+            "joint": 1,
+            "solved": true,
+            "a": 117.76202140851385,
+            "b": -13.161246473093003,
+            "intercept": 3.3212632254011463,
+            "r2": 0.22263767284487102,
+            "samples": 2084
+          },
+          {
+            "joint": 2,
+            "solved": true,
+            "a": 461.58601199898925,
+            "b": -37.03437752043639,
+            "intercept": 8.40014270897837,
+            "r2": 0.8769549263985044,
+            "samples": 2084
+          },
+          {
+            "joint": 3,
+            "solved": true,
+            "a": 599.001016580366,
+            "b": -45.95553565789133,
+            "intercept": -0.20831799763876277,
+            "r2": 0.9865187349891353,
+            "samples": 2084
+          }
+        ],
+        "ratio_a_vs_normal": [
+          1.0489259808159332,
+          0.6190245006938488,
+          0.9470920843791443,
+          0.9935495035622798
+        ],
+        "ratio_b_vs_normal": [
+          1.0810837909578388,
+          1.2887157448349726,
+          1.0377275012954523,
+          1.0041514822279392
+        ]
+      },
+      "fricn030": {
+        "holding_transitions": 1927,
+        "holding_transitions_per_episode": 160,
+        "joints": [
+          {
+            "joint": 0,
+            "solved": true,
+            "a": 289.2876841914012,
+            "b": -17.707777666595245,
+            "intercept": 0.5233923765455548,
+            "r2": 0.8589174422420081,
+            "samples": 1927
+          },
+          {
+            "joint": 1,
+            "solved": true,
+            "a": 263.29888437686327,
+            "b": -23.95605035656661,
+            "intercept": -2.1511714444249983,
+            "r2": 0.5078039100583555,
+            "samples": 1927
+          },
+          {
+            "joint": 2,
+            "solved": true,
+            "a": 517.4456410506848,
+            "b": -40.351910535980835,
+            "intercept": 0.16536466090786642,
+            "r2": 0.9531630193529393,
+            "samples": 1927
+          },
+          {
+            "joint": 3,
+            "solved": true,
+            "a": 606.6087210085016,
+            "b": -46.21651145161365,
+            "intercept": 0.6372678557736938,
+            "r2": 0.9938448664538899,
+            "samples": 1927
+          }
+        ],
+        "ratio_a_vs_normal": [
+          1.0532881867066295,
+          1.3840494455273646,
+          1.0617060699332213,
+          1.0061682316588931
+        ],
+        "ratio_b_vs_normal": [
+          1.1680023272339148,
+          0.705323126544113,
+          0.951527300343211,
+          0.9984961818678807
+        ]
+      },
+      "fricp030": {
+        "holding_transitions": 2091,
+        "holding_transitions_per_episode": 174,
+        "joints": [
+          {
+            "joint": 0,
+            "solved": true,
+            "a": 231.1054752801876,
+            "b": -14.562505576988025,
+            "intercept": 0.7652622857488574,
+            "r2": 0.7702055935872415,
+            "samples": 2091
+          },
+          {
+            "joint": 1,
+            "solved": true,
+            "a": 187.41672570593983,
+            "b": -18.78245978747567,
+            "intercept": 2.9725184124538906,
+            "r2": 0.3495339632790626,
+            "samples": 2091
+          },
+          {
+            "joint": 2,
+            "solved": true,
+            "a": 486.60521595541235,
+            "b": -38.239894403624916,
+            "intercept": 5.876656075081399,
+            "r2": 0.9118889416233196,
+            "samples": 2091
+          },
+          {
+            "joint": 3,
+            "solved": true,
+            "a": 601.2564761977326,
+            "b": -46.162590318138434,
+            "intercept": -0.5772703086704501,
+            "r2": 0.9882143901255385,
+            "samples": 2091
+          }
+        ],
+        "ratio_a_vs_normal": [
+          0.8414484276309127,
+          0.9851694431207161,
+          0.9984270239323982,
+          0.9972905836624981
+        ],
+        "ratio_b_vs_normal": [
+          1.3157825347811267,
+          0.9849238104145863,
+          1.0064042869987841,
+          0.9996646435141037
+        ]
+      }
+    }
+  },
+  "reproduce": {
+    "collect": "python3 scripts/identify_pd.py --collect --work /tmp/pd-identify",
+    "build": "python3 scripts/identify_pd.py --work /tmp/pd-identify --out evidence/pd-identify.json",
+    "verify": "python3 scripts/identify_pd.py --verify evidence/pd-identify.json --work /tmp/pd-identify",
+    "binary": "target/release/examples/embodied_sim_collect",
+    "note": "证据不依赖训练环境；只需 Python 标准库 + 已构建的 embodied_sim_collect"
+  }
+}
