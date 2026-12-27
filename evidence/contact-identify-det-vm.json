@@ -8,7 +8,7 @@
   ],
   "engine": {
     "version": "oriera-engine/0.13.0",
-    "commit": "282fc3bc7ae19d9c327c37c9703d786b78eb4098",
+    "commit": "44cce3ff9ac5aefb8029e9377fb9f82e4dcd4d1b",
     "dirty": false,
     "platform": "Linux x86_64",
     "note": "commit 为测量时 HEAD；dirty=true 表示引擎/脚本/文档/CI/Cargo 含未提交更改（证据 JSON 写入本身不计）；实际测量源码以 source_tree_sha256/script_tree_sha256 为准",
@@ -20,7 +20,7 @@
       "crates/oriera-agent/examples/embodied_sim_collect.rs",
       "scripts/identify_pd.py"
     ],
-    "script_tree_sha256": "0218bff1e789ce0367978c5fbb4f47e7c06f2ca46c2aa15220471f2ea68047ec",
+    "script_tree_sha256": "c33a9dfce527e02bfe3dce890f638add1b73c36a89bf953b772dc236f9c92456",
     "script_anchor_files": [
       "crates/oriera-agent/examples/embodied_contact_collect_det.rs",
       "scripts/identify_contact_pd_det.py",
@@ -29,7 +29,7 @@
     ]
   },
   "determinism": {
-    "trig": "libm-0.2.16",
+    "trig": "libm-0.2.16+rapier3d/enhanced-determinism",
     "functions": [
       "sinf",
       "cosf",
@@ -63,7 +63,7 @@
       "amp_rad": 0.12,
       "hold_start_skip_ticks": 335,
       "holding_filter": "observation.state[18] > 0.5（holding == true）",
-      "deterministic_trig": "libm-0.2.16",
+      "deterministic_trig": "libm-0.2.16+rapier3d/enhanced-determinism",
       "parameter_selection": "与 P2-⑫ 相同（amp 0.12 在 main 选定，holdout 不参与调参）"
     }
   },
@@ -81,7 +81,7 @@
     "checks": [
       {
         "id": "main_dens200_ratio_max",
-        "observed": 0.887295,
+        "observed": 0.878621,
         "expect": "<= 0.9",
         "pass": true,
         "detail": "density ×2.00（夹持中）→ j0 a 下降（等效惯量增大）",
@@ -89,7 +89,7 @@
       },
       {
         "id": "main_fricn030_ratio_min",
-        "observed": 1.10064,
+        "observed": 1.082689,
         "expect": ">= 1.03",
         "pass": true,
         "detail": "friction −0.30（夹持中）→ j0 a 上升（接触负载变轻）",
@@ -97,7 +97,7 @@
       },
       {
         "id": "main_fricp030_ratio_max",
-        "observed": 0.952439,
+        "observed": 0.927302,
         "expect": "<= 0.96",
         "pass": true,
         "detail": "friction +0.30（夹持中）→ j0 a 下降（接触阻尼/负载变重）",
@@ -106,10 +106,10 @@
       {
         "id": "main_contact_ordering",
         "observed": {
-          "fricn030": 1.1006,
+          "fricn030": 1.0827,
           "normal": 1.0,
-          "fricp030": 0.9524,
-          "dens200": 0.8873
+          "fricp030": 0.9273,
+          "dens200": 0.8786
         },
         "expect": "fricn030 > normal(1) > fricp030 > dens200",
         "pass": true,
@@ -118,7 +118,7 @@
       },
       {
         "id": "main_j0_r2_min",
-        "observed": 0.926257,
+        "observed": 0.920169,
         "expect": ">= 0.88",
         "pass": true,
         "detail": "四档 j0 回归拟合优度下限（保持+抖动段，skip=335，holding 过滤）",
@@ -126,7 +126,7 @@
       },
       {
         "id": "main_holding_transitions_min",
-        "observed": 2545,
+        "observed": 2652,
         "expect": ">= 2000",
         "pass": true,
         "detail": "四档 holding 转移数下限（保证回归样本量）",
@@ -134,7 +134,7 @@
       },
       {
         "id": "holdout_dens200_ratio_max",
-        "observed": 0.830902,
+        "observed": 0.815946,
         "expect": "<= 0.9",
         "pass": true,
         "detail": "density ×2.00（夹持中）→ j0 a 下降（等效惯量增大）",
@@ -142,7 +142,7 @@
       },
       {
         "id": "holdout_fricn030_ratio_min",
-        "observed": 1.092341,
+        "observed": 1.087102,
         "expect": ">= 1.03",
         "pass": true,
         "detail": "friction −0.30（夹持中）→ j0 a 上升（接触负载变轻）",
@@ -150,7 +150,7 @@
       },
       {
         "id": "holdout_fricp030_ratio_max",
-        "observed": 0.957102,
+        "observed": 0.951683,
         "expect": "<= 0.96",
         "pass": true,
         "detail": "friction +0.30（夹持中）→ j0 a 下降（接触阻尼/负载变重）",
@@ -159,10 +159,10 @@
       {
         "id": "holdout_contact_ordering",
         "observed": {
-          "fricn030": 1.0923,
+          "fricn030": 1.0871,
           "normal": 1.0,
-          "fricp030": 0.9571,
-          "dens200": 0.8309
+          "fricp030": 0.9517,
+          "dens200": 0.8159
         },
         "expect": "fricn030 > normal(1) > fricp030 > dens200",
         "pass": true,
@@ -171,7 +171,7 @@
       },
       {
         "id": "holdout_j0_r2_min",
-        "observed": 0.905175,
+        "observed": 0.887802,
         "expect": ">= 0.88",
         "pass": true,
         "detail": "四档 j0 回归拟合优度下限（保持+抖动段，skip=335，holding 过滤）",
@@ -179,7 +179,7 @@
       },
       {
         "id": "holdout_holding_transitions_min",
-        "observed": 2651,
+        "observed": 2872,
         "expect": ">= 2000",
         "pass": true,
         "detail": "四档 holding 转移数下限（保证回归样本量）",
@@ -188,69 +188,69 @@
     ],
     "observed": {
       "main": {
-        "j0_normal_a": 306.1552269406838,
-        "j0_normal_b": -21.385244305765553,
-        "j0_normal_r2": 0.948172529013374,
+        "j0_normal_a": 309.4866174476926,
+        "j0_normal_b": -21.447817516881116,
+        "j0_normal_r2": 0.958102398849661,
         "ratio_a": {
-          "dens200": 0.887295,
-          "fricn030": 1.10064,
-          "fricp030": 0.952439
+          "dens200": 0.878621,
+          "fricn030": 1.082689,
+          "fricp030": 0.927302
         },
         "delta_pct": {
-          "dens200": -11.271,
-          "fricn030": 10.064,
-          "fricp030": -4.756
+          "dens200": -12.138,
+          "fricn030": 8.269,
+          "fricp030": -7.27
         },
         "j0_r2": {
-          "normal": 0.948173,
-          "dens200": 0.926257,
-          "fricn030": 0.970976,
-          "fricp030": 0.948655
+          "normal": 0.958102,
+          "dens200": 0.929691,
+          "fricn030": 0.976674,
+          "fricp030": 0.920169
         },
         "holding_transitions": {
-          "normal": 2729,
-          "dens200": 2593,
-          "fricn030": 2545,
-          "fricp030": 3120
+          "normal": 2783,
+          "dens200": 2652,
+          "fricn030": 2945,
+          "fricp030": 3218
         },
         "contributing_episodes": {
-          "normal": 10,
-          "dens200": 8,
-          "fricn030": 8,
+          "normal": 9,
+          "dens200": 9,
+          "fricn030": 9,
           "fricp030": 9
         }
       },
       "holdout": {
-        "j0_normal_a": 321.174965852381,
-        "j0_normal_b": -22.724957955484584,
-        "j0_normal_r2": 0.9716419228458371,
+        "j0_normal_a": 317.5461490780366,
+        "j0_normal_b": -22.565254928735662,
+        "j0_normal_r2": 0.9702279890402902,
         "ratio_a": {
-          "dens200": 0.830902,
-          "fricn030": 1.092341,
-          "fricp030": 0.957102
+          "dens200": 0.815946,
+          "fricn030": 1.087102,
+          "fricp030": 0.951683
         },
         "delta_pct": {
-          "dens200": -16.91,
-          "fricn030": 9.234,
-          "fricp030": -4.29
+          "dens200": -18.405,
+          "fricn030": 8.71,
+          "fricp030": -4.832
         },
         "j0_r2": {
-          "normal": 0.971642,
-          "dens200": 0.905175,
-          "fricn030": 0.983461,
-          "fricp030": 0.938765
+          "normal": 0.970228,
+          "dens200": 0.887802,
+          "fricn030": 0.981222,
+          "fricp030": 0.953358
         },
         "holding_transitions": {
-          "normal": 3842,
-          "dens200": 3340,
-          "fricn030": 2651,
-          "fricp030": 3333
+          "normal": 4097,
+          "dens200": 3719,
+          "fricn030": 2872,
+          "fricp030": 3707
         },
         "contributing_episodes": {
           "normal": 12,
-          "dens200": 10,
+          "dens200": 11,
           "fricn030": 11,
-          "fricp030": 10
+          "fricp030": 11
         }
       }
     },
@@ -278,73 +278,73 @@
           "dt_real": 0.01666666753590107,
           "dt_scale": 1.0,
           "hold_start_skip_ticks": 335,
-          "holding_transitions": 2729,
-          "holding_transitions_per_episode": 227,
-          "contributing_episodes": 10,
+          "holding_transitions": 2783,
+          "holding_transitions_per_episode": 231,
+          "contributing_episodes": 9,
           "holding_transitions_per_episode_list": [
             364,
             0,
-            159,
+            228,
             364,
-            18,
+            0,
             364,
             364,
-            4,
+            7,
             364,
             0,
             364,
             364
           ],
-          "samples_per_joint": 2729,
+          "samples_per_joint": 2783,
           "joints": [
             {
               "joint": 0,
               "solved": true,
-              "a": 306.1552269406838,
-              "b": -21.385244305765553,
-              "intercept": 6.4433424373598776,
-              "r2": 0.948172529013374,
-              "samples": 2729
+              "a": 309.4866174476926,
+              "b": -21.447817516881116,
+              "intercept": 6.762861269080496,
+              "r2": 0.958102398849661,
+              "samples": 2783
             },
             {
               "joint": 1,
               "solved": true,
-              "a": 210.87697973765017,
-              "b": -13.307430050728218,
-              "intercept": 0.25206376756990445,
-              "r2": 0.898033630993811,
-              "samples": 2729
+              "a": 208.91672715221588,
+              "b": -12.376884151606202,
+              "intercept": 1.0159767604762755,
+              "r2": 0.89558743723199,
+              "samples": 2783
             },
             {
               "joint": 2,
               "solved": true,
-              "a": 372.2552470929276,
-              "b": -44.34041046759215,
-              "intercept": 1.941542307206399,
-              "r2": 0.8729382071326941,
-              "samples": 2729
+              "a": 369.61351482199774,
+              "b": -43.92408201488707,
+              "intercept": 2.199621922340487,
+              "r2": 0.886531074395109,
+              "samples": 2783
             },
             {
               "joint": 3,
               "solved": true,
-              "a": 579.6732695850374,
-              "b": -44.80879933853772,
-              "intercept": -0.41566594762226766,
-              "r2": 0.9951945938287656,
-              "samples": 2729
+              "a": 575.063213036245,
+              "b": -44.13305633512149,
+              "intercept": -0.9662627272671053,
+              "r2": 0.9932413003347719,
+              "samples": 2783
             }
           ],
           "episode_spread": {
-            "j0_a_std": 50.497306185999705,
-            "j0_b_std": 4.880179639279956
+            "j0_a_std": 46.19157766314169,
+            "j0_b_std": 4.460084793609321
           },
           "eval_report": {
             "success_rate": 0.0,
             "success_once_rate": 0.0,
             "note": "接触协议不追逐 success（--gate report）；success_rate 仅随包记录，不入判据"
           },
-          "deterministic_trig": "libm-0.2.16",
-          "episode_manifest_sha256": "ab49fa3ab7da39e62071551803e73dd4d90b5499a643c27b7972b53365b77976"
+          "deterministic_trig": "libm-0.2.16+rapier3d/enhanced-determinism",
+          "episode_manifest_sha256": "3673b225bf03ed1538962e14381c8b7a3bf8cdec04f58e0ae0dacc6563fb5a11"
         },
         "dens200": {
           "label": "density ×2.00",
@@ -358,9 +358,9 @@
           "dt_real": 0.01666666753590107,
           "dt_scale": 1.0,
           "hold_start_skip_ticks": 335,
-          "holding_transitions": 2593,
-          "holding_transitions_per_episode": 216,
-          "contributing_episodes": 8,
+          "holding_transitions": 2652,
+          "holding_transitions_per_episode": 221,
+          "contributing_episodes": 9,
           "holding_transitions_per_episode_list": [
             364,
             0,
@@ -369,74 +369,74 @@
             0,
             0,
             364,
-            0,
+            14,
             364,
-            45,
+            90,
             364,
             364
           ],
-          "samples_per_joint": 2593,
+          "samples_per_joint": 2652,
           "joints": [
             {
               "joint": 0,
               "solved": true,
-              "a": 271.64985560188427,
-              "b": -18.618997539848024,
-              "intercept": 8.152241691156714,
-              "r2": 0.9262573926459643,
-              "samples": 2593
+              "a": 271.921298949041,
+              "b": -18.411399057574414,
+              "intercept": 8.397132573857379,
+              "r2": 0.9296906649061394,
+              "samples": 2652
             },
             {
               "joint": 1,
               "solved": true,
-              "a": 151.59897936386358,
-              "b": -8.713127205914997,
-              "intercept": 6.97883594237929,
-              "r2": 0.8077106569830793,
-              "samples": 2593
+              "a": 156.03339456442694,
+              "b": -8.27953741595916,
+              "intercept": 7.426110996567847,
+              "r2": 0.811222787612915,
+              "samples": 2652
             },
             {
               "joint": 2,
               "solved": true,
-              "a": 294.1347462819363,
-              "b": -42.662077361182384,
-              "intercept": 9.658824037664324,
-              "r2": 0.757758743229423,
-              "samples": 2593
+              "a": 302.42708005200666,
+              "b": -42.94535327261475,
+              "intercept": 9.974732858961913,
+              "r2": 0.7775845874440872,
+              "samples": 2652
             },
             {
               "joint": 3,
               "solved": true,
-              "a": 536.3045142747226,
-              "b": -42.74963609243301,
-              "intercept": -0.737228348015518,
-              "r2": 0.9863436465582214,
-              "samples": 2593
+              "a": 536.2642293161213,
+              "b": -42.38462297266417,
+              "intercept": -0.9326505292192951,
+              "r2": 0.9879898634671231,
+              "samples": 2652
             }
           ],
           "ratio_a_vs_normal": [
-            0.8872945215288296,
-            0.7188977172969107,
-            0.7901426469578017,
-            0.9251841380552867
+            0.8786205400141393,
+            0.746868844306285,
+            0.8182251674364575,
+            0.9325309238348406
           ],
           "ratio_b_vs_normal": [
-            1.1293530588833038,
-            1.3452434337283485,
-            1.0378510953938156,
-            1.045954439228496
+            1.141572374761059,
+            1.3310483224580647,
+            1.0222822810944712,
+            1.039617318800237
           ],
           "episode_spread": {
-            "j0_a_std": 56.03558928655365,
-            "j0_b_std": 5.7295518300078605
+            "j0_a_std": 59.908110393266895,
+            "j0_b_std": 5.906664212030468
           },
           "eval_report": {
             "success_rate": 0.0,
             "success_once_rate": 0.0,
             "note": "接触协议不追逐 success（--gate report）；success_rate 仅随包记录，不入判据"
           },
-          "deterministic_trig": "libm-0.2.16",
-          "episode_manifest_sha256": "8fbd4f0e910e72d1db5ab8c43a5b81bcd836924bae556573ec6bd3c5ebc4be71"
+          "deterministic_trig": "libm-0.2.16+rapier3d/enhanced-determinism",
+          "episode_manifest_sha256": "98564ae43b7a338ff56920b250216b52d89a2a8eaea9d668b18bdc1aea9fb434"
         },
         "fricn030": {
           "label": "friction −0.30",
@@ -450,15 +450,15 @@
           "dt_real": 0.01666666753590107,
           "dt_scale": 1.0,
           "hold_start_skip_ticks": 335,
-          "holding_transitions": 2545,
-          "holding_transitions_per_episode": 212,
-          "contributing_episodes": 8,
+          "holding_transitions": 2945,
+          "holding_transitions_per_episode": 245,
+          "contributing_episodes": 9,
           "holding_transitions_per_episode_list": [
             364,
             0,
-            124,
-            237,
-            0,
+            33,
+            364,
+            364,
             364,
             364,
             0,
@@ -467,68 +467,68 @@
             364,
             364
           ],
-          "samples_per_joint": 2545,
+          "samples_per_joint": 2945,
           "joints": [
             {
               "joint": 0,
               "solved": true,
-              "a": 336.9666041561017,
-              "b": -23.648743921931658,
-              "intercept": 4.596792644987984,
-              "r2": 0.9709764391329962,
-              "samples": 2545
+              "a": 335.0777975187086,
+              "b": -24.092188973772174,
+              "intercept": 4.839614143881742,
+              "r2": 0.9766737435191098,
+              "samples": 2945
             },
             {
               "joint": 1,
               "solved": true,
-              "a": 228.86874626236605,
-              "b": -13.921409040707816,
-              "intercept": -2.022827405392722,
-              "r2": 0.9170649676034399,
-              "samples": 2545
+              "a": 223.75146427527915,
+              "b": -14.859399546716322,
+              "intercept": -1.248436095418922,
+              "r2": 0.9440653732639283,
+              "samples": 2945
             },
             {
               "joint": 2,
               "solved": true,
-              "a": 394.1127769736871,
-              "b": -44.756888069561825,
-              "intercept": -0.3381931094066595,
-              "r2": 0.9065705319637162,
-              "samples": 2545
+              "a": 417.25923316607435,
+              "b": -48.265506072047565,
+              "intercept": 0.28515192284745716,
+              "r2": 0.9367564942501238,
+              "samples": 2945
             },
             {
               "joint": 3,
               "solved": true,
-              "a": 591.8209060359239,
-              "b": -44.99294111573599,
-              "intercept": -0.7446176563538197,
-              "r2": 0.9955964386533165,
-              "samples": 2545
+              "a": 588.3728397623588,
+              "b": -45.09307605526911,
+              "intercept": -0.701121527644967,
+              "r2": 0.9963348422398131,
+              "samples": 2945
             }
           ],
           "ratio_a_vs_normal": [
-            1.100639722938284,
-            1.0853187794471413,
-            1.058716512531261,
-            1.0209560058885974
+            1.0826891329972976,
+            1.0710078954676268,
+            1.128906861988048,
+            1.0231446324932543
           ],
           "ratio_b_vs_normal": [
-            0.8941560085167765,
-            0.95386194121336,
-            0.9906072677817435,
-            0.9958904996358628
+            0.8767067346218453,
+            0.799423234094992,
+            0.9011607332922958,
+            0.9782471507783695
           ],
           "episode_spread": {
-            "j0_a_std": 38.76532378239104,
-            "j0_b_std": 3.632537926578528
+            "j0_a_std": 37.59289929639677,
+            "j0_b_std": 3.3742771115972165
           },
           "eval_report": {
             "success_rate": 0.0,
             "success_once_rate": 0.0,
             "note": "接触协议不追逐 success（--gate report）；success_rate 仅随包记录，不入判据"
           },
-          "deterministic_trig": "libm-0.2.16",
-          "episode_manifest_sha256": "970f82c9da418331219000a1e6e3af7352db6aec826c9c8d7cf63ee306ae1f1f"
+          "deterministic_trig": "libm-0.2.16+rapier3d/enhanced-determinism",
+          "episode_manifest_sha256": "32d8c0523d1da9b33a3e929318c980c879e0328609168b27b41c5e4b38cb9c9c"
         },
         "fricp030": {
           "label": "friction +0.30",
@@ -542,13 +542,13 @@
           "dt_real": 0.01666666753590107,
           "dt_scale": 1.0,
           "hold_start_skip_ticks": 335,
-          "holding_transitions": 3120,
-          "holding_transitions_per_episode": 260,
+          "holding_transitions": 3218,
+          "holding_transitions_per_episode": 268,
           "contributing_episodes": 9,
           "holding_transitions_per_episode_list": [
             364,
             0,
-            208,
+            306,
             364,
             0,
             0,
@@ -559,68 +559,68 @@
             364,
             364
           ],
-          "samples_per_joint": 3120,
+          "samples_per_joint": 3218,
           "joints": [
             {
               "joint": 0,
               "solved": true,
-              "a": 291.59404013471783,
-              "b": -19.983660880832737,
-              "intercept": 7.767801982805987,
-              "r2": 0.9486550873882235,
-              "samples": 3120
+              "a": 286.98767055005385,
+              "b": -19.89794744452452,
+              "intercept": 7.444989092181338,
+              "r2": 0.920168774110665,
+              "samples": 3218
             },
             {
               "joint": 1,
               "solved": true,
-              "a": 206.61567681401652,
-              "b": -11.472970946091836,
-              "intercept": 2.6796729953342555,
-              "r2": 0.9065667943333897,
-              "samples": 3120
+              "a": 195.5475142511111,
+              "b": -12.157026715145697,
+              "intercept": 2.8573375310758777,
+              "r2": 0.8420932026614076,
+              "samples": 3218
             },
             {
               "joint": 2,
               "solved": true,
-              "a": 337.3667230091605,
-              "b": -42.38850239090684,
-              "intercept": 4.319714016409776,
-              "r2": 0.8789370509561847,
-              "samples": 3120
+              "a": 312.26163372752194,
+              "b": -38.93503669197134,
+              "intercept": 4.233767606027442,
+              "r2": 0.7979150415044803,
+              "samples": 3218
             },
             {
               "joint": 3,
               "solved": true,
-              "a": 565.4858833415286,
-              "b": -44.235056538360205,
-              "intercept": -0.37511138074152395,
-              "r2": 0.9873396589576535,
-              "samples": 3120
+              "a": 566.404589987985,
+              "b": -44.462146065639914,
+              "intercept": -0.5941753388888132,
+              "r2": 0.9889178486639126,
+              "samples": 3218
             }
           ],
           "ratio_a_vs_normal": [
-            0.9524385490606465,
-            0.9797924698611717,
-            0.9062779521411078,
-            0.9755252018888764
+            0.9273023593614953,
+            0.9360069771179019,
+            0.8448328353953835,
+            0.9849431804156906
           ],
           "ratio_b_vs_normal": [
-            1.0655397434274316,
-            1.137852244771784,
-            1.0440209744587714,
-            1.012804244002228
+            1.0722623675409737,
+            1.0177635529077786,
+            1.113583371445869,
+            0.9925432372501124
           ],
           "episode_spread": {
-            "j0_a_std": 51.494658667116184,
-            "j0_b_std": 4.360193736673957
+            "j0_a_std": 59.98457185789608,
+            "j0_b_std": 5.416186532874008
           },
           "eval_report": {
             "success_rate": 0.0,
             "success_once_rate": 0.0,
             "note": "接触协议不追逐 success（--gate report）；success_rate 仅随包记录，不入判据"
           },
-          "deterministic_trig": "libm-0.2.16",
-          "episode_manifest_sha256": "e9e5c944f125fd29bb391bf108e428adfd227864f2a01afbb7999168baaabb84"
+          "deterministic_trig": "libm-0.2.16+rapier3d/enhanced-determinism",
+          "episode_manifest_sha256": "f6b2f29ee174592824cef36bbd98f6019741af684448dfa2f91daee94171ccbc"
         }
       }
     },
@@ -637,73 +637,73 @@
           "dt_real": 0.01666666753590107,
           "dt_scale": 1.0,
           "hold_start_skip_ticks": 335,
-          "holding_transitions": 3842,
-          "holding_transitions_per_episode": 320,
+          "holding_transitions": 4097,
+          "holding_transitions_per_episode": 341,
           "contributing_episodes": 12,
           "holding_transitions_per_episode_list": [
             364,
             364,
             364,
             364,
-            226,
-            364,
-            249,
             364,
             364,
-            144,
-            311,
+            364,
+            364,
+            364,
+            151,
+            306,
             364
           ],
-          "samples_per_joint": 3842,
+          "samples_per_joint": 4097,
           "joints": [
             {
               "joint": 0,
               "solved": true,
-              "a": 321.174965852381,
-              "b": -22.724957955484584,
-              "intercept": 4.295139303168314,
-              "r2": 0.9716419228458371,
-              "samples": 3842
+              "a": 317.5461490780366,
+              "b": -22.565254928735662,
+              "intercept": 4.645092498632845,
+              "r2": 0.9702279890402902,
+              "samples": 4097
             },
             {
               "joint": 1,
               "solved": true,
-              "a": 239.98111750398095,
-              "b": -14.54509580762381,
-              "intercept": -4.810804504323369,
-              "r2": 0.9354373736151491,
-              "samples": 3842
+              "a": 233.77054543410267,
+              "b": -14.487793767990349,
+              "intercept": -3.7548277743364897,
+              "r2": 0.9386456537291314,
+              "samples": 4097
             },
             {
               "joint": 2,
               "solved": true,
-              "a": 401.2726737649539,
-              "b": -45.48157841478876,
-              "intercept": -1.8179326821922352,
-              "r2": 0.9139935045671744,
-              "samples": 3842
+              "a": 403.60456586574935,
+              "b": -46.470635879628155,
+              "intercept": -1.0312661230990392,
+              "r2": 0.911239595693655,
+              "samples": 4097
             },
             {
               "joint": 3,
               "solved": true,
-              "a": 606.5236102159263,
-              "b": -46.47944700823852,
-              "intercept": 0.16753777295829417,
-              "r2": 0.996357545851871,
-              "samples": 3842
+              "a": 603.7575728026301,
+              "b": -46.41348096363819,
+              "intercept": 0.1727746178072841,
+              "r2": 0.9958093940587255,
+              "samples": 4097
             }
           ],
           "episode_spread": {
-            "j0_a_std": 44.91928397626182,
-            "j0_b_std": 3.619255580329496
+            "j0_a_std": 47.70135835093639,
+            "j0_b_std": 3.765479280611078
           },
           "eval_report": {
             "success_rate": 0.0,
             "success_once_rate": 0.0,
             "note": "接触协议不追逐 success（--gate report）；success_rate 仅随包记录，不入判据"
           },
-          "deterministic_trig": "libm-0.2.16",
-          "episode_manifest_sha256": "6ce221e08bc7f37b31349ded93c07f5e458c416877be9838e58128e63c43a823"
+          "deterministic_trig": "libm-0.2.16+rapier3d/enhanced-determinism",
+          "episode_manifest_sha256": "f05226fc755114e8622607cd71597e761e26052b624ea87c1a8880de36a2cfe4"
         },
         "dens200": {
           "label": "density ×2.00",
@@ -717,85 +717,85 @@
           "dt_real": 0.01666666753590107,
           "dt_scale": 1.0,
           "hold_start_skip_ticks": 335,
-          "holding_transitions": 3340,
-          "holding_transitions_per_episode": 278,
-          "contributing_episodes": 10,
+          "holding_transitions": 3719,
+          "holding_transitions_per_episode": 309,
+          "contributing_episodes": 11,
           "holding_transitions_per_episode_list": [
             364,
             364,
             364,
-            317,
             364,
             364,
-            111,
+            364,
+            79,
             0,
             364,
-            0,
+            364,
             364,
             364
           ],
-          "samples_per_joint": 3340,
+          "samples_per_joint": 3719,
           "joints": [
             {
               "joint": 0,
               "solved": true,
-              "a": 266.86491461802774,
-              "b": -18.68751390491359,
-              "intercept": 6.06118771878799,
-              "r2": 0.9051751976282798,
-              "samples": 3340
+              "a": 259.1004821235657,
+              "b": -18.902207867458003,
+              "intercept": 7.124871945401933,
+              "r2": 0.8878021788466927,
+              "samples": 3719
             },
             {
               "joint": 1,
               "solved": true,
-              "a": 142.75011599080793,
-              "b": -8.973124303629158,
-              "intercept": 4.868829553483922,
-              "r2": 0.6959271301429838,
-              "samples": 3340
+              "a": 112.36970343258903,
+              "b": -8.661900607278408,
+              "intercept": 6.29544741546754,
+              "r2": 0.597042264813599,
+              "samples": 3719
             },
             {
               "joint": 2,
               "solved": true,
-              "a": 195.70203543167665,
-              "b": -28.57383828025702,
-              "intercept": 5.641740262311946,
-              "r2": 0.4985628687353749,
-              "samples": 3340
+              "a": 198.09205638715855,
+              "b": -31.061987809014088,
+              "intercept": 7.349482535526124,
+              "r2": 0.5095564149196038,
+              "samples": 3719
             },
             {
               "joint": 3,
               "solved": true,
-              "a": 555.274633309594,
-              "b": -44.461608313894075,
-              "intercept": 0.34876956071561277,
-              "r2": 0.9809815024809982,
-              "samples": 3340
+              "a": 545.0353563301295,
+              "b": -43.80156553397496,
+              "intercept": -0.8217153808575952,
+              "r2": 0.9787679771543877,
+              "samples": 3719
             }
           ],
           "ratio_a_vs_normal": [
-            0.8309019786451373,
-            0.5948389501454834,
-            0.48770337036782485,
-            0.9155037396020127
+            0.8159459117228723,
+            0.4806837543366421,
+            0.49080727310961525,
+            0.9027387495946207
           ],
           "ratio_b_vs_normal": [
-            1.1776656334625504,
-            1.3830824889495814,
-            1.3717491943734745,
-            1.0434135693134814
+            1.162331295296512,
+            1.4021242470736848,
+            1.3315781628322614,
+            1.0562749308053299
           ],
           "episode_spread": {
-            "j0_a_std": 57.60717673361484,
-            "j0_b_std": 4.425224109271064
+            "j0_a_std": 75.51702220976313,
+            "j0_b_std": 4.909513135509293
           },
           "eval_report": {
             "success_rate": 0.0,
             "success_once_rate": 0.0,
             "note": "接触协议不追逐 success（--gate report）；success_rate 仅随包记录，不入判据"
           },
-          "deterministic_trig": "libm-0.2.16",
-          "episode_manifest_sha256": "e6abf7e75cbbacba23b74896530d4c469b13d45033a3ba37ea1572654d78d90e"
+          "deterministic_trig": "libm-0.2.16+rapier3d/enhanced-determinism",
+          "episode_manifest_sha256": "42387e29ae4d4967939aae4ed37c738f2003ddc4807e11e5b0977a419824eff3"
         },
         "fricn030": {
           "label": "friction −0.30",
@@ -809,85 +809,85 @@
           "dt_real": 0.01666666753590107,
           "dt_scale": 1.0,
           "hold_start_skip_ticks": 335,
-          "holding_transitions": 2651,
-          "holding_transitions_per_episode": 220,
+          "holding_transitions": 2872,
+          "holding_transitions_per_episode": 239,
           "contributing_episodes": 11,
           "holding_transitions_per_episode_list": [
             364,
             0,
             364,
-            41,
-            84,
+            263,
+            63,
             364,
-            76,
-            109,
+            75,
+            116,
             364,
-            157,
+            171,
             364,
             364
           ],
-          "samples_per_joint": 2651,
+          "samples_per_joint": 2872,
           "joints": [
             {
               "joint": 0,
               "solved": true,
-              "a": 350.83260130592714,
-              "b": -25.063071508314884,
-              "intercept": 2.6148251330077437,
-              "r2": 0.9834612089536094,
-              "samples": 2651
+              "a": 345.20505584115585,
+              "b": -24.653990438129487,
+              "intercept": 2.830876296291423,
+              "r2": 0.9812220084838482,
+              "samples": 2872
             },
             {
               "joint": 1,
               "solved": true,
-              "a": 248.80130274831686,
-              "b": -15.16021111488757,
-              "intercept": -5.609563684604256,
-              "r2": 0.9429052267254311,
-              "samples": 2651
+              "a": 250.57564593751124,
+              "b": -15.12612094384029,
+              "intercept": -5.867933669586555,
+              "r2": 0.9411155428255766,
+              "samples": 2872
             },
             {
               "joint": 2,
               "solved": true,
-              "a": 404.4959243895906,
-              "b": -44.22034610379295,
-              "intercept": -2.800105059064792,
-              "r2": 0.9351250377796826,
-              "samples": 2651
+              "a": 397.6775174168587,
+              "b": -43.78663607692359,
+              "intercept": -2.6345593732685675,
+              "r2": 0.9260007152984261,
+              "samples": 2872
             },
             {
               "joint": 3,
               "solved": true,
-              "a": 599.4571992255808,
-              "b": -45.759722658816706,
-              "intercept": -0.10888479153326698,
-              "r2": 0.9969930008682657,
-              "samples": 2651
+              "a": 602.7852856895007,
+              "b": -46.141142103282455,
+              "intercept": 0.12773316140910299,
+              "r2": 0.9969462661230856,
+              "samples": 2872
             }
           ],
           "ratio_a_vs_normal": [
-            1.0923410558317843,
-            1.0367536635218377,
-            1.0080325694605476,
-            0.9883493224809009
+            1.0871020065695147,
+            1.0718871595743689,
+            0.9853147140786752,
+            0.9983896067611773
           ],
           "ratio_b_vs_normal": [
-            0.8971125245903477,
-            0.9577097796123593,
-            1.0277306187461979,
-            1.0154847872715491
+            0.907435767245247,
+            0.955940346330697,
+            1.0577568985640065,
+            1.0058676672100741
           ],
           "episode_spread": {
-            "j0_a_std": 31.02230911126764,
-            "j0_b_std": 2.7270649101401188
+            "j0_a_std": 33.2917484136475,
+            "j0_b_std": 2.7909827581222864
           },
           "eval_report": {
             "success_rate": 0.0,
             "success_once_rate": 0.0,
             "note": "接触协议不追逐 success（--gate report）；success_rate 仅随包记录，不入判据"
           },
-          "deterministic_trig": "libm-0.2.16",
-          "episode_manifest_sha256": "89817f92c565d64f381ef3d78f4c01b0f9d6ceb4d30d04fb2c4c31fea06d6c9e"
+          "deterministic_trig": "libm-0.2.16+rapier3d/enhanced-determinism",
+          "episode_manifest_sha256": "5f2ef08c0e1144c8f9e417aada86ab9f47bcef4c202ca17063dc1394c01ae2a7"
         },
         "fricp030": {
           "label": "friction +0.30",
@@ -901,85 +901,85 @@
           "dt_real": 0.01666666753590107,
           "dt_scale": 1.0,
           "hold_start_skip_ticks": 335,
-          "holding_transitions": 3333,
-          "holding_transitions_per_episode": 277,
-          "contributing_episodes": 10,
+          "holding_transitions": 3707,
+          "holding_transitions_per_episode": 308,
+          "contributing_episodes": 11,
           "holding_transitions_per_episode_list": [
             364,
             0,
             364,
             364,
-            306,
+            318,
             364,
-            173,
-            0,
+            244,
             364,
-            306,
+            364,
+            233,
             364,
             364
           ],
-          "samples_per_joint": 3333,
+          "samples_per_joint": 3707,
           "joints": [
             {
               "joint": 0,
               "solved": true,
-              "a": 307.39722483001185,
-              "b": -21.8578674218111,
-              "intercept": 5.56583789119895,
-              "r2": 0.9387649212551067,
-              "samples": 3333
+              "a": 302.20316478516355,
+              "b": -20.707862713383278,
+              "intercept": 5.944175834972123,
+              "r2": 0.9533577619829747,
+              "samples": 3707
             },
             {
               "joint": 1,
               "solved": true,
-              "a": 222.67855321432614,
-              "b": -13.281719036470815,
-              "intercept": -1.7007885627589199,
-              "r2": 0.890197609179788,
-              "samples": 3333
+              "a": 220.91053824686523,
+              "b": -12.694788282743367,
+              "intercept": -1.6742533147715828,
+              "r2": 0.910142594958474,
+              "samples": 3707
             },
             {
               "joint": 2,
               "solved": true,
-              "a": 342.57997547590037,
-              "b": -40.83938553817408,
-              "intercept": 1.106827436178414,
-              "r2": 0.8285481340864426,
-              "samples": 3333
+              "a": 362.7146433213791,
+              "b": -43.68318265568017,
+              "intercept": 0.910225504192362,
+              "r2": 0.8772595968049794,
+              "samples": 3707
             },
             {
               "joint": 3,
               "solved": true,
-              "a": 595.7469720136814,
-              "b": -46.34849880781622,
-              "intercept": 0.6958366767433142,
-              "r2": 0.9906722361206455,
-              "samples": 3333
+              "a": 593.0072194340779,
+              "b": -46.06105592641357,
+              "intercept": 0.32105187860326595,
+              "r2": 0.9952694192664739,
+              "samples": 3707
             }
           ],
           "ratio_a_vs_normal": [
-            0.9571020705620572,
-            0.9279003095342792,
-            0.8537336277141243,
-            0.982232120859387
+            0.9516826630163211,
+            0.9449887616792915,
+            0.8986881566697354,
+            0.982194255024166
           ],
           "ratio_b_vs_normal": [
-            1.038155869655381,
-            1.0868592952471854,
-            1.1020675411543155,
-            1.0028173355934955
+            1.0823120421736114,
+            1.1237597327764624,
+            1.0599831091437668,
+            1.0075931610796596
           ],
           "episode_spread": {
-            "j0_a_std": 50.09914109537157,
-            "j0_b_std": 4.508890186240236
+            "j0_a_std": 48.872750923725164,
+            "j0_b_std": 4.704352728428097
           },
           "eval_report": {
             "success_rate": 0.0,
             "success_once_rate": 0.0,
             "note": "接触协议不追逐 success（--gate report）；success_rate 仅随包记录，不入判据"
           },
-          "deterministic_trig": "libm-0.2.16",
-          "episode_manifest_sha256": "c180ec222e741224dfeab29d1b55dafc514aa74c4aa3c64a0060dc15af18a84f"
+          "deterministic_trig": "libm-0.2.16+rapier3d/enhanced-determinism",
+          "episode_manifest_sha256": "7cb99945ce1f17c86e5392d2f06c47326f3400a55ebfdc5dcfdec0f614c487ee"
         }
       }
     }
