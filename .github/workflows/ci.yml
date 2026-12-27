@@ -976,6 +976,54 @@ jobs:
             out/fp-matrix/lerobot-v21/meta/oriera_receipt.json
           if-no-files-found: warn
 
+  # P2-⑪ PD 参数辨识跨平台对照（report-only，TRAINING-PLAN §7.4 边界）：
+  # macOS arm64 落库证据（evidence/pd-identify.json）vs 本腿 Linux x86_64
+  # release 采集，同一份源码（source_tree_sha256 对拍）跑同一 9 档开环 +
+  # 4 档接触探索档，检验 dt±5% 仅 ~1.7% 的分离度是否被跨平台 f32 浮点差吞掉。
+  # 产出 pd-identify-linux.json + pd-platform-compare.json 作为 artifact；
+  # 判据 pd_platform_parity@v1 只校验诊断读数一致性，不设硬闸、不进 success。
+  pd-identify-linux:
+    if: inputs.matrix_only != true
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.100.1
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: pd-identify-linux
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build release collect example
+        run: >
+          cargo build --release -p oriera-agent --example embodied_sim_collect
+          --features rigid3d,cam,spec,urdf
+      - name: Collect + verify PD identification (Linux x86_64)
+        run: |
+          python3 scripts/identify_pd.py --collect --work out/pd-identify-linux \
+            --out out/pd-identify-linux.json --engine-commit "$GITHUB_SHA"
+          python3 scripts/identify_pd.py --verify out/pd-identify-linux.json \
+            --work out/pd-identify-linux
+      - name: Compare against macOS arm64 evidence (report-only parity)
+        run: |
+          python3 scripts/compare_pd_platforms.py \
+            evidence/pd-identify.json out/pd-identify-linux.json \
+            --baseline-label "macOS arm64" --other-label "Linux x86_64" \
+            --out out/pd-platform-compare.json | tee pd-platform-compare.txt
+      - name: Upload PD cross-platform evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pd-identify-linux
+          path: |
+            out/pd-identify-linux.json
+            out/pd-platform-compare.json
+            pd-platform-compare.txt
+            out/pd-identify-linux/eval_report.json
+            out/pd-identify-linux/pd_report.json
+          if-no-files-found: warn
+
   # SSD-1 §6 的四道门（G-02/G-03/G-05/G-08）。本轮 **report-only** 上线：
   # `continue-on-error` 写死在这——门只出指标，永不让 main 变红（标准 §6：
   # 连续 3 次越过警戒线才升级为必备门，升级要单独一条提交）。
