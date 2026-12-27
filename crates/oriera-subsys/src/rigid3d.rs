@@ -1038,7 +1038,8 @@ fn quat_to_arr(q: Rotation) -> [f32; 4] {
 /// Signed angle of a relative rotation about `axis` (rad). The joint's
 /// `local_to_parent` rotation is exactly this relative rotation.
 fn angle_about(q: Rotation, axis: Vec3) -> f32 {
-    2.0 * f32::atan2(axis.dot(Vec3::new(q.x, q.y, q.z)), q.w)
+    // P2-⑭：改用 libm 固定实现，消除 glibc libm 按 CPU 分派的 1 ulp 跨主机差。
+    2.0 * libm::atan2f(axis.dot(Vec3::new(q.x, q.y, q.z)), q.w)
 }
 
 /// The 3D articulated physics system. One instance per world; rebuild

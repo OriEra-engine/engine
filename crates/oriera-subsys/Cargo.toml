@@ -24,6 +24,8 @@ rapier2d = { workspace = true, optional = true }
 # zero C toolchain, wasm32 first-class. Optional: default builds stay
 # dependency-free.
 rapier3d = { workspace = true, optional = true }
+# P2-⑭：确定性采集路径的关节零位角计算固定用 libm atan2f（纯 Rust，跨主机一致）。
+libm = { version = "0.2.16", optional = true }
 # Top-down RGB camera track (PNG frames) for the embodied bench.
 png = { workspace = true, optional = true }
 # SceneSpec serde (M1 #5): Scene3D/ArmDescription as JSON scene files.
@@ -35,7 +37,7 @@ rapier3d = { workspace = true }
 [features]
 default = []
 rigid = ["dep:rapier2d"]
-rigid3d = ["dep:rapier3d"]
+rigid3d = ["dep:rapier3d", "dep:libm"]
 cam = ["dep:png"]
 nav = []
 anim = []

@@ -201,8 +201,8 @@ fn ik(arm: &IkArm, target: [f32; 3]) -> [f32; 4] {
     let h = (target[1] + arm.links[2] - shoulder_y).clamp(-0.38, 0.30);
     let cos_e = ((d * d + h * h - l1 * l1 - l2 * l2) / (2.0 * l1 * l2)).clamp(-1.0, 1.0);
     let elbow = -libm::acosf(cos_e);
-    let shoulder = libm::atan2f(h, d)
-        - libm::atan2f(l2 * libm::sinf(elbow), l1 + l2 * libm::cosf(elbow));
+    let shoulder =
+        libm::atan2f(h, d) - libm::atan2f(l2 * libm::sinf(elbow), l1 + l2 * libm::cosf(elbow));
     let wrist = -std::f32::consts::FRAC_PI_2 - shoulder - elbow;
     let clamp = |v: f32, i: usize| v.clamp(arm.limits[i].0, arm.limits[i].1);
     [
