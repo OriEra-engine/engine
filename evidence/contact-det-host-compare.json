@@ -1,0 +1,351 @@
+{
+  "schema": "oriera.contact_determinism_compare/1",
+  "criterion": {
+    "id": "contact_pd_host_determinism@v1",
+    "report_only": true,
+    "target": "接触轴确定性采集器在 Linux x86_64 两主机间的字节级一致性与 j0 读数差",
+    "thresholds": {
+      "source_tree_sha256": "equal",
+      "script_tree_sha256": "equal",
+      "spec_hash": "c90869dcf6a04875",
+      "protocol_params": {
+        "episodes": 12,
+        "seed0": {
+          "main": 1000,
+          "holdout": 2000
+        },
+        "period_ticks": 12,
+        "amp_rad": 0.12,
+        "hold_start_skip_ticks": 335,
+        "collector": "crates/oriera-agent/examples/embodied_contact_collect_det.rs",
+        "deterministic_trig": "libm-0.2.16+rapier3d/enhanced-determinism"
+      },
+      "baseline_criterion_verdict": "pass",
+      "other_criterion_verdict": "pass",
+      "episode_manifests_equal": "8/8",
+      "max_j0_a_rel_diff_pct": 0.01,
+      "max_j0_ratio_delta_pp": 0.01
+    },
+    "checks": [
+      {
+        "id": "source_tree_sha256_equal",
+        "observed": {
+          "base": "f2ca31e284059644f32eedbf2cff07d43d20e1bb2118b503d3cd4bfb1931576b",
+          "other": "f2ca31e284059644f32eedbf2cff07d43d20e1bb2118b503d3cd4bfb1931576b"
+        },
+        "expect": "equal",
+        "pass": true
+      },
+      {
+        "id": "script_tree_sha256_equal",
+        "observed": {
+          "base": "28c622442316f994f9df476da014527b0f3035cf0c41afb16e5b744ed1d02a47",
+          "other": "28c622442316f994f9df476da014527b0f3035cf0c41afb16e5b744ed1d02a47"
+        },
+        "expect": "equal",
+        "pass": true
+      },
+      {
+        "id": "spec_hash_equal",
+        "observed": "c90869dcf6a04875",
+        "expect": "c90869dcf6a04875",
+        "pass": true
+      },
+      {
+        "id": "protocol_params_equal",
+        "observed": {
+          "base": {
+            "episodes": 12,
+            "seed0": {
+              "main": 1000,
+              "holdout": 2000
+            },
+            "period_ticks": 12,
+            "amp_rad": 0.12,
+            "hold_start_skip_ticks": 335,
+            "collector": "crates/oriera-agent/examples/embodied_contact_collect_det.rs",
+            "deterministic_trig": "libm-0.2.16+rapier3d/enhanced-determinism"
+          },
+          "other": {
+            "episodes": 12,
+            "seed0": {
+              "main": 1000,
+              "holdout": 2000
+            },
+            "period_ticks": 12,
+            "amp_rad": 0.12,
+            "hold_start_skip_ticks": 335,
+            "collector": "crates/oriera-agent/examples/embodied_contact_collect_det.rs",
+            "deterministic_trig": "libm-0.2.16+rapier3d/enhanced-determinism"
+          }
+        },
+        "expect": "equal 且等于预注册协议（12 集 / main 1000 / holdout 2000 / period 12 / amp 0.12 / skip 335 / det collector / libm-0.2.16+rapier3d/enhanced-determinism）",
+        "pass": true
+      },
+      {
+        "id": "baseline_criterion_verdict",
+        "observed": "pass",
+        "expect": "pass",
+        "pass": true
+      },
+      {
+        "id": "other_criterion_verdict",
+        "observed": "pass",
+        "expect": "pass",
+        "pass": true
+      },
+      {
+        "id": "ordering_both_hosts",
+        "observed": {
+          "baseline": {
+            "main": true,
+            "holdout": true
+          },
+          "other": {
+            "main": true,
+            "holdout": true
+          }
+        },
+        "expect": "fricn030 > normal(1) > fricp030 > dens200 两主机两带均成立",
+        "pass": true
+      },
+      {
+        "id": "episode_manifests_equal",
+        "observed": "8/8",
+        "expect": "8/8（原始 demo JSONL 字节级 SHA-256 全等）",
+        "pass": true
+      },
+      {
+        "id": "j0_a_rel_diff_max_pct",
+        "observed": 0.0,
+        "expect": "<= 0.01",
+        "pass": true
+      },
+      {
+        "id": "j0_ratio_delta_max_pp",
+        "observed": 0.0,
+        "expect": "<= 0.01",
+        "pass": true
+      }
+    ],
+    "verdict": "pass",
+    "observed": {
+      "max_j0_a_rel_diff_pct": 0.0,
+      "max_j0_ratio_delta_pp": 0.0,
+      "worst_config_for_a_diff": "",
+      "worst_config_for_ratio_delta": "",
+      "manifest_equal_count": 8,
+      "manifest_total": 8,
+      "baseline_criterion_verdict": "pass",
+      "other_criterion_verdict": "pass",
+      "ordering_baseline": {
+        "main": {
+          "ratios": {
+            "dens200": 0.878621,
+            "fricn030": 1.082689,
+            "fricp030": 0.927302
+          },
+          "holds": true
+        },
+        "holdout": {
+          "ratios": {
+            "dens200": 0.815946,
+            "fricn030": 1.087102,
+            "fricp030": 0.951683
+          },
+          "holds": true
+        }
+      },
+      "ordering_other": {
+        "main": {
+          "ratios": {
+            "dens200": 0.878621,
+            "fricn030": 1.082689,
+            "fricp030": 0.927302
+          },
+          "holds": true
+        },
+        "holdout": {
+          "ratios": {
+            "dens200": 0.815946,
+            "fricn030": 1.087102,
+            "fricp030": 0.951683
+          },
+          "holds": true
+        }
+      }
+    }
+  },
+  "baseline": {
+    "label": "Linux x86_64 云主机（落库）",
+    "engine": {
+      "version": "oriera-engine/0.13.0",
+      "commit": "df7da190cf258a5c00a24b32e7c95cc4faea2f9d",
+      "dirty": false,
+      "platform": "Linux x86_64",
+      "source_tree_sha256": "f2ca31e284059644f32eedbf2cff07d43d20e1bb2118b503d3cd4bfb1931576b",
+      "script_tree_sha256": "28c622442316f994f9df476da014527b0f3035cf0c41afb16e5b744ed1d02a47"
+    },
+    "evidence": "contact-identify-det-vm.json"
+  },
+  "other": {
+    "label": "Linux x86_64 CI",
+    "engine": {
+      "version": "oriera-engine/0.13.0",
+      "commit": "7168d2492fca2a208c05973f4dbb81ede8e4c42e",
+      "dirty": false,
+      "platform": "Linux x86_64",
+      "source_tree_sha256": "f2ca31e284059644f32eedbf2cff07d43d20e1bb2118b503d3cd4bfb1931576b",
+      "script_tree_sha256": "28c622442316f994f9df476da014527b0f3035cf0c41afb16e5b744ed1d02a47"
+    },
+    "evidence": "contact-identify-det-ci.json"
+  },
+  "source_tree_sha256_equal": true,
+  "script_tree_sha256_equal": true,
+  "spec_hash_equal": true,
+  "protocol_params_equal": true,
+  "splits": {
+    "main": {
+      "normal": {
+        "j0_a_base": 309.4866174476926,
+        "j0_a_other": 309.4866174476926,
+        "j0_a_rel_diff_pct": 0.0,
+        "j0_b_base": -21.447817516881116,
+        "j0_b_other": -21.447817516881116,
+        "j0_r2_base": 0.958102398849661,
+        "j0_r2_other": 0.958102398849661,
+        "ratio_base": 1.0,
+        "ratio_other": 1.0,
+        "ratio_delta_pp": 0.0,
+        "holding_transitions_base": 2783,
+        "holding_transitions_other": 2783,
+        "episode_manifest_base_sha256": "3673b225bf03ed1538962e14381c8b7a3bf8cdec04f58e0ae0dacc6563fb5a11",
+        "episode_manifest_other_sha256": "3673b225bf03ed1538962e14381c8b7a3bf8cdec04f58e0ae0dacc6563fb5a11",
+        "manifest_equal": true
+      },
+      "dens200": {
+        "j0_a_base": 271.921298949041,
+        "j0_a_other": 271.921298949041,
+        "j0_a_rel_diff_pct": 0.0,
+        "j0_b_base": -18.411399057574414,
+        "j0_b_other": -18.411399057574414,
+        "j0_r2_base": 0.9296906649061394,
+        "j0_r2_other": 0.9296906649061394,
+        "ratio_base": 0.87862054,
+        "ratio_other": 0.87862054,
+        "ratio_delta_pp": 0.0,
+        "holding_transitions_base": 2652,
+        "holding_transitions_other": 2652,
+        "episode_manifest_base_sha256": "98564ae43b7a338ff56920b250216b52d89a2a8eaea9d668b18bdc1aea9fb434",
+        "episode_manifest_other_sha256": "98564ae43b7a338ff56920b250216b52d89a2a8eaea9d668b18bdc1aea9fb434",
+        "manifest_equal": true
+      },
+      "fricn030": {
+        "j0_a_base": 335.0777975187086,
+        "j0_a_other": 335.0777975187086,
+        "j0_a_rel_diff_pct": 0.0,
+        "j0_b_base": -24.092188973772174,
+        "j0_b_other": -24.092188973772174,
+        "j0_r2_base": 0.9766737435191098,
+        "j0_r2_other": 0.9766737435191098,
+        "ratio_base": 1.08268913,
+        "ratio_other": 1.08268913,
+        "ratio_delta_pp": 0.0,
+        "holding_transitions_base": 2945,
+        "holding_transitions_other": 2945,
+        "episode_manifest_base_sha256": "32d8c0523d1da9b33a3e929318c980c879e0328609168b27b41c5e4b38cb9c9c",
+        "episode_manifest_other_sha256": "32d8c0523d1da9b33a3e929318c980c879e0328609168b27b41c5e4b38cb9c9c",
+        "manifest_equal": true
+      },
+      "fricp030": {
+        "j0_a_base": 286.98767055005385,
+        "j0_a_other": 286.98767055005385,
+        "j0_a_rel_diff_pct": 0.0,
+        "j0_b_base": -19.89794744452452,
+        "j0_b_other": -19.89794744452452,
+        "j0_r2_base": 0.920168774110665,
+        "j0_r2_other": 0.920168774110665,
+        "ratio_base": 0.92730236,
+        "ratio_other": 0.92730236,
+        "ratio_delta_pp": 0.0,
+        "holding_transitions_base": 3218,
+        "holding_transitions_other": 3218,
+        "episode_manifest_base_sha256": "f6b2f29ee174592824cef36bbd98f6019741af684448dfa2f91daee94171ccbc",
+        "episode_manifest_other_sha256": "f6b2f29ee174592824cef36bbd98f6019741af684448dfa2f91daee94171ccbc",
+        "manifest_equal": true
+      }
+    },
+    "holdout": {
+      "normal": {
+        "j0_a_base": 317.5461490780366,
+        "j0_a_other": 317.5461490780366,
+        "j0_a_rel_diff_pct": 0.0,
+        "j0_b_base": -22.565254928735662,
+        "j0_b_other": -22.565254928735662,
+        "j0_r2_base": 0.9702279890402902,
+        "j0_r2_other": 0.9702279890402902,
+        "ratio_base": 1.0,
+        "ratio_other": 1.0,
+        "ratio_delta_pp": 0.0,
+        "holding_transitions_base": 4097,
+        "holding_transitions_other": 4097,
+        "episode_manifest_base_sha256": "f05226fc755114e8622607cd71597e761e26052b624ea87c1a8880de36a2cfe4",
+        "episode_manifest_other_sha256": "f05226fc755114e8622607cd71597e761e26052b624ea87c1a8880de36a2cfe4",
+        "manifest_equal": true
+      },
+      "dens200": {
+        "j0_a_base": 259.1004821235657,
+        "j0_a_other": 259.1004821235657,
+        "j0_a_rel_diff_pct": 0.0,
+        "j0_b_base": -18.902207867458003,
+        "j0_b_other": -18.902207867458003,
+        "j0_r2_base": 0.8878021788466927,
+        "j0_r2_other": 0.8878021788466927,
+        "ratio_base": 0.81594591,
+        "ratio_other": 0.81594591,
+        "ratio_delta_pp": 0.0,
+        "holding_transitions_base": 3719,
+        "holding_transitions_other": 3719,
+        "episode_manifest_base_sha256": "42387e29ae4d4967939aae4ed37c738f2003ddc4807e11e5b0977a419824eff3",
+        "episode_manifest_other_sha256": "42387e29ae4d4967939aae4ed37c738f2003ddc4807e11e5b0977a419824eff3",
+        "manifest_equal": true
+      },
+      "fricn030": {
+        "j0_a_base": 345.20505584115585,
+        "j0_a_other": 345.20505584115585,
+        "j0_a_rel_diff_pct": 0.0,
+        "j0_b_base": -24.653990438129487,
+        "j0_b_other": -24.653990438129487,
+        "j0_r2_base": 0.9812220084838482,
+        "j0_r2_other": 0.9812220084838482,
+        "ratio_base": 1.08710201,
+        "ratio_other": 1.08710201,
+        "ratio_delta_pp": 0.0,
+        "holding_transitions_base": 2872,
+        "holding_transitions_other": 2872,
+        "episode_manifest_base_sha256": "5f2ef08c0e1144c8f9e417aada86ab9f47bcef4c202ca17063dc1394c01ae2a7",
+        "episode_manifest_other_sha256": "5f2ef08c0e1144c8f9e417aada86ab9f47bcef4c202ca17063dc1394c01ae2a7",
+        "manifest_equal": true
+      },
+      "fricp030": {
+        "j0_a_base": 302.20316478516355,
+        "j0_a_other": 302.20316478516355,
+        "j0_a_rel_diff_pct": 0.0,
+        "j0_b_base": -20.707862713383278,
+        "j0_b_other": -20.707862713383278,
+        "j0_r2_base": 0.9533577619829747,
+        "j0_r2_other": 0.9533577619829747,
+        "ratio_base": 0.95168266,
+        "ratio_other": 0.95168266,
+        "ratio_delta_pp": 0.0,
+        "holding_transitions_base": 3707,
+        "holding_transitions_other": 3707,
+        "episode_manifest_base_sha256": "7cb99945ce1f17c86e5392d2f06c47326f3400a55ebfdc5dcfdec0f614c487ee",
+        "episode_manifest_other_sha256": "7cb99945ce1f17c86e5392d2f06c47326f3400a55ebfdc5dcfdec0f614c487ee",
+        "manifest_equal": true
+      }
+    }
+  },
+  "errors": [],
+  "note": "report-only：只验证 P2-⑭ 确定性采集器（libm 固定 trig）的跨主机可复现性；8 档原始 demo JSONL manifest 全等是核心断言，j0 统计差阈值 0.01% / 0.01pp 仅作冗余守卫；不设执行路径硬闸、不进 success 谓词。"
+}
