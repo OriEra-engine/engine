@@ -999,8 +999,12 @@ jobs:
         run: >
           cargo build --release -p oriera-agent
           --example embodied_sim_collect --example embodied_contact_collect
-          --example embodied_contact_collect_det
           --features rigid3d,cam,spec,urdf
+      - name: Build deterministic contact collector (rapier enhanced-determinism)
+        run: >
+          cargo build --release -p oriera-agent
+          --example embodied_contact_collect_det
+          --features rigid3d,cam,spec,urdf,rigid3d-det
       - name: Collect + verify PD identification (Linux x86_64)
         run: |
           python3 scripts/identify_pd.py --collect --work out/pd-identify-linux \
@@ -1033,6 +1037,7 @@ jobs:
             --work out/contact-identify-det
       - name: Compare deterministic contact-axis against VM baseline (P2-⑭, report-only determinism)
         run: |
+          set -o pipefail
           python3 scripts/compare_contact_determinism.py \
             evidence/contact-identify-det-vm.json out/contact-identify-det.json \
             --baseline-label "Linux x86_64 云主机（落库）" --other-label "Linux x86_64 CI" \
