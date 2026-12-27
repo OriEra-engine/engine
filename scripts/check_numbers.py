@@ -329,13 +329,129 @@ def main() -> int:
         except Exception as exc:  # noqa: BLE001
             FAIL.append(f"接触轴证据解析失败：{exc}")
 
+    # 12) P2-⑬ 接触轴 PD 辨识跨平台对照（report-only）：macOS arm64 证据 +
+    #     `contact_pd_platform_parity@v1` 对照（9/9 pass，阈值 5% / 2.5pp）
+    cm_path = ROOT / "evidence" / "contact-identify-mac.json"
+    cpc_path = ROOT / "evidence" / "contact-platform-compare.json"
+    cpc_script = ROOT / "scripts" / "compare_contact_platforms.py"
+    if not cm_path.exists() or not cpc_path.exists() or not cpc_script.exists():
+        FAIL.append(
+            "P2-⑬ 接触轴跨平台材料缺失：evidence/contact-identify-mac.json / "
+            "evidence/contact-platform-compare.json / scripts/compare_contact_platforms.py"
+        )
+    else:
+        try:
+            cm = json.loads(cm_path.read_text(encoding="utf-8"))
+            cmcrit = cm.get("criterion", {})
+            if cm.get("schema") != "oriera.contact_pd_identify/1":
+                FAIL.append("接触轴 macOS 证据 schema 不是 oriera.contact_pd_identify/1")
+            if cmcrit.get("id") != "j0_pd_contact_separation@v1" or cmcrit.get("report_only") is not True:
+                FAIL.append("接触轴 macOS 判据不是 j0_pd_contact_separation@v1 / report-only")
+            if cmcrit.get("verdict") != "pass" or len(cmcrit.get("checks", [])) != 12 or any(
+                c.get("pass") is not True for c in cmcrit.get("checks", [])
+            ):
+                FAIL.append("接触轴 macOS 判据未 12/12 pass")
+            if cm.get("protocol", {}).get("spec_hash") != "c90869dcf6a04875":
+                FAIL.append("接触轴 macOS 证据 spec_hash 不是金标 c90869dcf6a04875")
+            cmexc = cm.get("protocol", {}).get("excitation", {})
+            if not (
+                cmexc.get("collector") == "crates/oriera-agent/examples/embodied_contact_collect.rs"
+                and cmexc.get("period_ticks") == 12
+                and cmexc.get("amp_rad") == 0.12
+                and cmexc.get("hold_start_skip_ticks") == 335
+            ):
+                FAIL.append("接触轴 macOS 激励协议不是独立采集器 / period 12 / amp 0.12 / skip 335")
+            if ct_path.exists():
+                ct0 = json.loads(ct_path.read_text(encoding="utf-8"))
+                if cm.get("engine", {}).get("source_tree_sha256") != ct0.get("engine", {}).get("source_tree_sha256"):
+                    FAIL.append("接触轴 macOS 证据与 Linux 证据 source_tree_sha256 不一致")
+                if cm.get("engine", {}).get("script_tree_sha256") != ct0.get("engine", {}).get("script_tree_sha256"):
+                    FAIL.append("接触轴 macOS 证据与 Linux 证据 script_tree_sha256 不一致")
+            if not str(cm.get("engine", {}).get("platform", "")).startswith("Darwin"):
+                FAIL.append(f"接触轴 macOS 证据 platform={cm.get('engine', {}).get('platform')}（期望 Darwin …）")
+            for split, seed0 in (("main", 1000), ("holdout", 2000)):
+                sp = cm.get("splits", {}).get(split, {})
+                if sp.get("seed0") != seed0:
+                    FAIL.append(f"接触轴 macOS {split}.seed0={sp.get('seed0')}（期望 {seed0}）")
+                cfgs = sp.get("configs", {})
+                if set(cfgs.keys()) != {"normal", "dens200", "fricn030", "fricp030"}:
+                    FAIL.append(f"接触轴 macOS {split} 配置集不完整")
+                    continue
+                try:
+                    n_a = cfgs["normal"]["joints"][0]["a"]
+                    ratios = {k: cfgs[k]["joints"][0]["a"] / n_a for k in ("dens200", "fricn030", "fricp030")}
+                    min_r2 = min(cfgs[k]["joints"][0]["r2"] for k in cfgs)
+                    min_hy = min(cfgs[k]["holding_transitions"] for k in cfgs)
+                    if not (ratios["dens200"] <= 0.90 and ratios["fricn030"] >= 1.03 and ratios["fricp030"] <= 0.96):
+                        FAIL.append(f"接触轴 macOS {split} j0 比值未达阈值：{ratios}")
+                    if not (ratios["fricn030"] > 1.0 > ratios["fricp030"] > ratios["dens200"]):
+                        FAIL.append(f"接触轴 macOS {split} j0 排序不成立：{ratios}")
+                    if min_r2 < 0.88:
+                        FAIL.append(f"接触轴 macOS {split} j0 R² 低于 0.88（min={min_r2:.4f}）")
+                    if min_hy < 2000:
+                        FAIL.append(f"接触轴 macOS {split} holding 转移低于 2000（min={min_hy}）")
+                except (KeyError, IndexError, ZeroDivisionError, TypeError) as e:
+                    FAIL.append(f"接触轴 macOS {split} 证据字段缺失：{e}")
+
+            cpc = json.loads(cpc_path.read_text(encoding="utf-8"))
+            pcrit = cpc.get("criterion", {})
+            if cpc.get("schema") != "oriera.contact_platform_compare/1":
+                FAIL.append("接触轴跨平台对照 schema 不是 oriera.contact_platform_compare/1")
+            if pcrit.get("id") != "contact_pd_platform_parity@v1" or pcrit.get("report_only") is not True:
+                FAIL.append("接触轴跨平台对照判据不是 contact_pd_platform_parity@v1 / report-only")
+            if pcrit.get("verdict") != "pass":
+                FAIL.append("接触轴跨平台对照未通过")
+            pchecks = pcrit.get("checks", [])
+            if len(pchecks) != 9 or any(c.get("pass") is not True for c in pchecks):
+                FAIL.append("接触轴跨平台对照 9 项检查未全 PASS")
+            pth = pcrit.get("thresholds", {})
+            if (
+                pth.get("max_j0_a_rel_diff_pct") != 5.0
+                or pth.get("max_j0_ratio_delta_pp") != 2.5
+                or pth.get("spec_hash") != "c90869dcf6a04875"
+            ):
+                FAIL.append("接触轴跨平台对照阈值被改动（应 5.0% / 2.5pp / 金标 spec）")
+            pobs = pcrit.get("observed", {})
+            if not (pobs.get("max_j0_a_rel_diff_pct", 99) <= 5.0 and pobs.get("max_j0_ratio_delta_pp", 99) <= 2.5):
+                FAIL.append(f"接触轴跨平台观测差超阈值：{pobs}")
+            if not (
+                cpc.get("source_tree_sha256_equal") is True
+                and cpc.get("script_tree_sha256_equal") is True
+                and cpc.get("spec_hash_equal") is True
+                and cpc.get("protocol_params_equal") is True
+                and not cpc.get("errors")
+            ):
+                FAIL.append("接触轴跨平台对照同源/协议/错误标记不一致")
+            if set(cpc.get("splits", {}).keys()) != {"main", "holdout"}:
+                FAIL.append("接触轴跨平台对照缺 main/holdout 双带")
+            else:
+                for split in ("main", "holdout"):
+                    if set(cpc["splits"][split].keys()) != {"normal", "dens200", "fricn030", "fricp030"}:
+                        FAIL.append(f"接触轴跨平台对照 {split} 配置不完整")
+                max_a = max(
+                    r.get("j0_a_rel_diff_pct", 99)
+                    for sp in cpc["splits"].values()
+                    for r in sp.values()
+                )
+                max_r = max(
+                    abs(r.get("ratio_delta_pp", 99))
+                    for sp in cpc["splits"].values()
+                    for r in sp.values()
+                )
+                if abs(max_a - pobs.get("max_j0_a_rel_diff_pct", -1)) > 1e-4 or abs(max_r - pobs.get("max_j0_ratio_delta_pp", -1)) > 1e-4:
+                    FAIL.append("接触轴跨平台对照 observed 与逐项行重算不一致")
+            if "scripts/compare_contact_platforms.py" not in cpc.get("note", ""):
+                pass  # note 不强制写脚本名；脚本存在性已检查
+        except Exception as exc:  # noqa: BLE001
+            FAIL.append(f"P2-⑬ 接触轴跨平台材料解析失败：{exc}")
+
     if FAIL:
         print("数字守卫（W8）未通过：")
         for f in FAIL:
             print(f"  - {f}")
         return 1
 
-    print(f"数字守卫（W8）通过：{n_demos} 个 demo 目录，11 层清单覆盖，能力三态表 {n_cap} 行全带标记，PD 证据 §9、跨平台对照 §10 与接触轴 §11 通过。")
+    print(f"数字守卫（W8）通过：{n_demos} 个 demo 目录，11 层清单覆盖，能力三态表 {n_cap} 行全带标记，PD 证据 §9、跨平台对照 §10、接触轴 §11 与接触轴跨平台对照 §12 通过。")
     return 0
 
 

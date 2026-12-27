@@ -35,7 +35,7 @@
 
 - **D1 成立**：残差探针 22,677 参数、CPU 59.1 s 训完、接进 `validity.rs` 且 report-only，产物带六元组、一条命令复现。
 - **D3 不成立**：**一阶残差探针在原理上测不出参数扰动**（三轴 × 13 档，真实信号 0.006–0.044 ≤ 模型噪声 0.033–0.056，SNR ≤ 1）。它**不进 CI 当门禁**，只保留为"域漂移指示器"。
-- **替代仪器已实装**（§7.4，P2-⑩）：把观测量从"单步残差"换成 **PD 参数辨识**，零训练成本；j0 的 `a=kp/I` 在 mass ×0.90/×1.10/×2.00 上比值 1.064 / 0.943 / 0.602，dt ×0.95/×1.05 上 1.017 / 0.983（R² ≥ 0.9999），离线脚本 + `validity.rs` 第五道 report-only 检查均已落地；接触轴旧闭环探索仅作负结果，P2-⑫ 用独立采集器 `embodied_contact_collect` 的专用开环接触激励协议跑通 j0 三档分离（main+holdout 12/12 pass，report-only，见 §7.5）。
+- **替代仪器已实装**（§7.4，P2-⑩）：把观测量从"单步残差"换成 **PD 参数辨识**，零训练成本；j0 的 `a=kp/I` 在 mass ×0.90/×1.10/×2.00 上比值 1.064 / 0.943 / 0.602，dt ×0.95/×1.05 上 1.017 / 0.983（R² ≥ 0.9999），离线脚本 + `validity.rs` 第五道 report-only 检查均已落地；接触轴旧闭环探索仅作负结果，P2-⑫ 用独立采集器 `embodied_contact_collect` 的专用开环接触激励协议跑通 j0 三档分离（main+holdout 12/12 pass，report-only，见 §7.5）；P2-⑬ 在 macOS arm64 与 Linux x86_64 两平台完成接触轴对照（9/9 pass，见 §7.6）。
 
 ---
 
@@ -452,6 +452,8 @@ pick_place 前 5 个脚本相位（接近/下降/夹取/抬升/搬到目标上�
   带 holdout 上原样成立；
 - 证据：`evidence/contact-identify.json`（schema `oriera.contact_pd_identify/1`，
   Linux x86_64；main/holdout 两带完整四关节读数 + 逐集 std + 逐集 holding 转移）；
+  macOS arm64 复采与跨平台对照见 §7.6（`evidence/contact-identify-mac.json` +
+  `evidence/contact-platform-compare.json`）；
   `scripts/check_numbers.py §11` 守卫（结构/12 项/阈值/双带/与 P2-⑩ 同源锚点）；
 - 仍 **report-only**：不设硬闸、不进 success、不 reject 动作；接触协议本身不追逐
   success（采集器不跑 success 闸门，success_rate 仅占位随包记录）；判据只锁 j0，j1–j3 不参与。
@@ -465,7 +467,68 @@ python3 scripts/identify_contact_pd.py --verify evidence/contact-identify.json -
 python3 scripts/check_numbers.py   # §9 PD + §10 跨平台 + §11 接触轴
 ```
 
-### 7.6 本轮复跑命令（全部实测过）
+### 7.6 P2-⑬ 已落地：接触轴 PD 辨识跨平台对照（report-only）
+
+**问题**：P2-⑫ 的接触轴证据先落在 Linux x86_64（云主机 clean 构建）；接触轨道含接触
+求解，跨平台 f32 浮点与积分顺序差异可能大于自由空间开环（P2-⑪ 为 2.2e-05%），需确认
+判据不会被平台噪声吞掉，且 j0 三档方向在两平台一致。
+
+**协议**：macOS arm64 本机用同一 release 采集器 `embodied_contact_collect`
+（`cargo build --release -p oriera-agent --example embodied_contact_collect --features
+rigid3d,cam,spec,urdf`）与 `scripts/identify_contact_pd.py --collect` 重采
+main+holdout 24 集，写 `evidence/contact-identify-mac.json`；与 Linux 基线
+`evidence/contact-identify.json` 同源（`source_tree_sha256=f2ca31e2…`、
+`script_tree_sha256=52a4f76d…`、同 spec `c90869dcf6a04875`、同协议
+period 12 / amp 0.12 / skip 335 / 独立采集器）。
+
+**判据** `contact_pd_platform_parity@v1`（`scripts/compare_contact_platforms.py`，
+**report-only**）9 项检查：`source_tree_sha256` / `script_tree_sha256` / `spec_hash` /
+协议参数一致；两平台各自 `j0_pd_contact_separation@v1` 均 pass；两平台两带排序
+`fricn030 > normal(1) > fricp030 > dens200` 均成立；main+holdout 共 8 档 j0 `a`
+相对差 ≤ **5%**、j0 比值差 ≤ **2.5pp**。阈值按接触轨跨平台噪声预算预先给定，
+远小于三档判别间距（~13pp）与判据边界（dens200/fricp030/fricn030 各留 ≥3.4pp）。
+
+**实测**：`contact_pd_platform_parity@v1` **9/9 pass**；max j0 `a` 相对差
+**3.524%**（main/dens200：Linux 278.16 vs macOS 268.35）；max ratio 差
+**1.798pp**（main/dens200：0.8660 vs 0.8480）；两平台两带各自 12/12 pass、排序一致。
+
+| split/config | Linux j0 a | macOS j0 a | a 相对差 | Linux ratio | macOS ratio | ratio 差 |
+|---|---|---|---|---|---|---|
+| main/normal | 321.19 | 316.44 | 1.478% | 1.0000 | 1.0000 | +0.000pp |
+| main/dens200 | 278.16 | 268.35 | 3.524% | 0.8660 | 0.8480 | -1.798pp |
+| main/fricn030 | 345.80 | 335.76 | 2.906% | 1.0766 | 1.0610 | -1.560pp |
+| main/fricp030 | 292.78 | 291.75 | 0.350% | 0.9116 | 0.9220 | +1.044pp |
+| holdout/normal | 327.25 | 333.13 | 1.797% | 1.0000 | 1.0000 | +0.000pp |
+| holdout/dens200 | 265.78 | 274.75 | 3.375% | 0.8122 | 0.8248 | +1.259pp |
+| holdout/fricn030 | 347.22 | 349.31 | 0.600% | 1.0610 | 1.0486 | -1.248pp |
+| holdout/fricp030 | 303.63 | 310.59 | 2.291% | 0.9278 | 0.9323 | +0.450pp |
+
+- 证据：`evidence/contact-identify-mac.json`（schema `oriera.contact_pd_identify/1`，
+  Darwin arm64，main+holdout 全量读数）+ `evidence/contact-platform-compare.json`
+  （schema `oriera.contact_platform_compare/1`）；
+- 守卫：`scripts/check_numbers.py §12`（mac 证据结构/12 项/双带/阈值 + 对照 9 项/阈值/
+  同源/逐项重算）；
+- CI：`pd-identify-linux` job 的 P2-⑫ 采集步骤后追加跨平台对照（Linux CI 新采 vs
+  macOS 落库 `evidence/contact-identify-mac.json`），上传 `contact-platform-compare`
+  artifact；仍 **report-only**：不设硬闸、不进 success、只锁 j0，j1–j3 不参与。
+
+复现（两平台各约 8 秒采集；纯标准库）：
+
+```bash
+# macOS arm64 重新采集（Linux 基线为 evidence/contact-identify.json）
+cargo build --release -p oriera-agent --example embodied_contact_collect \
+  --features rigid3d,cam,spec,urdf
+python3 scripts/identify_contact_pd.py --collect --work /tmp/contact-mac
+python3 scripts/identify_contact_pd.py --work /tmp/contact-mac \
+  --out evidence/contact-identify-mac.json --engine-commit <main-commit>
+python3 scripts/compare_contact_platforms.py \
+  evidence/contact-identify.json evidence/contact-identify-mac.json \
+  --baseline-label "Linux x86_64（落库）" --other-label "macOS arm64（本机）" \
+  --out evidence/contact-platform-compare.json
+python3 scripts/check_numbers.py   # §9 PD + §10 跨平台 + §11 接触轴 + §12 接触轴跨平台
+```
+
+### 7.7 本轮复跑命令（全部实测过）
 
 ```bash
 cd ~/Developer/oriera/engine

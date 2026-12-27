@@ -1018,6 +1018,12 @@ jobs:
             --out out/contact-identify-linux.json --engine-commit "$GITHUB_SHA"
           python3 scripts/identify_contact_pd.py --verify out/contact-identify-linux.json \
             --work out/contact-identify-linux
+      - name: Compare contact-axis against macOS arm64 evidence (P2-⑬, report-only parity)
+        run: |
+          python3 scripts/compare_contact_platforms.py \
+            out/contact-identify-linux.json evidence/contact-identify-mac.json \
+            --baseline-label "Linux x86_64（CI）" --other-label "macOS arm64（落库）" \
+            --out out/contact-platform-compare.json | tee contact-platform-compare.txt
       - name: Upload PD cross-platform evidence
         if: always()
         uses: actions/upload-artifact@v4
@@ -1039,6 +1045,15 @@ jobs:
             out/contact-identify-linux.json
             out/contact-identify-linux/main/normal/eval_report.json
             out/contact-identify-linux/holdout/normal/eval_report.json
+          if-no-files-found: warn
+      - name: Upload contact-axis cross-platform comparison
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: contact-platform-compare
+          path: |
+            out/contact-platform-compare.json
+            contact-platform-compare.txt
           if-no-files-found: warn
 
   # SSD-1 §6 的四道门（G-02/G-03/G-05/G-08）。本轮 **report-only** 上线：
