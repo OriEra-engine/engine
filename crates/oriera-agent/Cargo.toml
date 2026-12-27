@@ -153,6 +153,13 @@ path = "examples/embodied_sim_collect.rs"
 # 缺列时凡开 rigid3d 的腿构建 examples 即 E0433（PR #165 三红腿根因）。
 required-features = ["rigid3d", "spec", "urdf"]
 
+# P2-⑫ 接触轴专用开环接触激励采集器（TRAINING-PLAN §7.5，report-only）。
+# 与 embodied_sim_collect 分开，不改 P2-⑩/⑪ 源码锚点；所需 feature 与 collect 相同。
+[[example]]
+name = "embodied_contact_collect"
+path = "examples/embodied_contact_collect.rs"
+required-features = ["rigid3d", "spec", "urdf"]
+
 # M2: DLS 数值 IK 基线（PLAN-embodied-general §四 M2 / §9.1 P-11）——
 # 五预设 × course@v1 × 任务专属闸；同款理由必列 required-features
 # （引用 oriera_agent::{spec, ik, urdf}）。
