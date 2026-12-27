@@ -1,0 +1,994 @@
+{
+  "schema": "oriera.contact_pd_identify_det/1",
+  "method": "P2-⑭ 接触轴确定性采集器（embodied_contact_collect_det，协议与 P2-⑫ 相同：pick_place 前 5 相位 335 tick，之后夹爪保持闭合 + 目标上方开环正弦抖动 period 12 / amp 0.12 rad，tick≥335 取 holding==true 转移做 j0 OLS）：采集热路径的 sinf/cosf/atan2f/acosf/sqrtf 全部替换为 libm 0.2.16 纯 Rust 实现，消除 glibc libm 按 CPU 分派的 1 ulp 跨主机差异；每配置附原始 demo JSONL 字节级 manifest。",
+  "related": [
+    "evidence/contact-identify.json（P2-⑫ glibc 版 Linux 证据，保持冻结）",
+    "evidence/contact-platform-compare.json（P2-⑬ glibc 版 Linux vs macOS，9/9 pass）",
+    "evidence/contact-identify-ci.json + contact-host-variance-compare.json（P2-⑬ 同 arch 跨主机 FAIL 记录）"
+  ],
+  "engine": {
+    "version": "oriera-engine/0.13.0",
+    "commit": "8ea762258d36f8d61c8c32ff5f3d02cc5201a3ee",
+    "dirty": false,
+    "platform": "Linux x86_64",
+    "note": "commit 为测量时 HEAD；dirty=true 表示引擎/脚本/文档/CI/Cargo 含未提交更改（证据 JSON 写入本身不计）；实际测量源码以 source_tree_sha256/script_tree_sha256 为准",
+    "source_tree_sha256": "f2ca31e284059644f32eedbf2cff07d43d20e1bb2118b503d3cd4bfb1931576b",
+    "source_anchor_files": [
+      "crates/oriera-embodied/src/embodied_env/validity.rs",
+      "crates/oriera-embodied/src/embodied_env/env.rs",
+      "crates/oriera-embodied/src/embodied_env.rs",
+      "crates/oriera-agent/examples/embodied_sim_collect.rs",
+      "scripts/identify_pd.py"
+    ],
+    "script_tree_sha256": "125cbad291117d841b6138592a90c8e488c4dd6634a18360d9111644403436fa",
+    "script_anchor_files": [
+      "crates/oriera-agent/examples/embodied_contact_collect_det.rs",
+      "scripts/identify_contact_pd_det.py",
+      "scripts/identify_contact_pd.py",
+      "scripts/identify_pd.py"
+    ]
+  },
+  "determinism": {
+    "trig": "libm-0.2.16",
+    "functions": [
+      "sinf",
+      "cosf",
+      "atan2f",
+      "acosf",
+      "sqrtf"
+    ],
+    "collector": "crates/oriera-agent/examples/embodied_contact_collect_det.rs",
+    "note": "热路径 trig 固定为 libm 纯 Rust 实现；env 物理步进无 libm trig（仅 f32 四则/开方）"
+  },
+  "protocol": {
+    "task": "pick_place",
+    "spec": "crates/oriera-embodied/specs/official/tabletop-4dof-pick.json",
+    "spec_hash": "c90869dcf6a04875",
+    "spec_hash_expected": "c90869dcf6a04875",
+    "episodes": 12,
+    "seed0": {
+      "main": 1000,
+      "holdout": 2000
+    },
+    "gate": "report",
+    "collect_protocol": {
+      "id": "contact@v1-det",
+      "note": "接触轴确定性采集器复刻 course@v1 的 12 集种子带与退化重抽；不跑 success 闸门"
+    },
+    "excitation": {
+      "contact_excite": true,
+      "collector": "crates/oriera-agent/examples/embodied_contact_collect_det.rs",
+      "policy": "embodied_contact_collect_det：pick_place 前 5 相位 335 tick + 目标上方保持 + 开环正弦抖动（libm trig）",
+      "period_ticks": 12,
+      "amp_rad": 0.12,
+      "hold_start_skip_ticks": 335,
+      "holding_filter": "observation.state[18] > 0.5（holding == true）",
+      "deterministic_trig": "libm-0.2.16",
+      "parameter_selection": "与 P2-⑫ 相同（amp 0.12 在 main 选定，holdout 不参与调参）"
+    }
+  },
+  "criterion": {
+    "id": "j0_pd_contact_separation@v1",
+    "report_only": true,
+    "target": "j0（基座/肩关节）在 keep-grasp 开环接触激励（--contact-excite, period 12, amp 0.12, skip 335, holding 过滤）下的 a = kp/I_eff 相对标称比值；main(seed0 1000) 与 holdout(seed0 2000) 同阈值",
+    "thresholds": {
+      "dens200_ratio_max": 0.9,
+      "fricn030_ratio_min": 1.03,
+      "fricp030_ratio_max": 0.96,
+      "min_j0_r2": 0.88,
+      "min_holding_transitions": 2000
+    },
+    "checks": [
+      {
+        "id": "main_dens200_ratio_max",
+        "observed": 0.887295,
+        "expect": "<= 0.9",
+        "pass": true,
+        "detail": "density ×2.00（夹持中）→ j0 a 下降（等效惯量增大）",
+        "split": "main"
+      },
+      {
+        "id": "main_fricn030_ratio_min",
+        "observed": 1.10064,
+        "expect": ">= 1.03",
+        "pass": true,
+        "detail": "friction −0.30（夹持中）→ j0 a 上升（接触负载变轻）",
+        "split": "main"
+      },
+      {
+        "id": "main_fricp030_ratio_max",
+        "observed": 0.952439,
+        "expect": "<= 0.96",
+        "pass": true,
+        "detail": "friction +0.30（夹持中）→ j0 a 下降（接触阻尼/负载变重）",
+        "split": "main"
+      },
+      {
+        "id": "main_contact_ordering",
+        "observed": {
+          "fricn030": 1.1006,
+          "normal": 1.0,
+          "fricp030": 0.9524,
+          "dens200": 0.8873
+        },
+        "expect": "fricn030 > normal(1) > fricp030 > dens200",
+        "pass": true,
+        "detail": "三档接触扰动在 j0 上的方向与排序",
+        "split": "main"
+      },
+      {
+        "id": "main_j0_r2_min",
+        "observed": 0.926257,
+        "expect": ">= 0.88",
+        "pass": true,
+        "detail": "四档 j0 回归拟合优度下限（保持+抖动段，skip=335，holding 过滤）",
+        "split": "main"
+      },
+      {
+        "id": "main_holding_transitions_min",
+        "observed": 2545,
+        "expect": ">= 2000",
+        "pass": true,
+        "detail": "四档 holding 转移数下限（保证回归样本量）",
+        "split": "main"
+      },
+      {
+        "id": "holdout_dens200_ratio_max",
+        "observed": 0.830902,
+        "expect": "<= 0.9",
+        "pass": true,
+        "detail": "density ×2.00（夹持中）→ j0 a 下降（等效惯量增大）",
+        "split": "holdout"
+      },
+      {
+        "id": "holdout_fricn030_ratio_min",
+        "observed": 1.092341,
+        "expect": ">= 1.03",
+        "pass": true,
+        "detail": "friction −0.30（夹持中）→ j0 a 上升（接触负载变轻）",
+        "split": "holdout"
+      },
+      {
+        "id": "holdout_fricp030_ratio_max",
+        "observed": 0.957102,
+        "expect": "<= 0.96",
+        "pass": true,
+        "detail": "friction +0.30（夹持中）→ j0 a 下降（接触阻尼/负载变重）",
+        "split": "holdout"
+      },
+      {
+        "id": "holdout_contact_ordering",
+        "observed": {
+          "fricn030": 1.0923,
+          "normal": 1.0,
+          "fricp030": 0.9571,
+          "dens200": 0.8309
+        },
+        "expect": "fricn030 > normal(1) > fricp030 > dens200",
+        "pass": true,
+        "detail": "三档接触扰动在 j0 上的方向与排序",
+        "split": "holdout"
+      },
+      {
+        "id": "holdout_j0_r2_min",
+        "observed": 0.905175,
+        "expect": ">= 0.88",
+        "pass": true,
+        "detail": "四档 j0 回归拟合优度下限（保持+抖动段，skip=335，holding 过滤）",
+        "split": "holdout"
+      },
+      {
+        "id": "holdout_holding_transitions_min",
+        "observed": 2651,
+        "expect": ">= 2000",
+        "pass": true,
+        "detail": "四档 holding 转移数下限（保证回归样本量）",
+        "split": "holdout"
+      }
+    ],
+    "observed": {
+      "main": {
+        "j0_normal_a": 306.1552270615433,
+        "j0_normal_b": -21.385244321809868,
+        "j0_normal_r2": 0.9481725287532756,
+        "ratio_a": {
+          "dens200": 0.887295,
+          "fricn030": 1.10064,
+          "fricp030": 0.952439
+        },
+        "delta_pct": {
+          "dens200": -11.271,
+          "fricn030": 10.064,
+          "fricp030": -4.756
+        },
+        "j0_r2": {
+          "normal": 0.948173,
+          "dens200": 0.926257,
+          "fricn030": 0.970976,
+          "fricp030": 0.948655
+        },
+        "holding_transitions": {
+          "normal": 2729,
+          "dens200": 2593,
+          "fricn030": 2545,
+          "fricp030": 3120
+        },
+        "contributing_episodes": {
+          "normal": 10,
+          "dens200": 8,
+          "fricn030": 8,
+          "fricp030": 9
+        }
+      },
+      "holdout": {
+        "j0_normal_a": 321.17496622209006,
+        "j0_normal_b": -22.724957988054946,
+        "j0_normal_r2": 0.9716419231292379,
+        "ratio_a": {
+          "dens200": 0.830902,
+          "fricn030": 1.092341,
+          "fricp030": 0.957102
+        },
+        "delta_pct": {
+          "dens200": -16.91,
+          "fricn030": 9.234,
+          "fricp030": -4.29
+        },
+        "j0_r2": {
+          "normal": 0.971642,
+          "dens200": 0.905175,
+          "fricn030": 0.983461,
+          "fricp030": 0.938765
+        },
+        "holding_transitions": {
+          "normal": 3842,
+          "dens200": 3340,
+          "fricn030": 2651,
+          "fricp030": 3333
+        },
+        "contributing_episodes": {
+          "normal": 12,
+          "dens200": 10,
+          "fricn030": 11,
+          "fricp030": 10
+        }
+      }
+    },
+    "splits": {
+      "main": {
+        "verdict": "pass"
+      },
+      "holdout": {
+        "verdict": "pass"
+      }
+    },
+    "verdict": "pass"
+  },
+  "splits": {
+    "main": {
+      "seed0": 1000,
+      "role": "threshold selection / main（pilot 选 amp=0.12）",
+      "configs": {
+        "normal": {
+          "label": "标称",
+          "args": [],
+          "seed0": 1000,
+          "eval_report_seed0": 1000,
+          "episodes": 12,
+          "dt_real": 0.01666666753590107,
+          "dt_scale": 1.0,
+          "hold_start_skip_ticks": 335,
+          "holding_transitions": 2729,
+          "holding_transitions_per_episode": 227,
+          "contributing_episodes": 10,
+          "holding_transitions_per_episode_list": [
+            364,
+            0,
+            159,
+            364,
+            18,
+            364,
+            364,
+            4,
+            364,
+            0,
+            364,
+            364
+          ],
+          "samples_per_joint": 2729,
+          "joints": [
+            {
+              "joint": 0,
+              "solved": true,
+              "a": 306.1552270615433,
+              "b": -21.385244321809868,
+              "intercept": 6.443342436725409,
+              "r2": 0.9481725287532756,
+              "samples": 2729
+            },
+            {
+              "joint": 1,
+              "solved": true,
+              "a": 210.87697937690908,
+              "b": -13.307430011831128,
+              "intercept": 0.2520637750842805,
+              "r2": 0.898033630342268,
+              "samples": 2729
+            },
+            {
+              "joint": 2,
+              "solved": true,
+              "a": 372.2552481993756,
+              "b": -44.340410656031885,
+              "intercept": 1.941542325186143,
+              "r2": 0.872938206983042,
+              "samples": 2729
+            },
+            {
+              "joint": 3,
+              "solved": true,
+              "a": 579.6732695850374,
+              "b": -44.80879933853772,
+              "intercept": -0.41566594762226766,
+              "r2": 0.9951945938287656,
+              "samples": 2729
+            }
+          ],
+          "episode_spread": {
+            "j0_a_std": 50.497306241288285,
+            "j0_b_std": 4.880179633282835
+          },
+          "eval_report": {
+            "success_rate": 0.0,
+            "success_once_rate": 0.0,
+            "note": "接触协议不追逐 success（--gate report）；success_rate 仅随包记录，不入判据"
+          },
+          "deterministic_trig": "libm-0.2.16",
+          "episode_manifest_sha256": "0f646b7b35e6f80ee4753cef3b1ce72314650a8858a80383b6766846424d2b1f"
+        },
+        "dens200": {
+          "label": "density ×2.00",
+          "args": [
+            "--density-scale",
+            "2.00"
+          ],
+          "seed0": 1000,
+          "eval_report_seed0": 1000,
+          "episodes": 12,
+          "dt_real": 0.01666666753590107,
+          "dt_scale": 1.0,
+          "hold_start_skip_ticks": 335,
+          "holding_transitions": 2593,
+          "holding_transitions_per_episode": 216,
+          "contributing_episodes": 8,
+          "holding_transitions_per_episode_list": [
+            364,
+            0,
+            364,
+            364,
+            0,
+            0,
+            364,
+            0,
+            364,
+            45,
+            364,
+            364
+          ],
+          "samples_per_joint": 2593,
+          "joints": [
+            {
+              "joint": 0,
+              "solved": true,
+              "a": 271.6498556308476,
+              "b": -18.61899754282142,
+              "intercept": 8.152241691029435,
+              "r2": 0.9262573917981006,
+              "samples": 2593
+            },
+            {
+              "joint": 1,
+              "solved": true,
+              "a": 151.59897936386358,
+              "b": -8.713127205914997,
+              "intercept": 6.97883594237929,
+              "r2": 0.8077106569830793,
+              "samples": 2593
+            },
+            {
+              "joint": 2,
+              "solved": true,
+              "a": 294.1347498020436,
+              "b": -42.66207750435903,
+              "intercept": 9.65882418081627,
+              "r2": 0.7577587420200548,
+              "samples": 2593
+            },
+            {
+              "joint": 3,
+              "solved": true,
+              "a": 536.3045142747226,
+              "b": -42.74963609243301,
+              "intercept": -0.737228348015518,
+              "r2": 0.9863436465582214,
+              "samples": 2593
+            }
+          ],
+          "ratio_a_vs_normal": [
+            0.8872945212731597,
+            0.7188977185267079,
+            0.7901426540654395,
+            0.9251841380552867
+          ],
+          "ratio_b_vs_normal": [
+            1.1293530593974686,
+            1.345243431814521,
+            1.0378510962537633,
+            1.045954439228496
+          ],
+          "episode_spread": {
+            "j0_a_std": 56.035588337705924,
+            "j0_b_std": 5.72955179492581
+          },
+          "eval_report": {
+            "success_rate": 0.0,
+            "success_once_rate": 0.0,
+            "note": "接触协议不追逐 success（--gate report）；success_rate 仅随包记录，不入判据"
+          },
+          "deterministic_trig": "libm-0.2.16",
+          "episode_manifest_sha256": "4b9c682e1b622def2f3a86354a1df43dce49fbb96b98e586b53ceabe584cc4b0"
+        },
+        "fricn030": {
+          "label": "friction −0.30",
+          "args": [
+            "--friction-delta",
+            "-0.30"
+          ],
+          "seed0": 1000,
+          "eval_report_seed0": 1000,
+          "episodes": 12,
+          "dt_real": 0.01666666753590107,
+          "dt_scale": 1.0,
+          "hold_start_skip_ticks": 335,
+          "holding_transitions": 2545,
+          "holding_transitions_per_episode": 212,
+          "contributing_episodes": 8,
+          "holding_transitions_per_episode_list": [
+            364,
+            0,
+            124,
+            237,
+            0,
+            364,
+            364,
+            0,
+            364,
+            0,
+            364,
+            364
+          ],
+          "samples_per_joint": 2545,
+          "joints": [
+            {
+              "joint": 0,
+              "solved": true,
+              "a": 336.9666036317322,
+              "b": -23.64874385496631,
+              "intercept": 4.596792612360952,
+              "r2": 0.9709764375434631,
+              "samples": 2545
+            },
+            {
+              "joint": 1,
+              "solved": true,
+              "a": 228.868746233783,
+              "b": -13.921409080838247,
+              "intercept": -2.0228274152051338,
+              "r2": 0.9170649685636911,
+              "samples": 2545
+            },
+            {
+              "joint": 2,
+              "solved": true,
+              "a": 394.11277709406625,
+              "b": -44.75688817876214,
+              "intercept": -0.33819309630286587,
+              "r2": 0.9065705312050112,
+              "samples": 2545
+            },
+            {
+              "joint": 3,
+              "solved": true,
+              "a": 591.8209060359239,
+              "b": -44.99294111573599,
+              "intercept": -0.7446176563538197,
+              "r2": 0.9955964386533165,
+              "samples": 2545
+            }
+          ],
+          "ratio_a_vs_normal": [
+            1.1006397207910326,
+            1.085318781168221,
+            1.0587165097078335,
+            1.0209560058885974
+          ],
+          "ratio_b_vs_normal": [
+            0.8941560124778187,
+            0.953861935139899,
+            0.9906072696087311,
+            0.9958904996358628
+          ],
+          "episode_spread": {
+            "j0_a_std": 38.76532329699971,
+            "j0_b_std": 3.6325379032963423
+          },
+          "eval_report": {
+            "success_rate": 0.0,
+            "success_once_rate": 0.0,
+            "note": "接触协议不追逐 success（--gate report）；success_rate 仅随包记录，不入判据"
+          },
+          "deterministic_trig": "libm-0.2.16",
+          "episode_manifest_sha256": "2f65168358791140ff6d364d4a6b324e4f1e8c066dd66e9a060ad85f7da0a3e9"
+        },
+        "fricp030": {
+          "label": "friction +0.30",
+          "args": [
+            "--friction-delta",
+            "+0.30"
+          ],
+          "seed0": 1000,
+          "eval_report_seed0": 1000,
+          "episodes": 12,
+          "dt_real": 0.01666666753590107,
+          "dt_scale": 1.0,
+          "hold_start_skip_ticks": 335,
+          "holding_transitions": 3120,
+          "holding_transitions_per_episode": 260,
+          "contributing_episodes": 9,
+          "holding_transitions_per_episode_list": [
+            364,
+            0,
+            208,
+            364,
+            0,
+            0,
+            364,
+            364,
+            364,
+            364,
+            364,
+            364
+          ],
+          "samples_per_joint": 3120,
+          "joints": [
+            {
+              "joint": 0,
+              "solved": true,
+              "a": 291.59404014327623,
+              "b": -19.983660883882614,
+              "intercept": 7.767801963129134,
+              "r2": 0.9486550872058632,
+              "samples": 3120
+            },
+            {
+              "joint": 1,
+              "solved": true,
+              "a": 206.61567681401652,
+              "b": -11.472970946091836,
+              "intercept": 2.6796729953342555,
+              "r2": 0.9065667943333897,
+              "samples": 3120
+            },
+            {
+              "joint": 2,
+              "solved": true,
+              "a": 337.36672440673567,
+              "b": -42.38850254426197,
+              "intercept": 4.319714054804866,
+              "r2": 0.8789370534274885,
+              "samples": 3120
+            },
+            {
+              "joint": 3,
+              "solved": true,
+              "a": 565.4858833415286,
+              "b": -44.235056538360205,
+              "intercept": -0.37511138074152395,
+              "r2": 0.9873396589576535,
+              "samples": 3120
+            }
+          ],
+          "ratio_a_vs_normal": [
+            0.9524385487126111,
+            0.9797924715372741,
+            0.9062779532017395,
+            0.9755252018888764
+          ],
+          "ratio_b_vs_normal": [
+            1.065539743985896,
+            1.1378522422517605,
+            1.044020975062945,
+            1.012804244002228
+          ],
+          "episode_spread": {
+            "j0_a_std": 51.494658853202765,
+            "j0_b_std": 4.360193752885605
+          },
+          "eval_report": {
+            "success_rate": 0.0,
+            "success_once_rate": 0.0,
+            "note": "接触协议不追逐 success（--gate report）；success_rate 仅随包记录，不入判据"
+          },
+          "deterministic_trig": "libm-0.2.16",
+          "episode_manifest_sha256": "0d9e3042fa271aea183206df8e74e1d520762242764abbdcc9a909b8c659aa6b"
+        }
+      }
+    },
+    "holdout": {
+      "seed0": 2000,
+      "role": "one-shot validation（同阈值复核，不参与调参）",
+      "configs": {
+        "normal": {
+          "label": "标称",
+          "args": [],
+          "seed0": 2000,
+          "eval_report_seed0": 2000,
+          "episodes": 12,
+          "dt_real": 0.01666666753590107,
+          "dt_scale": 1.0,
+          "hold_start_skip_ticks": 335,
+          "holding_transitions": 3842,
+          "holding_transitions_per_episode": 320,
+          "contributing_episodes": 12,
+          "holding_transitions_per_episode_list": [
+            364,
+            364,
+            364,
+            364,
+            226,
+            364,
+            249,
+            364,
+            364,
+            144,
+            311,
+            364
+          ],
+          "samples_per_joint": 3842,
+          "joints": [
+            {
+              "joint": 0,
+              "solved": true,
+              "a": 321.17496622209006,
+              "b": -22.724957988054946,
+              "intercept": 4.2951393212754185,
+              "r2": 0.9716419231292379,
+              "samples": 3842
+            },
+            {
+              "joint": 1,
+              "solved": true,
+              "a": 239.9811173734997,
+              "b": -14.545095811340623,
+              "intercept": -4.810804497783611,
+              "r2": 0.9354373739047052,
+              "samples": 3842
+            },
+            {
+              "joint": 2,
+              "solved": true,
+              "a": 401.2726737649539,
+              "b": -45.48157841478876,
+              "intercept": -1.8179326821922352,
+              "r2": 0.9139935045671744,
+              "samples": 3842
+            },
+            {
+              "joint": 3,
+              "solved": true,
+              "a": 606.5236102159263,
+              "b": -46.47944700823852,
+              "intercept": 0.16753777295829417,
+              "r2": 0.996357545851871,
+              "samples": 3842
+            }
+          ],
+          "episode_spread": {
+            "j0_a_std": 44.91928396461558,
+            "j0_b_std": 3.6192555844113055
+          },
+          "eval_report": {
+            "success_rate": 0.0,
+            "success_once_rate": 0.0,
+            "note": "接触协议不追逐 success（--gate report）；success_rate 仅随包记录，不入判据"
+          },
+          "deterministic_trig": "libm-0.2.16",
+          "episode_manifest_sha256": "4060d9c995b1fac9093726955dd83b08ca88003a95b4c58ee7a155e0a443a3b3"
+        },
+        "dens200": {
+          "label": "density ×2.00",
+          "args": [
+            "--density-scale",
+            "2.00"
+          ],
+          "seed0": 2000,
+          "eval_report_seed0": 2000,
+          "episodes": 12,
+          "dt_real": 0.01666666753590107,
+          "dt_scale": 1.0,
+          "hold_start_skip_ticks": 335,
+          "holding_transitions": 3340,
+          "holding_transitions_per_episode": 278,
+          "contributing_episodes": 10,
+          "holding_transitions_per_episode_list": [
+            364,
+            364,
+            364,
+            317,
+            364,
+            364,
+            111,
+            0,
+            364,
+            0,
+            364,
+            364
+          ],
+          "samples_per_joint": 3340,
+          "joints": [
+            {
+              "joint": 0,
+              "solved": true,
+              "a": 266.86491480998336,
+              "b": -18.687513893432858,
+              "intercept": 6.061187728981057,
+              "r2": 0.905175198051721,
+              "samples": 3340
+            },
+            {
+              "joint": 1,
+              "solved": true,
+              "a": 142.75011599080793,
+              "b": -8.973124303629158,
+              "intercept": 4.868829553483922,
+              "r2": 0.6959271301429838,
+              "samples": 3340
+            },
+            {
+              "joint": 2,
+              "solved": true,
+              "a": 195.70203524263007,
+              "b": -28.57383829719233,
+              "intercept": 5.641740263401274,
+              "r2": 0.49856286752518186,
+              "samples": 3340
+            },
+            {
+              "joint": 3,
+              "solved": true,
+              "a": 555.274633309594,
+              "b": -44.461608313894075,
+              "intercept": 0.34876956071561277,
+              "r2": 0.9809815024809982,
+              "samples": 3340
+            }
+          ],
+          "ratio_a_vs_normal": [
+            0.8309019782863409,
+            0.5948389504689061,
+            0.4877033698967074,
+            0.9155037396020127
+          ],
+          "ratio_b_vs_normal": [
+            1.1776656351463581,
+            1.3830824891072269,
+            1.3717491940011193,
+            1.0434135693134814
+          ],
+          "episode_spread": {
+            "j0_a_std": 57.607176544395166,
+            "j0_b_std": 4.425224106345406
+          },
+          "eval_report": {
+            "success_rate": 0.0,
+            "success_once_rate": 0.0,
+            "note": "接触协议不追逐 success（--gate report）；success_rate 仅随包记录，不入判据"
+          },
+          "deterministic_trig": "libm-0.2.16",
+          "episode_manifest_sha256": "513524c952f1167f8da61761c6972df7513ae42554639c183e675cc22fba987a"
+        },
+        "fricn030": {
+          "label": "friction −0.30",
+          "args": [
+            "--friction-delta",
+            "-0.30"
+          ],
+          "seed0": 2000,
+          "eval_report_seed0": 2000,
+          "episodes": 12,
+          "dt_real": 0.01666666753590107,
+          "dt_scale": 1.0,
+          "hold_start_skip_ticks": 335,
+          "holding_transitions": 2651,
+          "holding_transitions_per_episode": 220,
+          "contributing_episodes": 11,
+          "holding_transitions_per_episode_list": [
+            364,
+            0,
+            364,
+            41,
+            84,
+            364,
+            76,
+            109,
+            364,
+            157,
+            364,
+            364
+          ],
+          "samples_per_joint": 2651,
+          "joints": [
+            {
+              "joint": 0,
+              "solved": true,
+              "a": 350.83260156753016,
+              "b": -25.063071513282654,
+              "intercept": 2.6148251542950245,
+              "r2": 0.9834612087704526,
+              "samples": 2651
+            },
+            {
+              "joint": 1,
+              "solved": true,
+              "a": 248.80130317032365,
+              "b": -15.160211104486956,
+              "intercept": -5.609563701844889,
+              "r2": 0.9429052262325127,
+              "samples": 2651
+            },
+            {
+              "joint": 2,
+              "solved": true,
+              "a": 404.4959243895906,
+              "b": -44.22034610379295,
+              "intercept": -2.800105059064792,
+              "r2": 0.9351250377796826,
+              "samples": 2651
+            },
+            {
+              "joint": 3,
+              "solved": true,
+              "a": 599.4571992255808,
+              "b": -45.759722658816706,
+              "intercept": -0.10888479153326698,
+              "r2": 0.9969930008682657,
+              "samples": 2651
+            }
+          ],
+          "ratio_a_vs_normal": [
+            1.0923410553888937,
+            1.036753665844036,
+            1.0080325694605476,
+            0.9883493224809009
+          ],
+          "ratio_b_vs_normal": [
+            0.8971125259524482,
+            0.957709780593763,
+            1.0277306187461979,
+            1.0154847872715491
+          ],
+          "episode_spread": {
+            "j0_a_std": 31.02230901320456,
+            "j0_b_std": 2.7270649112916403
+          },
+          "eval_report": {
+            "success_rate": 0.0,
+            "success_once_rate": 0.0,
+            "note": "接触协议不追逐 success（--gate report）；success_rate 仅随包记录，不入判据"
+          },
+          "deterministic_trig": "libm-0.2.16",
+          "episode_manifest_sha256": "21128001f70cbffe2f5a9bf3939658c336ed741cb052dc83899e31ca28f3243d"
+        },
+        "fricp030": {
+          "label": "friction +0.30",
+          "args": [
+            "--friction-delta",
+            "+0.30"
+          ],
+          "seed0": 2000,
+          "eval_report_seed0": 2000,
+          "episodes": 12,
+          "dt_real": 0.01666666753590107,
+          "dt_scale": 1.0,
+          "hold_start_skip_ticks": 335,
+          "holding_transitions": 3333,
+          "holding_transitions_per_episode": 277,
+          "contributing_episodes": 10,
+          "holding_transitions_per_episode_list": [
+            364,
+            0,
+            364,
+            364,
+            306,
+            364,
+            173,
+            0,
+            364,
+            306,
+            364,
+            364
+          ],
+          "samples_per_joint": 3333,
+          "joints": [
+            {
+              "joint": 0,
+              "solved": true,
+              "a": 307.3972250656246,
+              "b": -21.857867437910592,
+              "intercept": 5.5658378915961295,
+              "r2": 0.9387649207071757,
+              "samples": 3333
+            },
+            {
+              "joint": 1,
+              "solved": true,
+              "a": 222.67855289021705,
+              "b": -13.281719050969386,
+              "intercept": -1.7007885680005994,
+              "r2": 0.8901976089163471,
+              "samples": 3333
+            },
+            {
+              "joint": 2,
+              "solved": true,
+              "a": 342.57997547590037,
+              "b": -40.83938553817408,
+              "intercept": 1.106827436178414,
+              "r2": 0.8285481340864426,
+              "samples": 3333
+            },
+            {
+              "joint": 3,
+              "solved": true,
+              "a": 595.7469720136814,
+              "b": -46.34849880781622,
+              "intercept": 0.6958366767433142,
+              "r2": 0.9906722361206455,
+              "samples": 3333
+            }
+          ],
+          "ratio_a_vs_normal": [
+            0.9571020701939196,
+            0.9279003086882314,
+            0.8537336277141243,
+            0.982232120859387
+          ],
+          "ratio_b_vs_normal": [
+            1.0381558703254865,
+            1.0868592944837254,
+            1.1020675411543155,
+            1.0028173355934955
+          ],
+          "episode_spread": {
+            "j0_a_std": 50.09914129938663,
+            "j0_b_std": 4.508890222158689
+          },
+          "eval_report": {
+            "success_rate": 0.0,
+            "success_once_rate": 0.0,
+            "note": "接触协议不追逐 success（--gate report）；success_rate 仅随包记录，不入判据"
+          },
+          "deterministic_trig": "libm-0.2.16",
+          "episode_manifest_sha256": "3eb44192d2da0a8afc2efa56dd4d5fe5dcff8d1b110feaff0656de94b3dbeb21"
+        }
+      }
+    }
+  },
+  "reproduce": {
+    "collect": "python3 scripts/identify_contact_pd_det.py --collect --work /tmp/contact-det",
+    "build": "python3 scripts/identify_contact_pd_det.py --work /tmp/contact-det --out evidence/contact-identify-det-vm.json",
+    "verify": "python3 scripts/identify_contact_pd_det.py --verify evidence/contact-identify-det-vm.json --work /tmp/contact-det",
+    "binary": "target/release/examples/embodied_contact_collect_det",
+    "note": "证据不依赖训练环境；只需 Python 标准库 + 已构建的 embodied_contact_collect_det"
+  }
+}
