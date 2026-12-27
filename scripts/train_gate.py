@@ -603,7 +603,7 @@ def write_certificate(out_dir: Path, gate: dict) -> None:
     lines.append("- **专家数据**：脚本专家 DLS-IK 在 500 集里成功 472 集（94.4%）；失败集为 700 步发散轨迹，不进入 BC 训练。")
     lines.append("- **数值底座**：ONNX Runtime 钉 1.24.1（`ort` 2.0.0-rc.15 `load-dynamic` + api-24）；torch↔ORT 对账 max_abs = {}。".format(
         gate["training"]["onnx_parity_max_abs"]))
-    lines.append("- **跨平台复核**：同平台双跑逐位一致；不同 OS/CPU 的 ONNX Runtime f32 内核可致边界 seed 翻转——2026-12-27 GitHub Actions Linux x86_64 复跑 seed 66541 成功（12/12），macOS arm64 落库 11/12。CI `--verify` 校验重跑确定性 + 固定 12 seed ≥ 8/12 + spec/protocol/模型 sha，跨平台差异如实列出不伪装逐位相同。")
+    lines.append("- **跨平台复核**：同平台双跑逐位一致；不同 OS/CPU 的 ONNX Runtime f32 内核不同，闭环轨迹会分叉——2026-12-27 GitHub Actions Linux x86_64 复跑 12/12（3,551 transitions），macOS arm64 落库 11/12（3,978 transitions）：成功率差 1 集（seed 66541 在 Linux 成功），且 12 集的 steps / reward_sum / fingerprint 均有跨平台浮点差异。CI `--verify` 校验重跑确定性 + 固定 12 seed ≥ 8/12 + spec/protocol/模型 sha，不把跨平台差异伪装成逐位相同。")
     lines.append("- 结果由 `scripts/train_gate.py` 自动生成；`results/training-gate/pick_place_bc_v1/` 随代码提交进仓，CI `training-gate` job 常驻 `--verify`。")
     lines.append("")
     (out_dir / "CERTIFICATES.md").write_text("\n".join(lines), encoding="utf-8")

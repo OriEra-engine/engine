@@ -45,7 +45,7 @@
 3. **CLI**：`embodied_sim_collect` 确定性采集（默认 12 集，每集带逐位指纹回执），直出 LeRobotDataset v2.1 / v3.0 + npz，见 [docs/EMBODIED-PIPELINES.md](docs/EMBODIED-PIPELINES.md)；
 4. **Python**：Gymnasium 桥接 stable-baselines3 / lerobot-train。
 
-**训练闭环（P2-⑨）**：`oriera-infer` 的 `onnx` feature 提供 ONNX Runtime 真执行器（默认关闭）；BC 小模型（`obs21 + step/700` 22→5）训练→导出 ONNX→`course@v1` 固定 12 seed 评测→回归闸门一条命令复跑：`python scripts/train_gate.py --run out/bc500`。已落库实测：`pick_place@v1 · course@v1 · 12 集（1000, 66538..66548）· 金标 spec c90869dc · release · BC-ONNX 22→5 = 11/12（91.7%）`，与脚本 dls-ik 基线 11/12 持平（同平台双跑逐位一致；Linux x86_64 CI 复跑 12/12，跨平台边界 seed 66541 翻转，按统计口径仍过闸门）；证书见 [results/training-gate/pick_place_bc_v1/CERTIFICATES.md](results/training-gate/pick_place_bc_v1/CERTIFICATES.md)（产物随 P2-⑨ 提交落库），训练口径见 [docs/TRAINING-PLAN.md](docs/TRAINING-PLAN.md)。
+**训练闭环（P2-⑨）**：`oriera-infer` 的 `onnx` feature 提供 ONNX Runtime 真执行器（默认关闭）；BC 小模型（`obs21 + step/700` 22→5）训练→导出 ONNX→`course@v1` 固定 12 seed 评测→回归闸门一条命令复跑：`python scripts/train_gate.py --run out/bc500`。已落库实测：`pick_place@v1 · course@v1 · 12 集（1000, 66538..66548）· 金标 spec c90869dc · release · BC-ONNX 22→5 = 11/12（91.7%）`，与脚本 dls-ik 基线 11/12 持平（同平台双跑逐位一致；跨平台只承诺统计口径：Linux x86_64 CI 复跑 12/12 / 3,551 transitions，与 macOS arm64 落库 11/12 / 3,978 transitions 成功率差 1 集，12 集轨迹字段有跨平台浮点差异，仍过闸门）；证书见 [results/training-gate/pick_place_bc_v1/CERTIFICATES.md](results/training-gate/pick_place_bc_v1/CERTIFICATES.md)（产物随 P2-⑨ 提交落库），训练口径见 [docs/TRAINING-PLAN.md](docs/TRAINING-PLAN.md)。
 
 本地 10 秒看臂动（任意终端，仓库根目录）：`python -m http.server 8124 -d examples` → 浏览器打开 http://localhost:8124/15-embodied-sim/ ；从跑基线到交报告的全程走查见 [docs/LAB-GUIDE.md](docs/LAB-GUIDE.md)。
 
