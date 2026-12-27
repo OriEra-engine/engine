@@ -14,6 +14,7 @@
 | LeRobotDataset v2.1 / v3.0 导出 | ✅ 实装 | `crates/oriera-embodied/src/lerobot` · `scripts/jsonl_to_lerobot_v21.py` | 导出链已跑通；**纯 Python 校验需 pyarrow**，干净环境见 `docs/EPISODE-DELIVERY.md` |
 | Gymnasium 桥（SB3 / lerobot-train） | ✅ 实装 | `scripts/oriera_gym.py` · `crates/oriera-agent`（PyO3 `oriera_sim`） | 可用；`oriera-sim` **尚未发布 PyPI**，只能源码装 |
 | 危化垂直切片：加氯间泄漏处置（场景 1–3） | ✅ 实装（垂直切片） | `examples/18-hazard-valve`（`data/scene2` `scene3`）· 场景 3 可交付包：`docs/CHLORINE-ROOM-PARAMS.md` / `CHLORINE-ROOM-TRAINING.md` / `results/chlorine-room/`（`scripts/chlorine_ledger.py`、`chlorine_deliverable.py`） | 一阶简化模型（四判据连续保持 2 s），**非 CFD**；场景 1–3 已上线，含结果时间轴回放；场景 3 含参数溯源表、培训考核指标、可复核账本 + 双证书、离线四结局回放单文件 |
+| 溯元架构切片（因果账本 / WSG / PCC 三道门 / 反事实 / NCL 一级对照） | ✅ 实装（垂直切片） | `crates/oriera-embodied/src/causal_ledger.rs` · `examples/chlorine_causal_ledger.rs` · `scripts/chlorine_causal_ledger.py` · `results/causal-ledger/chlorine-room/` · `docs/CAUSAL-LEDGER.md` | 只落在加氯间 `chlorine-room@1` 一条纵线：`oriera.causal-ledger/1` 逐帧链 + 事件链、`oriera.wsg/1` 每帧派生快照、PCC 三道门全 PASS、反事实 `do(a_abort)`/`do(a_proceed)` 12+12/12 翻转；NCL 只做 N0/N2/N3（N1/N4 未做），四指标只操作化 PVR 与模拟步数 |
 | 训练脚本（BC / 残差 / PPO / 探针） | ✅ 实装 | `scripts/train_tiny_models.py` · `train_residual_probe.py` · `train_ppo.py` | 离线训练可跑；**训完回灌固定 12 seed 评测的闭环未建**（📋） |
 | 训练→gym→成功率闸门 回灌闭环 | 📋 规划 | 证据：`docs/TRAINING-PLAN.md` 待办 | 不可当作已有 |
 | 预编译采集 CLI（三平台免 Rust 工具链分发） | 📋 规划 | `.github/workflows/release.yml` 的 `build-collect` 腿（macOS 本机已验收 collect→verify 16/16） | 三平台产物待 CI 首发（v* tag 或 workflow_dispatch 预演） |

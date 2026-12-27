@@ -31,6 +31,7 @@
 //!
 //! [`oriera-wasm`]: https://docs.rs/oriera-wasm
 
+pub mod causal_ledger;
 pub mod chlorine_room;
 #[cfg(feature = "rigid3d")]
 pub mod embodied_env;

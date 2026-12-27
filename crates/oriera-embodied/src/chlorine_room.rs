@@ -804,6 +804,106 @@ impl ChlorineScene {
     }
 }
 
+/// 状态层快照（WSG 的 G/P/I 层）：全精度冻结一帧的内部状态 + 生效的种子化配置。
+/// 与 `row_json()`（观测层 E 层，三位小数）分开：`row` 是给人/页面看的观测，
+/// `CrState` 是给因果账本的哈希链与三道 validity 门（PCC）用的真值。
+#[derive(Debug, Clone)]
+pub struct CrState {
+    pub tick: u64,
+    pub t: f64,
+    pub phase: &'static str,
+    pub step: usize,
+    pub arm: [f64; 2],
+    pub inside: bool,
+    pub main_deg: f64,
+    pub yoke_on: bool,
+    pub leak_kind: &'static str,
+    pub q_mg_s: f64,
+    pub blow_started: bool,
+    pub gasket_bad: bool,
+    pub leak_seen: bool,
+    pub seized: bool,
+    pub reported: bool,
+    pub abs_on: bool,
+    pub abs_manual: bool,
+    pub conc_mg: [f64; 3],
+    pub peak_ppm: [f64; 3],
+    pub alarm: u8,
+    pub dose: f64,
+    pub out_ppm: f64,
+    pub outcome: &'static str,
+    pub done_tick: Option<u64>,
+    pub failed_tick: Option<u64>,
+    pub hold: u64,
+    pub leak_total_kg: f64,
+    pub policy: &'static str,
+    pub force: Option<&'static str>,
+    pub cfg_q_gasket: f64,
+    pub cfg_q_blow: f64,
+    pub cfg_k_lm: f64,
+    pub cfg_k_mh: f64,
+    pub cfg_abs_lambda: f64,
+    pub cfg_lambda_vent: f64,
+    pub cfg_layer_v: [f64; 3],
+    pub cfg_room_v: f64,
+    pub cfg_out_ratio: f64,
+    pub cfg_dose_limit: f64,
+}
+
+impl ChlorineScene {
+    /// 冻结当前帧状态（读不扰动仿真；`row_json()` 仍是观测层原文）。
+    pub fn state(&self) -> CrState {
+        let leak_kind = if self.leak <= 1e-9 {
+            "none"
+        } else if self.blow_started {
+            "blow"
+        } else {
+            "gasket"
+        };
+        CrState {
+            tick: self.tick,
+            t: self.tick as f64 * DT,
+            phase: self.phase.name(),
+            step: step_of(self.phase),
+            arm: self.arm,
+            inside: self.inside,
+            main_deg: self.main_deg,
+            yoke_on: self.yoke_on,
+            leak_kind,
+            q_mg_s: self.leak,
+            blow_started: self.blow_started,
+            gasket_bad: self.gasket_bad,
+            leak_seen: self.leak_seen,
+            seized: self.seized,
+            reported: self.reported,
+            abs_on: self.abs_on,
+            abs_manual: self.abs_manual,
+            conc_mg: self.conc,
+            peak_ppm: self.peak,
+            alarm: self.alarm(),
+            dose: self.dose,
+            out_ppm: self.out_ppm,
+            outcome: self.outcome_str(),
+            done_tick: self.done_tick,
+            failed_tick: self.failed_tick,
+            hold: self.hold,
+            leak_total_kg: self.leak_total_kg,
+            policy: self.policy().name(),
+            force: self.force.map(|f| f.name()),
+            cfg_q_gasket: self.cfg.q_gasket,
+            cfg_q_blow: self.cfg.q_blow,
+            cfg_k_lm: self.cfg.k_lm,
+            cfg_k_mh: self.cfg.k_mh,
+            cfg_abs_lambda: self.cfg.abs_lambda,
+            cfg_lambda_vent: self.cfg.lambda_vent,
+            cfg_layer_v: self.cfg.layer_v,
+            cfg_room_v: self.cfg.room_v,
+            cfg_out_ratio: self.cfg.out_ratio,
+            cfg_dose_limit: self.cfg.dose_limit,
+        }
+    }
+}
+
 fn json_str(s: &str) -> String {
     let mut out = String::with_capacity(s.len() + 2);
     out.push('"');

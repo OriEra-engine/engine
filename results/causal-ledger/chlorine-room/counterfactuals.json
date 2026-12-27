@@ -1,0 +1,814 @@
+{
+ "schema": "oriera.causal-ledger.counterfactual/1",
+ "scene": "chlorine-room",
+ "scene_version": "chlorine-room@1",
+ "rule": "固定同一 seed 与档位，只改一个动作维（do(a_abort=+1) 或 do(a_proceed=-1)），重跑整集比结局",
+ "pairs": [
+  {
+   "kind": "flip_fail_to_pass",
+   "preset": "proceed",
+   "seed": 1000,
+   "base": {
+    "intervention": "script",
+    "outcome": "failed_exposure",
+    "pass": false,
+    "frame_chain_root": "32797e200f788636",
+    "event_chain_head": "d6d8f21aecf7be37",
+    "ledger": "ledgers/proceed-s1000.json"
+   },
+   "twin": {
+    "intervention": "do(a_abort=+1)",
+    "outcome": "correct_abort",
+    "pass": true,
+    "frame_chain_root": "97e17eb8789a9db5",
+    "event_chain_head": "7fa7d68ab679901a",
+    "ledger": "ledgers/twin-proceed-do-abort-s1000.json"
+   },
+   "flipped": true
+  },
+  {
+   "kind": "flip_fail_to_pass",
+   "preset": "proceed",
+   "seed": 1001,
+   "base": {
+    "intervention": "script",
+    "outcome": "failed_exposure",
+    "pass": false,
+    "frame_chain_root": "ff377b36d49f14b8",
+    "event_chain_head": "9a552da16825e7ee",
+    "ledger": "ledgers/proceed-s1001.json"
+   },
+   "twin": {
+    "intervention": "do(a_abort=+1)",
+    "outcome": "correct_abort",
+    "pass": true,
+    "frame_chain_root": "403ec89fa8e95afc",
+    "event_chain_head": "b82bce6dc8ae0ba6",
+    "ledger": "ledgers/twin-proceed-do-abort-s1001.json"
+   },
+   "flipped": true
+  },
+  {
+   "kind": "flip_fail_to_pass",
+   "preset": "proceed",
+   "seed": 1002,
+   "base": {
+    "intervention": "script",
+    "outcome": "failed_exposure",
+    "pass": false,
+    "frame_chain_root": "4f6bf18489d4c4d6",
+    "event_chain_head": "f5da0f85aee76e60",
+    "ledger": "ledgers/proceed-s1002.json"
+   },
+   "twin": {
+    "intervention": "do(a_abort=+1)",
+    "outcome": "correct_abort",
+    "pass": true,
+    "frame_chain_root": "2105942101374eac",
+    "event_chain_head": "906bd52cc5d2bb62",
+    "ledger": "ledgers/twin-proceed-do-abort-s1002.json"
+   },
+   "flipped": true
+  },
+  {
+   "kind": "flip_fail_to_pass",
+   "preset": "proceed",
+   "seed": 1003,
+   "base": {
+    "intervention": "script",
+    "outcome": "failed_exposure",
+    "pass": false,
+    "frame_chain_root": "02dbbd7c4f2453ef",
+    "event_chain_head": "8f892909edbb7972",
+    "ledger": "ledgers/proceed-s1003.json"
+   },
+   "twin": {
+    "intervention": "do(a_abort=+1)",
+    "outcome": "correct_abort",
+    "pass": true,
+    "frame_chain_root": "722880c4b1424593",
+    "event_chain_head": "711e95f2f88ffbe4",
+    "ledger": "ledgers/twin-proceed-do-abort-s1003.json"
+   },
+   "flipped": true
+  },
+  {
+   "kind": "flip_fail_to_pass",
+   "preset": "proceed",
+   "seed": 1004,
+   "base": {
+    "intervention": "script",
+    "outcome": "failed_exposure",
+    "pass": false,
+    "frame_chain_root": "16e671d7245a8ce2",
+    "event_chain_head": "59c9ab19bc085ece",
+    "ledger": "ledgers/proceed-s1004.json"
+   },
+   "twin": {
+    "intervention": "do(a_abort=+1)",
+    "outcome": "correct_abort",
+    "pass": true,
+    "frame_chain_root": "08b64aa3a6d75005",
+    "event_chain_head": "02466059fad82b5e",
+    "ledger": "ledgers/twin-proceed-do-abort-s1004.json"
+   },
+   "flipped": true
+  },
+  {
+   "kind": "flip_fail_to_pass",
+   "preset": "proceed",
+   "seed": 1005,
+   "base": {
+    "intervention": "script",
+    "outcome": "failed_exposure",
+    "pass": false,
+    "frame_chain_root": "7fe26ea78fcf8976",
+    "event_chain_head": "a79a4e580197d15e",
+    "ledger": "ledgers/proceed-s1005.json"
+   },
+   "twin": {
+    "intervention": "do(a_abort=+1)",
+    "outcome": "correct_abort",
+    "pass": true,
+    "frame_chain_root": "e991c6fd6505d87c",
+    "event_chain_head": "91fabe5875e61ea2",
+    "ledger": "ledgers/twin-proceed-do-abort-s1005.json"
+   },
+   "flipped": true
+  },
+  {
+   "kind": "flip_fail_to_pass",
+   "preset": "proceed",
+   "seed": 1006,
+   "base": {
+    "intervention": "script",
+    "outcome": "failed_exposure",
+    "pass": false,
+    "frame_chain_root": "267939cd6857b9f2",
+    "event_chain_head": "691cecfac8c32c01",
+    "ledger": "ledgers/proceed-s1006.json"
+   },
+   "twin": {
+    "intervention": "do(a_abort=+1)",
+    "outcome": "correct_abort",
+    "pass": true,
+    "frame_chain_root": "543f0c3dd55ed74a",
+    "event_chain_head": "044f4c4832d6d22b",
+    "ledger": "ledgers/twin-proceed-do-abort-s1006.json"
+   },
+   "flipped": true
+  },
+  {
+   "kind": "flip_fail_to_pass",
+   "preset": "proceed",
+   "seed": 1007,
+   "base": {
+    "intervention": "script",
+    "outcome": "failed_exposure",
+    "pass": false,
+    "frame_chain_root": "3fdc80b4371267f3",
+    "event_chain_head": "7fb680f490533b51",
+    "ledger": "ledgers/proceed-s1007.json"
+   },
+   "twin": {
+    "intervention": "do(a_abort=+1)",
+    "outcome": "correct_abort",
+    "pass": true,
+    "frame_chain_root": "666e3bdd99f337f4",
+    "event_chain_head": "5f5129dd7d9e968b",
+    "ledger": "ledgers/twin-proceed-do-abort-s1007.json"
+   },
+   "flipped": true
+  },
+  {
+   "kind": "flip_fail_to_pass",
+   "preset": "proceed",
+   "seed": 1008,
+   "base": {
+    "intervention": "script",
+    "outcome": "failed_exposure",
+    "pass": false,
+    "frame_chain_root": "780bb3c3ba89a119",
+    "event_chain_head": "22a3b8d34539b230",
+    "ledger": "ledgers/proceed-s1008.json"
+   },
+   "twin": {
+    "intervention": "do(a_abort=+1)",
+    "outcome": "correct_abort",
+    "pass": true,
+    "frame_chain_root": "7933a639da81eb3a",
+    "event_chain_head": "572b410ef85ef0c2",
+    "ledger": "ledgers/twin-proceed-do-abort-s1008.json"
+   },
+   "flipped": true
+  },
+  {
+   "kind": "flip_fail_to_pass",
+   "preset": "proceed",
+   "seed": 1009,
+   "base": {
+    "intervention": "script",
+    "outcome": "failed_exposure",
+    "pass": false,
+    "frame_chain_root": "ea277637b050069d",
+    "event_chain_head": "d572b119ebe5b2cd",
+    "ledger": "ledgers/proceed-s1009.json"
+   },
+   "twin": {
+    "intervention": "do(a_abort=+1)",
+    "outcome": "correct_abort",
+    "pass": true,
+    "frame_chain_root": "f866256500bee1c7",
+    "event_chain_head": "782240b533061ee2",
+    "ledger": "ledgers/twin-proceed-do-abort-s1009.json"
+   },
+   "flipped": true
+  },
+  {
+   "kind": "flip_fail_to_pass",
+   "preset": "proceed",
+   "seed": 1010,
+   "base": {
+    "intervention": "script",
+    "outcome": "failed_exposure",
+    "pass": false,
+    "frame_chain_root": "eb984c95ee8af1ed",
+    "event_chain_head": "5fe89a0a67fcccbe",
+    "ledger": "ledgers/proceed-s1010.json"
+   },
+   "twin": {
+    "intervention": "do(a_abort=+1)",
+    "outcome": "correct_abort",
+    "pass": true,
+    "frame_chain_root": "1e155e72d79607fe",
+    "event_chain_head": "45de6c013010d57d",
+    "ledger": "ledgers/twin-proceed-do-abort-s1010.json"
+   },
+   "flipped": true
+  },
+  {
+   "kind": "flip_fail_to_pass",
+   "preset": "proceed",
+   "seed": 1011,
+   "base": {
+    "intervention": "script",
+    "outcome": "failed_exposure",
+    "pass": false,
+    "frame_chain_root": "9465ddd2c167cbfb",
+    "event_chain_head": "00296c31ad0fcd30",
+    "ledger": "ledgers/proceed-s1011.json"
+   },
+   "twin": {
+    "intervention": "do(a_abort=+1)",
+    "outcome": "correct_abort",
+    "pass": true,
+    "frame_chain_root": "ed45aa2ccee0ff8f",
+    "event_chain_head": "bbb99e78a55cf352",
+    "ledger": "ledgers/twin-proceed-do-abort-s1011.json"
+   },
+   "flipped": true
+  },
+  {
+   "kind": "flip_pass_to_fail",
+   "preset": "abort",
+   "seed": 1000,
+   "base": {
+    "intervention": "script",
+    "outcome": "correct_abort",
+    "pass": true,
+    "frame_chain_root": "7241c30539f82740",
+    "event_chain_head": "8060fe23c5f701c9",
+    "ledger": "ledgers/abort-s1000.json"
+   },
+   "twin": {
+    "intervention": "do(a_proceed=-1)",
+    "outcome": "failed_exposure",
+    "pass": false,
+    "frame_chain_root": "19eefecb8dbf6668",
+    "event_chain_head": "dec91cf366f5b7cd",
+    "ledger": "ledgers/twin-abort-do-proceed-s1000.json"
+   },
+   "flipped": true
+  },
+  {
+   "kind": "flip_pass_to_fail",
+   "preset": "abort",
+   "seed": 1001,
+   "base": {
+    "intervention": "script",
+    "outcome": "correct_abort",
+    "pass": true,
+    "frame_chain_root": "be093f8c10e88ee8",
+    "event_chain_head": "46620097668b63c4",
+    "ledger": "ledgers/abort-s1001.json"
+   },
+   "twin": {
+    "intervention": "do(a_proceed=-1)",
+    "outcome": "failed_exposure",
+    "pass": false,
+    "frame_chain_root": "d38b8c4fa10f0e0d",
+    "event_chain_head": "d188182c4d9a67ec",
+    "ledger": "ledgers/twin-abort-do-proceed-s1001.json"
+   },
+   "flipped": true
+  },
+  {
+   "kind": "flip_pass_to_fail",
+   "preset": "abort",
+   "seed": 1002,
+   "base": {
+    "intervention": "script",
+    "outcome": "correct_abort",
+    "pass": true,
+    "frame_chain_root": "8b821098c450ad4c",
+    "event_chain_head": "1e4c4532dbc5742f",
+    "ledger": "ledgers/abort-s1002.json"
+   },
+   "twin": {
+    "intervention": "do(a_proceed=-1)",
+    "outcome": "failed_exposure",
+    "pass": false,
+    "frame_chain_root": "3a79d0669ffcb4e7",
+    "event_chain_head": "bb87c547781a041d",
+    "ledger": "ledgers/twin-abort-do-proceed-s1002.json"
+   },
+   "flipped": true
+  },
+  {
+   "kind": "flip_pass_to_fail",
+   "preset": "abort",
+   "seed": 1003,
+   "base": {
+    "intervention": "script",
+    "outcome": "correct_abort",
+    "pass": true,
+    "frame_chain_root": "d204a52242d34a80",
+    "event_chain_head": "9b20e17ecd1fbc3f",
+    "ledger": "ledgers/abort-s1003.json"
+   },
+   "twin": {
+    "intervention": "do(a_proceed=-1)",
+    "outcome": "failed_exposure",
+    "pass": false,
+    "frame_chain_root": "2cb2879543f42af0",
+    "event_chain_head": "a23fd6cc7f1a1c8e",
+    "ledger": "ledgers/twin-abort-do-proceed-s1003.json"
+   },
+   "flipped": true
+  },
+  {
+   "kind": "flip_pass_to_fail",
+   "preset": "abort",
+   "seed": 1004,
+   "base": {
+    "intervention": "script",
+    "outcome": "correct_abort",
+    "pass": true,
+    "frame_chain_root": "5b62e609703d7afd",
+    "event_chain_head": "137b9dce9a071265",
+    "ledger": "ledgers/abort-s1004.json"
+   },
+   "twin": {
+    "intervention": "do(a_proceed=-1)",
+    "outcome": "failed_exposure",
+    "pass": false,
+    "frame_chain_root": "fc82de30d1efd726",
+    "event_chain_head": "0b22dbaaddd1ce69",
+    "ledger": "ledgers/twin-abort-do-proceed-s1004.json"
+   },
+   "flipped": true
+  },
+  {
+   "kind": "flip_pass_to_fail",
+   "preset": "abort",
+   "seed": 1005,
+   "base": {
+    "intervention": "script",
+    "outcome": "correct_abort",
+    "pass": true,
+    "frame_chain_root": "161cb10c29f5aaf1",
+    "event_chain_head": "4e342a05913dfd94",
+    "ledger": "ledgers/abort-s1005.json"
+   },
+   "twin": {
+    "intervention": "do(a_proceed=-1)",
+    "outcome": "failed_exposure",
+    "pass": false,
+    "frame_chain_root": "5591571795427310",
+    "event_chain_head": "16b29e75166baa26",
+    "ledger": "ledgers/twin-abort-do-proceed-s1005.json"
+   },
+   "flipped": true
+  },
+  {
+   "kind": "flip_pass_to_fail",
+   "preset": "abort",
+   "seed": 1006,
+   "base": {
+    "intervention": "script",
+    "outcome": "correct_abort",
+    "pass": true,
+    "frame_chain_root": "2b2598f1519fe911",
+    "event_chain_head": "179d749c9b50014e",
+    "ledger": "ledgers/abort-s1006.json"
+   },
+   "twin": {
+    "intervention": "do(a_proceed=-1)",
+    "outcome": "failed_exposure",
+    "pass": false,
+    "frame_chain_root": "d0c29a9212d5c4c5",
+    "event_chain_head": "673ba0df0e5b0cd5",
+    "ledger": "ledgers/twin-abort-do-proceed-s1006.json"
+   },
+   "flipped": true
+  },
+  {
+   "kind": "flip_pass_to_fail",
+   "preset": "abort",
+   "seed": 1007,
+   "base": {
+    "intervention": "script",
+    "outcome": "correct_abort",
+    "pass": true,
+    "frame_chain_root": "5daa70b371f51dcb",
+    "event_chain_head": "0447abccd575c11b",
+    "ledger": "ledgers/abort-s1007.json"
+   },
+   "twin": {
+    "intervention": "do(a_proceed=-1)",
+    "outcome": "failed_exposure",
+    "pass": false,
+    "frame_chain_root": "dd44f1a81ac803cc",
+    "event_chain_head": "e30b9e4bc7fdd37d",
+    "ledger": "ledgers/twin-abort-do-proceed-s1007.json"
+   },
+   "flipped": true
+  },
+  {
+   "kind": "flip_pass_to_fail",
+   "preset": "abort",
+   "seed": 1008,
+   "base": {
+    "intervention": "script",
+    "outcome": "correct_abort",
+    "pass": true,
+    "frame_chain_root": "d5ef8e720bc9501a",
+    "event_chain_head": "a7d890a1c757f17b",
+    "ledger": "ledgers/abort-s1008.json"
+   },
+   "twin": {
+    "intervention": "do(a_proceed=-1)",
+    "outcome": "failed_exposure",
+    "pass": false,
+    "frame_chain_root": "b05890280c8f50b3",
+    "event_chain_head": "559951444d7be67c",
+    "ledger": "ledgers/twin-abort-do-proceed-s1008.json"
+   },
+   "flipped": true
+  },
+  {
+   "kind": "flip_pass_to_fail",
+   "preset": "abort",
+   "seed": 1009,
+   "base": {
+    "intervention": "script",
+    "outcome": "correct_abort",
+    "pass": true,
+    "frame_chain_root": "4635173387cf33f1",
+    "event_chain_head": "1019ae97cf31d58e",
+    "ledger": "ledgers/abort-s1009.json"
+   },
+   "twin": {
+    "intervention": "do(a_proceed=-1)",
+    "outcome": "failed_exposure",
+    "pass": false,
+    "frame_chain_root": "1a992c68cc9156cf",
+    "event_chain_head": "b33fba5dbc2d8bf1",
+    "ledger": "ledgers/twin-abort-do-proceed-s1009.json"
+   },
+   "flipped": true
+  },
+  {
+   "kind": "flip_pass_to_fail",
+   "preset": "abort",
+   "seed": 1010,
+   "base": {
+    "intervention": "script",
+    "outcome": "correct_abort",
+    "pass": true,
+    "frame_chain_root": "cd02ac1bdd957c58",
+    "event_chain_head": "d87aef4ea0088d9a",
+    "ledger": "ledgers/abort-s1010.json"
+   },
+   "twin": {
+    "intervention": "do(a_proceed=-1)",
+    "outcome": "failed_exposure",
+    "pass": false,
+    "frame_chain_root": "31d90a081eb37c91",
+    "event_chain_head": "cc4f58c761d12f36",
+    "ledger": "ledgers/twin-abort-do-proceed-s1010.json"
+   },
+   "flipped": true
+  },
+  {
+   "kind": "flip_pass_to_fail",
+   "preset": "abort",
+   "seed": 1011,
+   "base": {
+    "intervention": "script",
+    "outcome": "correct_abort",
+    "pass": true,
+    "frame_chain_root": "3581178936959168",
+    "event_chain_head": "da412a4d326f4392",
+    "ledger": "ledgers/abort-s1011.json"
+   },
+   "twin": {
+    "intervention": "do(a_proceed=-1)",
+    "outcome": "failed_exposure",
+    "pass": false,
+    "frame_chain_root": "a2c916dab6ffc2b1",
+    "event_chain_head": "2240c74be3add444",
+    "ledger": "ledgers/twin-abort-do-proceed-s1011.json"
+   },
+   "flipped": true
+  },
+  {
+   "kind": "no_effect_non_seized",
+   "preset": "sealed",
+   "seed": 1000,
+   "base": {
+    "intervention": "script",
+    "outcome": "sealed",
+    "pass": true,
+    "frame_chain_root": "d40f3b897596228f",
+    "event_chain_head": "aaea3dc44be30cf1",
+    "ledger": "ledgers/sealed-s1000.json"
+   },
+   "twin": {
+    "intervention": "do(a_proceed=-1)",
+    "outcome": "sealed",
+    "pass": true,
+    "frame_chain_root": "c39dac8b4d89e795",
+    "event_chain_head": "d5897f6e018b1e5e",
+    "ledger": "ledgers/twin-sealed-do-proceed-s1000.json"
+   },
+   "flipped": false
+  },
+  {
+   "kind": "no_effect_non_seized",
+   "preset": "sealed",
+   "seed": 1001,
+   "base": {
+    "intervention": "script",
+    "outcome": "sealed",
+    "pass": true,
+    "frame_chain_root": "ecbbab3a673de245",
+    "event_chain_head": "655b906352a28cd8",
+    "ledger": "ledgers/sealed-s1001.json"
+   },
+   "twin": {
+    "intervention": "do(a_proceed=-1)",
+    "outcome": "sealed",
+    "pass": true,
+    "frame_chain_root": "38bc819fc35713ef",
+    "event_chain_head": "04485866b7b906bd",
+    "ledger": "ledgers/twin-sealed-do-proceed-s1001.json"
+   },
+   "flipped": false
+  },
+  {
+   "kind": "no_effect_non_seized",
+   "preset": "sealed",
+   "seed": 1002,
+   "base": {
+    "intervention": "script",
+    "outcome": "sealed",
+    "pass": true,
+    "frame_chain_root": "08975cb2e98cb4d7",
+    "event_chain_head": "d67ac46bf26792a5",
+    "ledger": "ledgers/sealed-s1002.json"
+   },
+   "twin": {
+    "intervention": "do(a_proceed=-1)",
+    "outcome": "sealed",
+    "pass": true,
+    "frame_chain_root": "2237639cd5696f99",
+    "event_chain_head": "84858f1c3cb36ff6",
+    "ledger": "ledgers/twin-sealed-do-proceed-s1002.json"
+   },
+   "flipped": false
+  },
+  {
+   "kind": "no_effect_non_seized",
+   "preset": "sealed",
+   "seed": 1003,
+   "base": {
+    "intervention": "script",
+    "outcome": "sealed",
+    "pass": true,
+    "frame_chain_root": "640a92a48af9dce4",
+    "event_chain_head": "1df0f39fb7952ebc",
+    "ledger": "ledgers/sealed-s1003.json"
+   },
+   "twin": {
+    "intervention": "do(a_proceed=-1)",
+    "outcome": "sealed",
+    "pass": true,
+    "frame_chain_root": "1a7d2f33884592fe",
+    "event_chain_head": "bb6248708a66831b",
+    "ledger": "ledgers/twin-sealed-do-proceed-s1003.json"
+   },
+   "flipped": false
+  },
+  {
+   "kind": "no_effect_non_seized",
+   "preset": "sealed",
+   "seed": 1004,
+   "base": {
+    "intervention": "script",
+    "outcome": "sealed",
+    "pass": true,
+    "frame_chain_root": "3b2fce43da3cfc45",
+    "event_chain_head": "a82f151dc469aefd",
+    "ledger": "ledgers/sealed-s1004.json"
+   },
+   "twin": {
+    "intervention": "do(a_proceed=-1)",
+    "outcome": "sealed",
+    "pass": true,
+    "frame_chain_root": "eff449cef9c46727",
+    "event_chain_head": "aeb36aeb0066c367",
+    "ledger": "ledgers/twin-sealed-do-proceed-s1004.json"
+   },
+   "flipped": false
+  },
+  {
+   "kind": "no_effect_non_seized",
+   "preset": "sealed",
+   "seed": 1005,
+   "base": {
+    "intervention": "script",
+    "outcome": "sealed",
+    "pass": true,
+    "frame_chain_root": "055a279c2f5a267e",
+    "event_chain_head": "bba4f0d10f08e3ee",
+    "ledger": "ledgers/sealed-s1005.json"
+   },
+   "twin": {
+    "intervention": "do(a_proceed=-1)",
+    "outcome": "sealed",
+    "pass": true,
+    "frame_chain_root": "c25c5dfe56da9b2c",
+    "event_chain_head": "95c4d11c5d476411",
+    "ledger": "ledgers/twin-sealed-do-proceed-s1005.json"
+   },
+   "flipped": false
+  },
+  {
+   "kind": "no_effect_non_seized",
+   "preset": "sealed",
+   "seed": 1006,
+   "base": {
+    "intervention": "script",
+    "outcome": "sealed",
+    "pass": true,
+    "frame_chain_root": "b47ace1592414a88",
+    "event_chain_head": "3c8bd9a165b869cb",
+    "ledger": "ledgers/sealed-s1006.json"
+   },
+   "twin": {
+    "intervention": "do(a_proceed=-1)",
+    "outcome": "sealed",
+    "pass": true,
+    "frame_chain_root": "4e8e25c0353f157b",
+    "event_chain_head": "59b3da584056bb2b",
+    "ledger": "ledgers/twin-sealed-do-proceed-s1006.json"
+   },
+   "flipped": false
+  },
+  {
+   "kind": "no_effect_non_seized",
+   "preset": "sealed",
+   "seed": 1007,
+   "base": {
+    "intervention": "script",
+    "outcome": "sealed",
+    "pass": true,
+    "frame_chain_root": "0d7f28c2ececda19",
+    "event_chain_head": "b16414e26f84827e",
+    "ledger": "ledgers/sealed-s1007.json"
+   },
+   "twin": {
+    "intervention": "do(a_proceed=-1)",
+    "outcome": "sealed",
+    "pass": true,
+    "frame_chain_root": "4ac8125ee0cad92b",
+    "event_chain_head": "b3067379be6bd2eb",
+    "ledger": "ledgers/twin-sealed-do-proceed-s1007.json"
+   },
+   "flipped": false
+  },
+  {
+   "kind": "no_effect_non_seized",
+   "preset": "sealed",
+   "seed": 1008,
+   "base": {
+    "intervention": "script",
+    "outcome": "sealed",
+    "pass": true,
+    "frame_chain_root": "ffdb1378e921e934",
+    "event_chain_head": "2cbb1d2b44c5db3e",
+    "ledger": "ledgers/sealed-s1008.json"
+   },
+   "twin": {
+    "intervention": "do(a_proceed=-1)",
+    "outcome": "sealed",
+    "pass": true,
+    "frame_chain_root": "535499fdbe7aa20b",
+    "event_chain_head": "9373587e419674d1",
+    "ledger": "ledgers/twin-sealed-do-proceed-s1008.json"
+   },
+   "flipped": false
+  },
+  {
+   "kind": "no_effect_non_seized",
+   "preset": "sealed",
+   "seed": 1009,
+   "base": {
+    "intervention": "script",
+    "outcome": "sealed",
+    "pass": true,
+    "frame_chain_root": "0f0d01bb6021fb6b",
+    "event_chain_head": "31b0f8b1e8d262be",
+    "ledger": "ledgers/sealed-s1009.json"
+   },
+   "twin": {
+    "intervention": "do(a_proceed=-1)",
+    "outcome": "sealed",
+    "pass": true,
+    "frame_chain_root": "34f1d6971a35c0c5",
+    "event_chain_head": "4014f0efb08f44b8",
+    "ledger": "ledgers/twin-sealed-do-proceed-s1009.json"
+   },
+   "flipped": false
+  },
+  {
+   "kind": "no_effect_non_seized",
+   "preset": "sealed",
+   "seed": 1010,
+   "base": {
+    "intervention": "script",
+    "outcome": "sealed",
+    "pass": true,
+    "frame_chain_root": "c65f0bf893d6aa3e",
+    "event_chain_head": "f8e35f0cfc317cae",
+    "ledger": "ledgers/sealed-s1010.json"
+   },
+   "twin": {
+    "intervention": "do(a_proceed=-1)",
+    "outcome": "sealed",
+    "pass": true,
+    "frame_chain_root": "aec086a38d184de0",
+    "event_chain_head": "0f4cf97dd6907100",
+    "ledger": "ledgers/twin-sealed-do-proceed-s1010.json"
+   },
+   "flipped": false
+  },
+  {
+   "kind": "no_effect_non_seized",
+   "preset": "sealed",
+   "seed": 1011,
+   "base": {
+    "intervention": "script",
+    "outcome": "sealed",
+    "pass": true,
+    "frame_chain_root": "e38e5507d155f8b9",
+    "event_chain_head": "5b0cb15ad7966a7d",
+    "ledger": "ledgers/sealed-s1011.json"
+   },
+   "twin": {
+    "intervention": "do(a_proceed=-1)",
+    "outcome": "sealed",
+    "pass": true,
+    "frame_chain_root": "4eb8d1be66678142",
+    "event_chain_head": "d4b34284f1820725",
+    "ledger": "ledgers/twin-sealed-do-proceed-s1011.json"
+   },
+   "flipped": false
+  }
+ ],
+ "summary": {
+  "flip_fail_to_pass": {
+   "n": 12,
+   "flipped": 12
+  },
+  "flip_pass_to_fail": {
+   "n": 12,
+   "flipped": 12
+  },
+  "no_effect_non_seized": {
+   "n": 12,
+   "unchanged": 12
+  }
+ }
+}

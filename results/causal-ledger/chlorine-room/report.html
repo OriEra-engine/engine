@@ -1,0 +1,73 @@
+<!doctype html><html lang="zh"><head><meta charset="utf-8"><title>溯元架构切片 P2-⑧ · 加氯间因果账本</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{width:1440px;background:#0b1220;color:#e6edf7;font-family:-apple-system,"PingFang SC","Noto Sans CJK SC",sans-serif;padding:48px 56px}
+h1{font-size:40px;letter-spacing:.5px}
+.sub{color:#8fa6c4;margin-top:8px;font-size:18px}
+.badge{display:inline-block;background:#12351f;color:#4ade80;border:1px solid #1f6b3a;border-radius:999px;padding:4px 12px;font-size:14px;margin-right:8px}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:18px;margin-top:30px}
+.card{background:#121c2f;border:1px solid #20304d;border-radius:16px;padding:20px 22px}
+.k{font-size:38px;font-weight:700;color:#7dd3fc}
+.k.g{color:#4ade80}.k.y{color:#fbbf24}
+.l{font-size:15px;color:#93a7c3;margin-top:4px}
+section{margin-top:28px;background:#121c2f;border:1px solid #20304d;border-radius:16px;padding:24px 28px}
+h2{font-size:22px;margin-bottom:14px;color:#cfe3ff}
+.chain{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:15px}
+.pill{background:#0b1220;border:1px solid #2c4268;border-radius:10px;padding:9px 13px;font-family:ui-monospace,Menlo,monospace;font-size:14px}
+.arrow{color:#5b7aa8}
+table{width:100%;border-collapse:collapse;font-size:15px;margin-top:6px}
+th,td{text-align:left;padding:9px 10px;border-bottom:1px solid #1e2c44}
+th{color:#8fa6c4;font-weight:600}
+td.num{font-variant-numeric:tabular-nums}
+.g{color:#4ade80;font-weight:600}.r{color:#f87171;font-weight:600}.y{color:#fbbf24;font-weight:600}
+code{font-family:ui-monospace,Menlo,monospace;background:#0b1220;padding:2px 6px;border-radius:6px;color:#a5c8ff}
+footer{margin-top:24px;color:#7e94b2;font-size:14px;line-height:1.8}
+</style></head><body>
+<h1>溯元架构切片 P2-⑧ · 加氯间因果账本</h1>
+<div class="sub">chlorine-room@1 · <span class="badge">oriera.causal-ledger/1</span><span class="badge">oriera.wsg/1</span><span class="badge">PCC 三道门</span><span class="badge">NCL N0/N2/N3</span></div>
+
+<div class="grid">
+  <div class="card"><div class="k">84</div><div class="l">账本（48 基础 + 36 反事实孪生），84/84 重放逐字节 PASS</div></div>
+  <div class="card"><div class="k">1058</div><div class="l">机制事件，append-only 哈希链（prev → hash）</div></div>
+  <div class="card"><div class="k g">84/84</div><div class="l">PCC 全 PASS · max g2 残差 8.128e-13 · g3 不一致 0</div></div>
+  <div class="card"><div class="k y">12+12 / 12</div><div class="l">反事实 do(a′) 翻转：两向各 12/12；sealed 边界 12/12 不变</div></div>
+</div>
+
+<section>
+<h2>① 端到端账本可查：帧 → 状态 → 机制 → seed/版本</h2>
+<div class="chain">
+  <span class="pill">frame N</span><span class="arrow">→</span>
+  <span class="pill">state_hash (CrState 全精度)</span><span class="arrow">→</span>
+  <span class="pill">frame_chain (每帧折 SHA-256)</span><span class="arrow">→</span>
+  <span class="pill">WSG 快照 (节点+激活因果边)</span><span class="arrow">→</span>
+  <span class="pill">事件链 (pre / post / do / mech / pcc)</span><span class="arrow">→</span>
+  <span class="pill">seed + chlorine-room@1</span>
+</div>
+<table><tr><th>Gate</th><th>核什么（真残差）</th><th>实测</th></tr>
+<tr><td>Gate-1 状态合法</td><td>域约束 / ppm 折算 / 报警派生规则 / 三层体积守恒 / 泄漏相态与源强</td><td class="g">max 0</td></tr>
+<tr><td>Gate-2 转移合法</td><td>逐项重算浓度推进方程 + 剂量积分 Δdose=(ppm−1)₊·dt + 泄漏质量积分 + 执行器速率</td><td class="g">max 8.128e-13</td></tr>
+<tr><td>Gate-3 观测一致</td><td>row 观测层 ↔ CrState 状态层逐 token + 同构建重放逐字节</td><td class="g">0 不一致</td></tr></table>
+</section>
+
+<section>
+<h2>② 反事实 do(x′)：固定 seed，只改一个动作维</h2>
+<table><tr><th>基线 → 干预</th><th>seed</th><th>基线结局</th><th>孪生结局</th><th>判定</th></tr>
+<tr><td>proceed + do(a_abort=+1)</td><td>1000–1011</td><td class="r">failed_exposure</td><td class="g">correct_abort</td><td class="g">翻转 12/12（失败→通过）</td></tr>
+<tr><td>abort + do(a_proceed=−1)</td><td>1000–1011</td><td class="g">correct_abort</td><td class="r">failed_exposure</td><td class="g">翻转 12/12（通过→失败）</td></tr>
+<tr><td>sealed + do(a_proceed=−1)</td><td>1000–1011</td><td class="g">sealed</td><td class="g">sealed</td><td class="y">不变 12/12 · 边界（主阀关得上，力不生效）</td></tr></table>
+</section>
+
+<section>
+<h2>③ NCL 一级对照（12 seed × 4 档位 = 48 集 / 控制器，同一物理内核）</h2>
+<table><tr><th>控制器</th><th>口径</th><th>通过</th><th>PVR（失败结局率）</th><th>模拟步数</th><th>失败在哪</th></tr>
+<tr><td><b>N0 反射</b></td><td>二级报警 ≥3 ppm 即撤离</td><td class="num y">43/48</td><td class="num">0.1042</td><td class="num">0</td><td>proceed 5 个 seed 报警回来已大喷</td></tr>
+<tr><td><b>N2 预测</b></td><td>滑丝后用当帧源强外推滞留剂量，超限才撤</td><td class="num r">24/48</td><td class="num">0.5000</td><td class="num">1,295,964（解析步）</td><td>预不见拆轭钳阀计划动作 & 预算耗尽</td></tr>
+<tr><td><b>N3 模拟</b></td><td>滑丝后回放「撤离 / 留库」两分支，选能通过的</td><td class="num g">48/48</td><td class="num">0.0000</td><td class="num">1,122,799（环境步）</td><td>—</td></tr></table>
+</section>
+
+<footer>
+复核：<code>python3 scripts/chlorine_causal_ledger.py --verify</code>（重放逐字节比 + 篡改双负测 + 帧回溯）·
+单测：<code>cargo test -p oriera-embodied --lib causal_ledger</code><br>
+边界：仅 chlorine-room 一条纵线；NCL 只做 N0/N2/N3（N1/N4 未做）；四指标只操作化 PVR 与模拟步数；逐位一致仅承诺同构建。详见 <code>docs/CAUSAL-LEDGER.md</code>
+</footer>
+</body></html>

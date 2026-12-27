@@ -356,6 +356,28 @@ jobs:
           name: run-ledger
           path: ledger/a.json
 
+  # P2-⑧ 溯元架构切片：加氯间因果账本 `oriera.causal-ledger/1` + WSG 快照 +
+  # PCC 三道 validity 门 + 反事实 do(x′) 翻转 + NCL N0/N2/N3 一级对照。
+  # 门禁：84 份账本逐字节重放、36 对反事实、篡改双负测、帧→状态→机制回溯；
+  # 单测在 rust core 腿（causal_ledger）。脚本里每个 run 都要起 CLI，用
+  # release 构建把 84×2 次 900 s 重放压在分钟级。
+  causal-ledger:
+    if: inputs.matrix_only != true
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.100.1
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: causal-ledger
+      - name: Build causal-ledger CLI (release)
+        run: cargo build -q --release -p oriera-agent --example chlorine_causal_ledger
+      - name: Verify ledgers / counterfactuals / NCL / tamper / frame query
+        run: python3 scripts/chlorine_causal_ledger.py --verify
+      - name: Unit tests (causal_ledger)
+        run: cargo test -q -p oriera-embodied --lib causal_ledger
+
   # Windows 常规门禁腿（PLAN-embodied-v3 §二 #18，P1：PR 门禁此前完全不
   # 碰 Windows，而本机是主力开发平台）。check 比 test 便宜（不跑测试），
   # 钉具身 feature 组在 MSVC 下的编译/clippy 干净。ADR 0004 后具身代码
