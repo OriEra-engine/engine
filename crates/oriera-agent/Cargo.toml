@@ -20,6 +20,9 @@ oriera-ecs.workspace = true
 oriera-genai.workspace = true
 oriera-infer.workspace = true
 serde = { workspace = true, features = ["derive"] }
+# P2-⑭：接触轴确定性采集器用 libm 纯 Rust 三角函数（固定 sinf/cosf/atan2f/acosf/sqrtf，
+# 消除 glibc libm 按 CPU 分派导致的跨主机 1 ulp 差异）；版本与 lock 中现有 0.2.16 一致。
+libm = "0.2.16"
 # ADR 0004 (PLAN-embodied-v3 P2): the embodied simulation runtime
 # (`embodied_env`/`spec`/`urdf`/`meshres`/`lerobot`/`eval`/`ik`/
 # `manifest`) lives in `oriera-embodied`; THIS crate is the cognition
@@ -158,6 +161,13 @@ required-features = ["rigid3d", "spec", "urdf"]
 [[example]]
 name = "embodied_contact_collect"
 path = "examples/embodied_contact_collect.rs"
+required-features = ["rigid3d", "spec", "urdf"]
+
+# P2-⑭：接触轴确定性采集器（TRAINING-PLAN §7.8，report-only）。热路径 trig 全用 libm；
+# 协议/种子带与 P2-⑫ 完全相同，独立文件，原 collector 冻结用于 P2-⑫/⑬ 证据复现。
+[[example]]
+name = "embodied_contact_collect_det"
+path = "examples/embodied_contact_collect_det.rs"
 required-features = ["rigid3d", "spec", "urdf"]
 
 # M2: DLS 数值 IK 基线（PLAN-embodied-general §四 M2 / §9.1 P-11）——
