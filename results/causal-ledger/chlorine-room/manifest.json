@@ -2,8 +2,8 @@
  "schema": "oriera.causal-ledger.manifest/1",
  "scene": "chlorine-room",
  "scene_version": "chlorine-room@1",
- "engine_commit": "c7f01dd33569392518861653ce51bc05143c1fbf",
- "worktree_clean_at_generation": false,
+ "engine_commit": "643f3c679b43874b4dd6db5f4d6dd56a621b9388",
+ "worktree_clean_at_generation": true,
  "binary": "target/release/examples/chlorine_causal_ledger",
  "binary_sha256": "69ffeace76c31f43da867bf451fe304d330b1709b075baeca505970909113477",
  "seeds": [
