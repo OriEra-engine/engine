@@ -445,13 +445,91 @@ def main() -> int:
         except Exception as exc:  # noqa: BLE001
             FAIL.append(f"P2-⑬ 接触轴跨平台材料解析失败：{exc}")
 
+    # 13) P2-⑬ 附带：同架构跨主机复测（CI Linux 975b834 vs 落库 Linux e7fa99c6）。
+    #     预期 verdict = fail：ratio 2.790pp 超 2.5pp 预算；守卫该记录，防止把
+    #     预注册 pair 的 pass 外推为跨主机稳定。
+    ci_path = ROOT / "evidence" / "contact-identify-ci.json"
+    hvc_path = ROOT / "evidence" / "contact-host-variance-compare.json"
+    if not ci_path.exists() or not hvc_path.exists():
+        FAIL.append(
+            "P2-⑬ 同架构跨主机复测材料缺失：evidence/contact-identify-ci.json / "
+            "evidence/contact-host-variance-compare.json"
+        )
+    else:
+        try:
+            ci = json.loads(ci_path.read_text(encoding="utf-8"))
+            cicrit = ci.get("criterion", {})
+            if ci.get("schema") != "oriera.contact_pd_identify/1":
+                FAIL.append("CI 接触轴证据 schema 不是 oriera.contact_pd_identify/1")
+            if cicrit.get("id") != "j0_pd_contact_separation@v1" or cicrit.get("report_only") is not True:
+                FAIL.append("CI 接触轴判据不是 j0_pd_contact_separation@v1 / report-only")
+            if cicrit.get("verdict") != "pass" or len(cicrit.get("checks", [])) != 12 or any(
+                c.get("pass") is not True for c in cicrit.get("checks", [])
+            ):
+                FAIL.append("CI 接触轴证据未 12/12 pass")
+            if not str(ci.get("engine", {}).get("platform", "")).startswith("Linux"):
+                FAIL.append(f"CI 接触轴证据 platform={ci.get('engine', {}).get('platform')}（期望 Linux …）")
+            if not str(ci.get("engine", {}).get("commit", "")).startswith("975b834"):
+                FAIL.append(f"CI 接触轴证据 commit={ci.get('engine', {}).get('commit')}（期望 975b834…）")
+            if ci.get("protocol", {}).get("spec_hash") != "c90869dcf6a04875":
+                FAIL.append("CI 接触轴证据 spec_hash 不是金标 c90869dcf6a04875")
+            lin_ev = json.loads((ROOT / "evidence" / "contact-identify.json").read_text(encoding="utf-8"))
+            for key in ("source_tree_sha256", "script_tree_sha256"):
+                if ci.get("engine", {}).get(key) != lin_ev.get("engine", {}).get(key):
+                    FAIL.append(f"CI 接触轴证据 {key} 与落库 Linux 不一致")
+
+            hvc = json.loads(hvc_path.read_text(encoding="utf-8"))
+            hcrit = hvc.get("criterion", {})
+            if hvc.get("schema") != "oriera.contact_platform_compare/1":
+                FAIL.append("同架构跨主机对照 schema 不是 oriera.contact_platform_compare/1")
+            if hcrit.get("id") != "contact_pd_platform_parity@v1" or hcrit.get("report_only") is not True:
+                FAIL.append("同架构跨主机对照判据不是 contact_pd_platform_parity@v1 / report-only")
+            if hcrit.get("verdict") != "fail":
+                FAIL.append("同架构跨主机复测预期 FAIL（ratio 超 2.5pp 预算）；若已改善需重评估阈值与文档")
+            hchecks = hcrit.get("checks", [])
+            if len(hchecks) != 9:
+                FAIL.append("同架构跨主机对照应有 9 项检查")
+            else:
+                failed_ids = [c.get("id") for c in hchecks if c.get("pass") is not True]
+                if failed_ids != ["j0_ratio_delta_max_pp"]:
+                    FAIL.append(f"同架构跨主机对照失败项应仅 j0_ratio_delta_max_pp，实际 {failed_ids}")
+            hth = hcrit.get("thresholds", {})
+            if (
+                hth.get("max_j0_a_rel_diff_pct") != 5.0
+                or hth.get("max_j0_ratio_delta_pp") != 2.5
+                or hth.get("spec_hash") != "c90869dcf6a04875"
+            ):
+                FAIL.append("同架构跨主机对照阈值被改动（应 5.0% / 2.5pp / 金标 spec）")
+            hobs = hcrit.get("observed", {})
+            if not (4.6 <= hobs.get("max_j0_a_rel_diff_pct", 0) <= 4.8 and 2.7 <= hobs.get("max_j0_ratio_delta_pp", 0) <= 2.9):
+                FAIL.append(f"同架构跨主机观测差偏离记录值：{hobs}")
+            if not (
+                hvc.get("source_tree_sha256_equal") is True
+                and hvc.get("script_tree_sha256_equal") is True
+                and hvc.get("spec_hash_equal") is True
+                and hvc.get("protocol_params_equal") is True
+                and not hvc.get("errors")
+            ):
+                FAIL.append("同架构跨主机对照同源/协议/错误标记不一致")
+            if set(hvc.get("splits", {}).keys()) != {"main", "holdout"}:
+                FAIL.append("同架构跨主机对照缺 main/holdout 双带")
+            else:
+                max_a = max(r.get("j0_a_rel_diff_pct", 99) for sp in hvc["splits"].values() for r in sp.values())
+                max_r = max(abs(r.get("ratio_delta_pp", 99)) for sp in hvc["splits"].values() for r in sp.values())
+                if abs(max_a - hobs.get("max_j0_a_rel_diff_pct", -1)) > 1e-4 or abs(max_r - hobs.get("max_j0_ratio_delta_pp", -1)) > 1e-4:
+                    FAIL.append("同架构跨主机对照 observed 与逐项行重算不一致")
+                if hvc["splits"].get("main", {}).get("dens200", {}).get("ratio_other", 1) > 0.90:
+                    FAIL.append("CI 接触轴 main/dens200 比值越过判据边界 0.90")
+        except Exception as exc:  # noqa: BLE001
+            FAIL.append(f"P2-⑬ 同架构跨主机复测材料解析失败：{exc}")
+
     if FAIL:
         print("数字守卫（W8）未通过：")
         for f in FAIL:
             print(f"  - {f}")
         return 1
 
-    print(f"数字守卫（W8）通过：{n_demos} 个 demo 目录，11 层清单覆盖，能力三态表 {n_cap} 行全带标记，PD 证据 §9、跨平台对照 §10、接触轴 §11 与接触轴跨平台对照 §12 通过。")
+    print(f"数字守卫（W8）通过：{n_demos} 个 demo 目录，11 层清单覆盖，能力三态表 {n_cap} 行全带标记，PD 证据 §9、跨平台对照 §10、接触轴 §11、接触轴跨平台对照 §12 与同架构跨主机复测 §13（预期 FAIL）通过。")
     return 0
 
 

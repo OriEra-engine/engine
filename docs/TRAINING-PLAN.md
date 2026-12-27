@@ -494,6 +494,18 @@ macOS 1.0486 仍高于 1.03，未翻转判据；若未来升格硬闸需收紧�
 **3.524%**（main/dens200：Linux 278.16 vs macOS 268.35）；max ratio 差
 **1.798pp**（main/dens200：0.8660 vs 0.8480）；两平台两带各自 12/12 pass、排序一致。
 
+**CI 复测发现（重要，P2-13 附带证据）**：D12 的 CI（run 52116416540，Linux x86_64，
+commit `975b834`）重采接触轴证据 `evidence/contact-identify-ci.json`（12/12 pass），
+与 macOS 落库对拍仍 **9/9 pass**（max a 1.928% / ratio 1.738pp，holdout/fricp030）；
+但同一份 CI 证据与落库 Linux 证据 `evidence/contact-identify.json`（commit `e7fa99c6`，
+`source_tree_sha256` 与 `script_tree_sha256` 完全相同）对拍得到 **FAIL**：max a 4.698%、
+max ratio **2.790pp**（main/dens200：CI 0.8381 vs 落库 0.8660），**ratio 超出 2.5pp
+预算**，也大于 holdout/fricn030 的 1.856pp 最紧边界余量。`evidence/contact-host-variance-compare.json`
+记录该 FAIL（`check_numbers.py §13` 守卫「预期 FAIL」）。结论收窄：
+`contact_pd_platform_parity@v1` **只证明预注册 pair（落库 Linux vs macOS arm64）通过，
+不可外推为跨主机/微架构稳定**；下一步（P2-14）优先做同源主机确定性（固定规约/编译目标）
+或扩集后重估阈值，再谈升格硬闸。
+
 | split/config | Linux j0 a | macOS j0 a | a 相对差 | Linux ratio | macOS ratio | ratio 差 |
 |---|---|---|---|---|---|---|
 | main/normal | 321.19 | 316.44 | 1.478% | 1.0000 | 1.0000 | +0.000pp |
@@ -507,7 +519,8 @@ macOS 1.0486 仍高于 1.03，未翻转判据；若未来升格硬闸需收紧�
 
 - 证据：`evidence/contact-identify-mac.json`（schema `oriera.contact_pd_identify/1`，
   Darwin arm64，main+holdout 全量读数）+ `evidence/contact-platform-compare.json`
-  （schema `oriera.contact_platform_compare/1`）；
+  （schema `oriera.contact_platform_compare/1`）+ CI 复采 `evidence/contact-identify-ci.json`
+  + 同 arch 跨主机 `evidence/contact-host-variance-compare.json`（FAIL，不可外推跨主机）；
 - 守卫：`scripts/check_numbers.py §12`（mac 证据结构/12 项/双带/阈值 + 对照 9 项/阈值/
   同源/逐项重算）；
 - CI：`pd-identify-linux` job 的 P2-⑫ 采集步骤后追加跨平台对照（Linux CI 新采 vs

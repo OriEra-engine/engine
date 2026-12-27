@@ -1,0 +1,315 @@
+{
+  "schema": "oriera.contact_platform_compare/1",
+  "criterion": {
+    "id": "contact_pd_platform_parity@v1",
+    "report_only": true,
+    "target": "接触轴 j0 a=kp/I_eff 与相对标称比值在两平台的差异",
+    "thresholds": {
+      "source_tree_sha256": "equal",
+      "script_tree_sha256": "equal",
+      "spec_hash": "c90869dcf6a04875",
+      "protocol_params": {
+        "episodes": 12,
+        "seed0": {
+          "main": 1000,
+          "holdout": 2000
+        },
+        "period_ticks": 12,
+        "amp_rad": 0.12,
+        "hold_start_skip_ticks": 335,
+        "collector": "crates/oriera-agent/examples/embodied_contact_collect.rs"
+      },
+      "baseline_criterion_verdict": "pass",
+      "other_criterion_verdict": "pass",
+      "max_j0_a_rel_diff_pct": 5.0,
+      "max_j0_ratio_delta_pp": 2.5
+    },
+    "checks": [
+      {
+        "id": "source_tree_sha256_equal",
+        "observed": {
+          "base": "f2ca31e284059644f32eedbf2cff07d43d20e1bb2118b503d3cd4bfb1931576b",
+          "other": "f2ca31e284059644f32eedbf2cff07d43d20e1bb2118b503d3cd4bfb1931576b"
+        },
+        "expect": "equal",
+        "pass": true
+      },
+      {
+        "id": "script_tree_sha256_equal",
+        "observed": {
+          "base": "52a4f76d543a3dd0cb20a9aa7e8aba9c92f8cb12446259aa4a5a8aa56f30b038",
+          "other": "52a4f76d543a3dd0cb20a9aa7e8aba9c92f8cb12446259aa4a5a8aa56f30b038"
+        },
+        "expect": "equal",
+        "pass": true
+      },
+      {
+        "id": "spec_hash_equal",
+        "observed": "c90869dcf6a04875",
+        "expect": "c90869dcf6a04875",
+        "pass": true
+      },
+      {
+        "id": "protocol_params_equal",
+        "observed": {
+          "base": {
+            "episodes": 12,
+            "seed0": {
+              "main": 1000,
+              "holdout": 2000
+            },
+            "period_ticks": 12,
+            "amp_rad": 0.12,
+            "hold_start_skip_ticks": 335,
+            "collector": "crates/oriera-agent/examples/embodied_contact_collect.rs"
+          },
+          "other": {
+            "episodes": 12,
+            "seed0": {
+              "main": 1000,
+              "holdout": 2000
+            },
+            "period_ticks": 12,
+            "amp_rad": 0.12,
+            "hold_start_skip_ticks": 335,
+            "collector": "crates/oriera-agent/examples/embodied_contact_collect.rs"
+          }
+        },
+        "expect": "equal 且等于预注册协议（12 集 / main 1000 / holdout 2000 / period 12 / amp 0.12 / skip 335 / 独立采集器）",
+        "pass": true
+      },
+      {
+        "id": "baseline_criterion_verdict",
+        "observed": "pass",
+        "expect": "pass",
+        "pass": true
+      },
+      {
+        "id": "other_criterion_verdict",
+        "observed": "pass",
+        "expect": "pass",
+        "pass": true
+      },
+      {
+        "id": "ordering_both_platforms",
+        "observed": {
+          "baseline": {
+            "main": true,
+            "holdout": true
+          },
+          "other": {
+            "main": true,
+            "holdout": true
+          }
+        },
+        "expect": "fricn030 > normal(1) > fricp030 > dens200 两平台两带均成立",
+        "pass": true
+      },
+      {
+        "id": "j0_a_rel_diff_max_pct",
+        "observed": 4.697838,
+        "expect": "<= 5.0",
+        "pass": true
+      },
+      {
+        "id": "j0_ratio_delta_max_pp",
+        "observed": 2.78996,
+        "expect": "<= 2.5",
+        "pass": false
+      }
+    ],
+    "verdict": "fail",
+    "observed": {
+      "max_j0_a_rel_diff_pct": 4.697838,
+      "max_j0_ratio_delta_pp": 2.78996,
+      "worst_config_for_a_diff": "main/dens200",
+      "worst_config_for_ratio_delta": "main/dens200",
+      "baseline_criterion_verdict": "pass",
+      "other_criterion_verdict": "pass",
+      "ordering_baseline": {
+        "main": {
+          "ratios": {
+            "dens200": 0.866031,
+            "fricn030": 1.076644,
+            "fricp030": 0.911554
+          },
+          "holds": true
+        },
+        "holdout": {
+          "ratios": {
+            "dens200": 0.812167,
+            "fricn030": 1.061042,
+            "fricp030": 0.927841
+          },
+          "holds": true
+        }
+      },
+      "ordering_other": {
+        "main": {
+          "ratios": {
+            "dens200": 0.838132,
+            "fricn030": 1.076138,
+            "fricp030": 0.924288
+          },
+          "holds": true
+        },
+        "holdout": {
+          "ratios": {
+            "dens200": 0.814564,
+            "fricn030": 1.05876,
+            "fricp030": 0.914967
+          },
+          "holds": true
+        }
+      }
+    }
+  },
+  "baseline": {
+    "label": "Linux x86_64（落库 e7fa99c6）",
+    "engine": {
+      "version": "oriera-engine/0.13.0",
+      "commit": "e7fa99c6bc317ea7a4219405c8eb86d70d784a23",
+      "dirty": false,
+      "platform": "Linux x86_64",
+      "source_tree_sha256": "f2ca31e284059644f32eedbf2cff07d43d20e1bb2118b503d3cd4bfb1931576b",
+      "script_tree_sha256": "52a4f76d543a3dd0cb20a9aa7e8aba9c92f8cb12446259aa4a5a8aa56f30b038"
+    },
+    "platform_note": "evidence/contact-identify.json（Linux x86_64）"
+  },
+  "other": {
+    "label": "Linux x86_64（CI 975b834）",
+    "engine": {
+      "version": "oriera-engine/0.13.0",
+      "commit": "975b83433531b9e496d66239d434de9427b4ab86",
+      "dirty": false,
+      "platform": "Linux x86_64",
+      "source_tree_sha256": "f2ca31e284059644f32eedbf2cff07d43d20e1bb2118b503d3cd4bfb1931576b",
+      "script_tree_sha256": "52a4f76d543a3dd0cb20a9aa7e8aba9c92f8cb12446259aa4a5a8aa56f30b038"
+    },
+    "platform_note": "evidence/contact-identify-mac.json（macOS arm64）"
+  },
+  "source_tree_sha256_equal": true,
+  "script_tree_sha256_equal": true,
+  "spec_hash_equal": true,
+  "protocol_params_equal": true,
+  "splits": {
+    "main": {
+      "normal": {
+        "j0_a_base": 321.18575748169815,
+        "j0_a_other": 316.2862779145165,
+        "j0_a_rel_diff_pct": 1.525435,
+        "j0_b_base": -22.501950957588527,
+        "j0_b_other": -22.204875551108984,
+        "j0_r2_base": 0.9520015652998693,
+        "j0_r2_other": 0.9568881911839514,
+        "ratio_base": 1.0,
+        "ratio_other": 1.0,
+        "ratio_delta_pp": 0.0,
+        "holding_transitions_base": 2957,
+        "holding_transitions_other": 3216
+      },
+      "dens200": {
+        "j0_a_base": 278.15696053717085,
+        "j0_a_other": 265.08959742445654,
+        "j0_a_rel_diff_pct": 4.697838,
+        "j0_b_base": -19.205745980269505,
+        "j0_b_other": -19.25369064561962,
+        "j0_r2_base": 0.9284056128376761,
+        "j0_r2_other": 0.9068654590873446,
+        "ratio_base": 0.86603143,
+        "ratio_other": 0.83813183,
+        "ratio_delta_pp": -2.78996,
+        "holding_transitions_base": 2848,
+        "holding_transitions_other": 2597
+      },
+      "fricn030": {
+        "j0_a_base": 345.8025698370262,
+        "j0_a_other": 340.367560209295,
+        "j0_a_rel_diff_pct": 1.571709,
+        "j0_b_base": -24.744671176950348,
+        "j0_b_other": -24.23866868147597,
+        "j0_r2_base": 0.9752499814822102,
+        "j0_r2_other": 0.9707754297690004,
+        "ratio_base": 1.07664354,
+        "ratio_other": 1.07613761,
+        "ratio_delta_pp": -0.050592,
+        "holding_transitions_base": 2959,
+        "holding_transitions_other": 2751
+      },
+      "fricp030": {
+        "j0_a_base": 292.7780715988362,
+        "j0_a_other": 292.33958166011905,
+        "j0_a_rel_diff_pct": 0.149769,
+        "j0_b_base": -20.244480683420086,
+        "j0_b_other": -21.093841189995867,
+        "j0_r2_base": 0.9470089623137549,
+        "j0_r2_other": 0.9345438589943688,
+        "ratio_base": 0.91155372,
+        "ratio_other": 0.92428791,
+        "ratio_delta_pp": 1.273419,
+        "holding_transitions_base": 3161,
+        "holding_transitions_other": 3218
+      }
+    },
+    "holdout": {
+      "normal": {
+        "j0_a_base": 327.248291312964,
+        "j0_a_other": 333.0361335597711,
+        "j0_a_rel_diff_pct": 1.768639,
+        "j0_b_base": -23.362505827006423,
+        "j0_b_other": -23.49920577283859,
+        "j0_r2_base": 0.9729416119350149,
+        "j0_r2_other": 0.9743195590602554,
+        "ratio_base": 1.0,
+        "ratio_other": 1.0,
+        "ratio_delta_pp": 0.0,
+        "holding_transitions_base": 3989,
+        "holding_transitions_other": 3036
+      },
+      "dens200": {
+        "j0_a_base": 265.78039927137195,
+        "j0_a_other": 271.27924601153904,
+        "j0_a_rel_diff_pct": 2.068944,
+        "j0_b_base": -17.654174733848187,
+        "j0_b_other": -19.208911841306083,
+        "j0_r2_base": 0.933744375437147,
+        "j0_r2_other": 0.9307430228380532,
+        "ratio_base": 0.81216742,
+        "ratio_other": 0.814564,
+        "ratio_delta_pp": 0.239659,
+        "holding_transitions_base": 3210,
+        "holding_transitions_other": 3347
+      },
+      "fricn030": {
+        "j0_a_base": 347.2243063210642,
+        "j0_a_other": 352.60541786154124,
+        "j0_a_rel_diff_pct": 1.549751,
+        "j0_b_base": -24.63147485312401,
+        "j0_b_other": -24.917684991722865,
+        "j0_r2_base": 0.9749567077149098,
+        "j0_r2_other": 0.9839228672462511,
+        "ratio_base": 1.06104238,
+        "ratio_other": 1.05876024,
+        "ratio_delta_pp": -0.228214,
+        "holding_transitions_base": 2683,
+        "holding_transitions_other": 3067
+      },
+      "fricp030": {
+        "j0_a_base": 303.63441392466495,
+        "j0_a_other": 304.7170597297352,
+        "j0_a_rel_diff_pct": 0.356562,
+        "j0_b_base": -21.786751207164464,
+        "j0_b_other": -21.459723005196363,
+        "j0_r2_base": 0.9445619661571456,
+        "j0_r2_other": 0.9463404180909544,
+        "ratio_base": 0.9278411,
+        "ratio_other": 0.91496696,
+        "ratio_delta_pp": -1.287413,
+        "holding_transitions_base": 3244,
+        "holding_transitions_other": 3326
+      }
+    }
+  },
+  "errors": [],
+  "note": "report-only：只验证接触轴 PD 辨识读数的跨平台稳定性，不设硬闸、不进 success、不改执行路径；阈值 5% / 2.5pp 按接触轨跨平台浮点与积分顺序差异的噪声预算预先给定，只锁 j0，j1–j3 不参与。边界提示：2.5pp 比值预算大于最紧判据边界余量（holdout/fricn030 macOS 1.856pp）；实测该档 delta 1.248pp、macOS 1.0486 仍高于 1.03，判据未翻转；若未来升格硬闸需收紧阈值或扩集。CI 复测补充（run 52116416540，commit 975b834）：CI Linux 与落库 Linux 同 arch对拍出现 4.698% / 2.790pp（main/dens200），ratio 超 2.5pp 预算 → 判据只对预注册 pair 成立，不可外推为跨主机稳定；下一步先做同源主机确定性/扩集。"
+}

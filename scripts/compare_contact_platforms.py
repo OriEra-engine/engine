@@ -266,6 +266,9 @@ def compare(base: dict, other: dict, base_label: str, other_label: str) -> dict:
             "预先给定，只锁 j0，j1–j3 不参与。边界提示：2.5pp 比值预算大于最紧判据边界"
             "余量（holdout/fricn030 macOS 1.856pp）；实测该档 delta 1.248pp、macOS 1.0486"
             " 仍高于 1.03，判据未翻转；若未来升格硬闸需收紧阈值或扩集。"
+            "CI 复测补充（run 52116416540，commit 975b834）：CI Linux 与落库 Linux 同 arch"
+            "对拍出现 4.698% / 2.790pp（main/dens200），ratio 超 2.5pp 预算 → 判据只对预注册"
+            " pair 成立，不可外推为跨主机稳定；下一步先做同源主机确定性/扩集。"
         ),
     }
 
