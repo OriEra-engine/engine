@@ -26,7 +26,7 @@ use super::tasks::{
 // 第四道检查（report-only）：残差探针的类型只在这层被接线，逻辑全在
 // `validity.rs`（纯函数）。
 use super::validity::{
-    ProbeStats, ProbeThresholds, ResidualProbe, PROBE_BALLISTIC_DH, PROBE_HEIGHT_IDX,
+    PdStats, ProbeStats, ProbeThresholds, ResidualProbe, PROBE_BALLISTIC_DH, PROBE_HEIGHT_IDX,
     PROBE_HOLDING_IDX, PROBE_TABLE_MIN_H,
 };
 #[cfg(feature = "cam")]
@@ -346,6 +346,10 @@ pub struct TableTopEnv {
     pub probe_thresholds: ProbeThresholds,
     /// 本集探针累计（reset 清零）。
     pub probe_stats: ProbeStats,
+    /// 第五道检查（report-only）：PD 参数辨识累计器（`None` = 不接线，默认）。
+    /// 接线后只读 `(prev_obs, action, next_obs, dt)`，不碰任何控制流/指纹；
+    /// reset 时按机器人的 DoF 重建。
+    pub pd_identify: Option<PdStats>,
     /// 名义步长（`dt` 是每集生效值，被 `perturbation.dt_scale` 缩放）。
     pub dt_nominal: f32,
     /// Solver knobs handed to L6 (part of the fingerprint).
@@ -451,6 +455,7 @@ impl TableTopEnv {
             residual_probe: None,
             probe_thresholds: ProbeThresholds::default(),
             probe_stats: ProbeStats::default(),
+            pd_identify: None,
             dt_nominal: dt,
             physics: PhysicsParams::default(),
             goal: [0.0; 3],
@@ -1058,6 +1063,9 @@ impl EmbodiedEnv for TableTopEnv {
         let density = density * p.density_scale;
         self.dt = self.dt_nominal * p.dt_scale;
         self.probe_stats = ProbeStats::default();
+        if self.pd_identify.is_some() {
+            self.pd_identify = Some(PdStats::new(robot.dof()));
+        }
         self.robot_working = robot;
         // Receipt v2: obs-noise profile appended so downstream consumers
         // can distinguish channel semantics (v2 = noise on all float
@@ -1324,6 +1332,14 @@ impl EmbodiedEnv for TableTopEnv {
                 }
             }
         }
+        // ── 第五道检查（report-only）────────────────────────────
+        // 只读累计 `(prev_obs, action, obs_now, dt)` 的正规方程；
+        // 不碰 reward / success / terminated / 指纹。
+        if self.prev_obs.len() == obs_now.len() {
+            if let Some(st) = self.pd_identify.as_mut() {
+                st.push_transition(&self.prev_obs, action, &obs_now, self.dt);
+            }
+        }
         self.prev_obs = obs_now.clone();
 
         StepOutcome {
@@ -1574,6 +1590,34 @@ mod tests {
         assert_eq!(probed.probe_stats.scored, 60, "每步一条读数");
         assert_eq!(plain.probe_stats.scored, 0, "不接线 ⇒ 不评分");
         assert!(probed.probe_stats.mean_rms() > 0.0);
+    }
+
+    /// 第五道检查（PD 辨识）同样 report-only：开/关两次 rollout 的每步
+    /// obs/reward/success/指纹逐位相同；开时每步累计一条转移。
+    #[test]
+    fn pd_identify_is_report_only() {
+        let mut plain = env_with_task(TaskKind::PickPlace);
+        let mut tracked = env_with_task(TaskKind::PickPlace);
+        tracked.pd_identify = Some(PdStats::new(tracked.robot.dof()));
+        let o1 = plain.reset(7);
+        let o2 = tracked.reset(7);
+        assert_eq!(o1, o2, "reset 的观测不该被 PD 辨识影响");
+        for step in 0..60u64 {
+            let a = wiggle_policy(step);
+            let r1 = plain.step(&a);
+            let r2 = tracked.step(&a);
+            assert_eq!(r1.obs, r2.obs, "step {step}: obs 变了");
+            assert_eq!(r1.reward, r2.reward, "step {step}: reward 变了");
+            assert_eq!(r1.success, r2.success, "step {step}: success 变了");
+            assert_eq!(r1.terminated, r2.terminated, "step {step}: terminated 变了");
+            assert_eq!(r1.truncated, r2.truncated, "step {step}: truncated 变了");
+        }
+        assert_eq!(plain.fingerprint(), tracked.fingerprint(), "指纹必须一致");
+        assert!(plain.pd_identify.is_none());
+        let rep = tracked.pd_identify.as_ref().unwrap().report();
+        assert_eq!(rep.dof, 4);
+        assert_eq!(rep.transitions, 60, "每步一条转移");
+        assert!(rep.joints.iter().all(|j| j.samples == 60 && j.solved));
     }
 
     /// 恒等扰动是精确 no-op：默认 `PhysicsPerturbation` 下 12 步的观测

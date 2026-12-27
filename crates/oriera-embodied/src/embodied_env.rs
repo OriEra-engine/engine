@@ -61,9 +61,9 @@ mod tasks;
 mod validity;
 
 pub use validity::{
-    check_physical_validity, IssueKind, ProbeAlert, ProbeScore, ProbeStats, ProbeThresholds,
-    ResidualProbe, ValidityIssue, ValidityMarks, ValidityParams, ValidityReport,
-    RESIDUAL_ALERT_RMS, RESIDUAL_PROBE_BLOB, SUPPORT_TOL,
+    check_physical_validity, IssueKind, PdJointReport, PdReport, PdStats, ProbeAlert, ProbeScore,
+    ProbeStats, ProbeThresholds, ResidualProbe, ValidityIssue, ValidityMarks, ValidityParams,
+    ValidityReport, RESIDUAL_ALERT_RMS, RESIDUAL_PROBE_BLOB, SUPPORT_TOL,
 };
 
 pub use cameras::CameraFrame;

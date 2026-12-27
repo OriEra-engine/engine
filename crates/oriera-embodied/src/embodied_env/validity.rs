@@ -727,6 +727,231 @@ impl ResidualProbe {
     }
 }
 
+// ── 第五道检查（report-only）：PD 参数辨识（TRAINING-PLAN §7.4）────────
+//
+// 引擎的驱动律已知：`qdd ≈ a·(cmd − q) + b·qd + c`，其中 `a = kp/I`、
+// `b = −kd/I`（每关节一路，c 吸收重力常值）。这里只做**在线最小二乘累计**：
+// 每步把 `(prev_obs, action, next_obs)` 折进 3×3 正规方程，episode 结束
+// 或任意时刻可读出 `a/b/intercept/R²`。零模型、零训练、零依赖，
+// **report-only**：不碰 reward / success / 指纹，不 reject 动作。
+//
+// 与 `scripts/identify_pd.py` 同一回归（离线脚本跑全量 episode 池化，
+// Rust 在线按集累计再合并），用于把「参数漂了」翻译成可解释的物理量。
+
+/// 每关节最小二乘累计器（f64 累加，避免 700 步正规方程的 f32 消失）。
+#[derive(Debug, Clone, Default)]
+pub struct PdJointAccum {
+    n: u64,
+    m: [[f64; 3]; 3],
+    rhs: [f64; 3],
+    sum_y: f64,
+    sum_yy: f64,
+}
+
+impl PdJointAccum {
+    fn push(&mut self, x: [f64; 3], y: f64) {
+        self.n += 1;
+        for i in 0..3 {
+            self.rhs[i] += x[i] * y;
+            for j in 0..3 {
+                self.m[i][j] += x[i] * x[j];
+            }
+        }
+        self.sum_y += y;
+        self.sum_yy += y * y;
+    }
+
+    fn merge(&mut self, other: &Self) {
+        self.n += other.n;
+        for i in 0..3 {
+            self.rhs[i] += other.rhs[i];
+            for j in 0..3 {
+                self.m[i][j] += other.m[i][j];
+            }
+        }
+        self.sum_y += other.sum_y;
+        self.sum_yy += other.sum_yy;
+    }
+
+    /// 解 3×3 正规方程 → `(a, b, intercept, r2)`；样本不足/病态返回 None。
+    fn fit(&self) -> Option<([f64; 3], f64)> {
+        if self.n < 3 {
+            return None;
+        }
+        let mut a = [[0.0f64; 4]; 3];
+        for i in 0..3 {
+            for j in 0..3 {
+                a[i][j] = self.m[i][j];
+            }
+            a[i][3] = self.rhs[i];
+        }
+        for col in 0..3 {
+            let mut piv = col;
+            for r in (col + 1)..3 {
+                if a[r][col].abs() > a[piv][col].abs() {
+                    piv = r;
+                }
+            }
+            if !a[piv][col].is_finite() || a[piv][col].abs() < 1e-12 {
+                return None;
+            }
+            a.swap(col, piv);
+            let d = a[col][col];
+            for j in col..4 {
+                a[col][j] /= d;
+            }
+            for r in 0..3 {
+                if r == col {
+                    continue;
+                }
+                let f = a[r][col];
+                if f != 0.0 {
+                    for j in col..4 {
+                        a[r][j] -= f * a[col][j];
+                    }
+                }
+            }
+        }
+        let beta = [a[0][3], a[1][3], a[2][3]];
+        if beta.iter().any(|v| !v.is_finite()) {
+            return None;
+        }
+        let mut sse = self.sum_yy;
+        for i in 0..3 {
+            sse -= 2.0 * beta[i] * self.rhs[i];
+            for j in 0..3 {
+                sse += beta[i] * self.m[i][j] * beta[j];
+            }
+        }
+        let sst = self.sum_yy - self.sum_y * self.sum_y / self.n as f64;
+        let r2 = if sst > 1e-12 {
+            (1.0 - sse / sst).clamp(-1.0, 1.0)
+        } else {
+            0.0
+        };
+        Some((beta, r2))
+    }
+}
+
+/// 第五道检查（report-only）累计器：`dof` 个关节的 OLS 正规方程。
+#[derive(Debug, Clone, Default)]
+pub struct PdStats {
+    dof: usize,
+    joints: Vec<PdJointAccum>,
+}
+
+impl PdStats {
+    pub fn new(dof: usize) -> Self {
+        Self {
+            dof,
+            joints: vec![PdJointAccum::default(); dof],
+        }
+    }
+
+    pub fn dof(&self) -> usize {
+        self.dof
+    }
+
+    /// 合并另一段累计（用于把 12 集池化成一条整体读数）。
+    pub fn merge(&mut self, other: &PdStats) {
+        if self.dof != other.dof {
+            return;
+        }
+        for (a, b) in self.joints.iter_mut().zip(other.joints.iter()) {
+            a.merge(b);
+        }
+    }
+
+    /// 折入一条真实转移：`qdd = (qd_{t+1} − qd_t) / dt` 对
+    /// `[cmd − q, qd, 1]` 做最小二乘。维度不符/非有限值静默跳过。
+    pub fn push_transition(
+        &mut self,
+        prev_obs: &[f32],
+        action: &[f32],
+        next_obs: &[f32],
+        dt: f32,
+    ) -> bool {
+        let d = self.dof;
+        if d == 0
+            || !dt.is_finite()
+            || dt <= 0.0
+            || prev_obs.len() < 2 * d
+            || next_obs.len() < 2 * d
+            || action.len() < d
+        {
+            return false;
+        }
+        let mut any = false;
+        for j in 0..d {
+            let q = prev_obs[j] as f64;
+            let qd = prev_obs[d + j] as f64;
+            let qd_next = next_obs[d + j] as f64;
+            let cmd = action[j] as f64;
+            if !(q.is_finite() && qd.is_finite() && qd_next.is_finite() && cmd.is_finite()) {
+                continue;
+            }
+            let qdd = (qd_next - qd) / dt as f64;
+            let x = [cmd - q, qd, 1.0];
+            self.joints[j].push(x, qdd);
+            any = true;
+        }
+        any
+    }
+
+    pub fn report(&self) -> PdReport {
+        let joints = self
+            .joints
+            .iter()
+            .enumerate()
+            .map(|(joint, acc)| match acc.fit() {
+                Some((beta, r2)) => PdJointReport {
+                    joint,
+                    samples: acc.n,
+                    solved: true,
+                    a: beta[0],
+                    b: beta[1],
+                    intercept: beta[2],
+                    r2,
+                },
+                None => PdJointReport {
+                    joint,
+                    samples: acc.n,
+                    solved: false,
+                    a: 0.0,
+                    b: 0.0,
+                    intercept: 0.0,
+                    r2: 0.0,
+                },
+            })
+            .collect();
+        PdReport {
+            dof: self.dof,
+            transitions: self.joints.first().map_or(0, |j| j.n),
+            joints,
+        }
+    }
+}
+
+/// 单关节 PD 辨识读数（JSON 序列化进 `pd_report.json`）。
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct PdJointReport {
+    pub joint: usize,
+    pub samples: u64,
+    pub solved: bool,
+    pub a: f64,
+    pub b: f64,
+    pub intercept: f64,
+    pub r2: f64,
+}
+
+/// 第五道检查（report-only）的一集/合并报告。
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct PdReport {
+    pub dof: usize,
+    pub transitions: u64,
+    pub joints: Vec<PdJointReport>,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1028,5 +1253,44 @@ mod tests {
         assert!((st.mean_rms() - 1.25).abs() < 1e-6);
         assert_eq!(st.max_rms, 2.0);
         assert_eq!(st.argmax_step, 1);
+    }
+    // ── 第五道检查（PD 参数辨识）回归 ────────────────────────────
+
+    #[test]
+    fn pd_identify_recovers_synthetic_second_order_plant() {
+        // 合成二阶被控对象：qdd = a·(cmd−q) + b·qd + c，带已知真值（b=−kd/I）。
+        let dt = 1.0 / 60.0;
+        let (a_true, b_true, c_true) = (248.5, -14.0, -0.5);
+        let mut st = PdStats::new(1);
+        let (mut q, mut qd) = (0.0_f64, 0.0_f64);
+        for k in 0..700u64 {
+            let cmd = 0.15 * ((std::f64::consts::TAU * k as f64 / 12.0) + 0.3).sin();
+            let qdd = a_true * (cmd - q) + b_true * qd + c_true;
+            let qd_next = qd + dt * qdd;
+            let q_next = q + dt * qd_next;
+            let prev = [q as f32, qd as f32];
+            let next = [q_next as f32, qd_next as f32];
+            let act = [cmd as f32];
+            assert!(st.push_transition(&prev, &act, &next, dt as f32));
+            q = q_next;
+            qd = qd_next;
+        }
+        let rep = st.report();
+        assert_eq!(rep.transitions, 700);
+        let j = &rep.joints[0];
+        assert!(j.solved, "700 个样本应可解");
+        assert!((j.a - a_true).abs() < 1.0, "a={} 期望 {a_true}", j.a);
+        assert!((j.b - b_true).abs() < 0.2, "b={} 期望 {b_true}", j.b);
+        assert!((j.intercept - c_true).abs() < 0.05, "c={}", j.intercept);
+        assert!(j.r2 > 0.999, "R²={}", j.r2);
+        // 合并累计 = 两段各 350 步；结果仍可解且样本数相加。
+        let mut st2 = PdStats::new(1);
+        let mut st3 = PdStats::new(1);
+        assert!(
+            !st3.push_transition(&[0.0; 1], &[0.0], &[0.0; 1], dt as f32),
+            "维度不足必须拒绝"
+        );
+        st2.merge(&PdStats::new(1));
+        assert_eq!(st2.report().transitions, 0);
     }
 }

@@ -140,13 +140,46 @@ def main() -> int:
         except Exception as exc:  # noqa: BLE001
             FAIL.append(f"PPO 外部参考归档解析失败：{exc}")
 
+    # 9) P2-⑩ PD 参数辨识证据（第五道检查，report-only）：schema/判据/分离度/脚本
+    pd_path = ROOT / "evidence" / "pd-identify.json"
+    pd_script = ROOT / "scripts" / "identify_pd.py"
+    if not pd_path.exists() or not pd_script.exists():
+        FAIL.append("P2-⑩ PD 辨识证据或脚本缺失：evidence/pd-identify.json / scripts/identify_pd.py")
+    else:
+        try:
+            pd = json.loads(pd_path.read_text(encoding="utf-8"))
+            crit = pd.get("criterion", {})
+            obs = crit.get("observed", {})
+            ratio = obs.get("ratio_a", {})
+            if pd.get("schema") != "oriera.pd_identify/2":
+                FAIL.append("PD 证据 schema 不是 oriera.pd_identify/2")
+            if crit.get("report_only") is not True or crit.get("verdict") != "pass":
+                FAIL.append("PD 证据判据不是 report-only pass")
+            if not (ratio.get("mass090", 0) >= 1.03 and ratio.get("mass110", 9) <= 0.97):
+                FAIL.append("PD 证据 mass±10% 的 j0 分离度不足")
+            if not (ratio.get("dt095", 0) >= 1.01 and ratio.get("dt105", 9) <= 0.99):
+                FAIL.append("PD 证据 dt±5% 的 j0 分离度不足")
+            if obs.get("j0_normal_r2", 0) < 0.99:
+                FAIL.append("PD 证据 j0 标称 R² < 0.99")
+            if pd.get("protocol", {}).get("spec_hash") != "c90869dcf6a04875":
+                FAIL.append("PD 证据 spec_hash 不是金标 c90869dcf6a04875")
+            for name in ("normal", "mass090", "mass110", "mass200", "dt095", "dt105", "dt130", "dens200", "fricn030"):
+                if name not in pd.get("configs", {}):
+                    FAIL.append(f"PD 证据缺配置：{name}")
+            if pd.get("contact_axis_exploratory", {}).get("usable_as_criterion") is not False:
+                FAIL.append("PD 证据接触轴应标 exploratory_only / usable_as_criterion=false")
+            if "scripts/identify_pd.py" not in pd.get("reproduce", {}).get("verify", ""):
+                FAIL.append("PD 证据 reproduce 未指向 scripts/identify_pd.py")
+        except Exception as exc:  # noqa: BLE001
+            FAIL.append(f"PD 证据解析失败：{exc}")
+
     if FAIL:
         print("数字守卫（W8）未通过：")
         for f in FAIL:
             print(f"  - {f}")
         return 1
 
-    print(f"数字守卫（W8）通过：{n_demos} 个 demo 目录，11 层清单覆盖，能力三态表 {n_cap} 行全带标记。")
+    print(f"数字守卫（W8）通过：{n_demos} 个 demo 目录，11 层清单覆盖，能力三态表 {n_cap} 行全带标记，PD 证据 §9 通过。")
     return 0
 
 

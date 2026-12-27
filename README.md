@@ -49,6 +49,8 @@
 
 **外部策略基线（P0-2）**：SB3 PPO（2.9.2 / MlpPolicy / seed=7 / 名义 100k 步）同尺 `pick_place@v1 · course@v1 · 12 集（1000, 66538..66548）· 金标 spec c90869dc` 实测 **0/12（0%，外部负基线）**，归档 [results/reference/c90869dc/ppo_course_v1.json](results/reference/c90869dc/ppo_course_v1.json) + 模型 `ppo_course_v1_model.zip`；复跑校验 `python scripts/ppo_reference.py --verify`。
 
+**PD 参数辨识（P2-⑩，第五道检查 report-only）**：不训练模型，直接对伺服驱动律做 OLS：`qdd = a·(cmd−q) + b·qd + c`（`a=kp/I_eff`、`b=−kd/I_eff`）。开环正弦 `--excite --excite-period 12 --excite-amp 0.15` 下 j0 的 `a` 在 mass ×0.90/×1.10 比值 **1.064 / 0.943**、dt ×0.95/×1.05 **1.017 / 0.983**（R² ≥ 0.9999），离线 `python scripts/identify_pd.py --verify evidence/pd-identify.json`、在线 `embodied_sim_collect --pd-identify`（`<out>/pd_report.json`）与证据 [evidence/pd-identify.json](evidence/pd-identify.json) 三处对账；接触轴 friction/density 在自由空间逐位不可见、holding 段仅探索不作判据；不设硬闸、不进 success。
+
 本地 10 秒看臂动（任意终端，仓库根目录）：`python -m http.server 8124 -d examples` → 浏览器打开 http://localhost:8124/15-embodied-sim/ ；从跑基线到交报告的全程走查见 [docs/LAB-GUIDE.md](docs/LAB-GUIDE.md)。
 
 

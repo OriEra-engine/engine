@@ -259,6 +259,10 @@ enum Policy {
         home: Vec<f32>,
         limits: Vec<(f32, f32)>,
         dof: usize,
+        /// 正弦周期（tick）；`--excite-period`，默认 240（4s @60Hz）。
+        period: f32,
+        /// 正弦幅值（rad）；`--excite-amp`，默认 0.12。
+        amp: f32,
     },
 }
 
@@ -267,12 +271,19 @@ impl Policy {
     /// （解析 IK 的几何假设——4 轴、锚沿 +X、tcp 沿 +X——对任意 URDF
     /// 不成立，跑出来的数据是假的；宁可诚实地跑管线冒烟）。否则走
     /// 原样脚本基线（相位机按 env.task 选，金标路径逐位不动）。
-    fn for_env(env: &TableTopEnv, urdf_import: bool) -> Result<Self, String> {
+    fn for_env(
+        env: &TableTopEnv,
+        urdf_import: bool,
+        period: f32,
+        amp: f32,
+    ) -> Result<Self, String> {
         if urdf_import {
             return Ok(Self::Smoke {
                 home: env.robot.home.clone(),
                 limits: env.robot.joints.iter().map(|j| j.limits).collect(),
                 dof: env.robot.dof(),
+                period,
+                amp,
             });
         }
         let phases = match env.task {
@@ -290,14 +301,23 @@ impl Policy {
     fn action(&self, obs: &[f32], idx: &ObsIdx, step: u64) -> Vec<f32> {
         match self {
             Policy::Scripted { arm, phases } => policy(obs, idx, phases, step, arm).to_vec(),
-            Policy::Smoke { home, limits, dof } => {
+            Policy::Smoke {
+                home,
+                limits,
+                dof,
+                period,
+                amp,
+            } => {
                 // settle：前 120 tick 稳在 home；之后绕 home 的小行程
                 // 正弦跟踪（相位随关节错开），夹爪每 120 tick 开/合一次。
+                // `--excite-period` / `--excite-amp` 只改波形参数（默认值
+                // 240 tick / 0.12 rad = 旧行为逐位不变）。
                 let mut a: Vec<f32> = home.clone();
                 if step >= 120 {
                     let t = (step - 120) as f32;
+                    let period = period.max(2.0);
                     for (i, v) in a.iter_mut().enumerate() {
-                        *v += 0.12 * (std::f32::consts::TAU * t / 240.0 + i as f32 * 0.7).sin();
+                        *v += amp * (std::f32::consts::TAU * t / period + i as f32 * 0.7).sin();
                     }
                 }
                 for (v, lim) in a.iter_mut().zip(limits) {
@@ -529,10 +549,18 @@ struct Args {
     /// `--probe`：接动力学一致性残差探针（report-only，TRAINING-PLAN
     /// M0·b）。只写 `<out>/probe_report.json`，不改数据集/回执/success。
     probe: bool,
+    /// `--pd-identify`：第五道检查（report-only）——在线最小二乘 PD 参数
+    /// 辨识（TRAINING-PLAN §7.4），只写 `<out>/pd_report.json`，不改任何
+    /// 控制流/数据集/回执/success。
+    pd_identify: bool,
     /// `--excite`：开环激励协议（复用 `Policy::Smoke` 的正弦跟踪，
     /// 动作**不看观测**）。闭环 PD 会把参数扰动大部分吃掉，开环才把它
     /// 显出来——D3 的对照实验用这个开关。
     excite: bool,
+    /// `--excite-period N` / `--excite-amp X`：开环正弦激励的周期（tick）
+    /// 与幅值（rad）。默认 240 / 0.12 = 旧 `--excite` 行为逐位不变。
+    excite_period: f32,
+    excite_amp: f32,
     /// `--mass-scale` / `--density-scale` / `--friction-delta` /
     /// `--dt-scale`：确定性物理扰动（D3 扰动注入）。全部缺省 = 恒等。
     mass_scale: f32,
@@ -545,7 +573,7 @@ struct Args {
     perturb_ulp: [i32; 3],
 }
 
-const USAGE: &str = "--task/--phrase/--spec/--set/--episodes/--seed0/--seed/--no-validity/--cam/--no-cam/--cameras-from-spec/--out/--runs-root/--lerobot-v3/--export/--migrate/--validate/--urdf/--urdf-robot/--urdf-gripper/--mesh-base/--mesh-package/--urdf-mount/--urdf-mount-rpy/--dump-robot-spec/--protocol/--gate/--verify-determinism/--fingerprints/--failure-phases/--scene-graph/--probe/--excite/--mass-scale/--density-scale/--friction-delta/--dt-scale/--sanitize/--force/--help（--help 看分节说明）";
+const USAGE: &str = "--task/--phrase/--spec/--set/--episodes/--seed0/--seed/--no-validity/--cam/--no-cam/--cameras-from-spec/--out/--runs-root/--lerobot-v3/--export/--migrate/--validate/--urdf/--urdf-robot/--urdf-gripper/--mesh-base/--mesh-package/--urdf-mount/--urdf-mount-rpy/--dump-robot-spec/--protocol/--gate/--verify-determinism/--fingerprints/--failure-phases/--scene-graph/--probe/--pd-identify/--excite/--excite-period/--excite-amp/--mass-scale/--density-scale/--friction-delta/--dt-scale/--sanitize/--force/--help（--help 看分节说明）";
 
 /// `--export FMT[,FMT]` → whether npz was requested. `parquet` is
 /// refused with the converter route (no parquet crate in Rust — the
@@ -624,6 +652,13 @@ fn print_help() -> ! {
                                   （oriera.scene/1：每集 initial/final 两帧 + 整包摘要；
                                    派生物，不参与 dataset 摘要）
 
+开环激励（TRAINING-PLAN §7.4 PD 参数辨识）
+  --excite                        开环正弦激励（复用 settle+跟踪 smoke，动作不看观测）
+  --excite-period N               正弦周期（tick，默认 240 = 4s @60Hz；24 ≈ 0.4s 贴近 j0 固有周期）
+  --excite-amp X                  正弦幅值（rad，默认 0.12；试 0.15–0.30 提高信噪比）
+  --pd-identify                   第五道检查（report-only）：在线 OLS 辨识每关节 a/b，写 <out>/pd_report.json
+                                  （配 --excite --excite-period 12 --excite-amp 0.15；不碰 success/指纹）
+
 确定性与金标
   --verify-determinism full|sample|off
                                   full = 双跑逐位一致（默认）；sample = 首集复核；off = 单跑信任种子
@@ -687,7 +722,10 @@ fn parse_args() -> Args {
         trace: None,
         scene_graph: false,
         probe: false,
+        pd_identify: false,
         excite: false,
+        excite_period: 240.0,
+        excite_amp: 0.12,
         mass_scale: 1.0,
         density_scale: 1.0,
         friction_delta: 0.0,
@@ -889,7 +927,24 @@ fn parse_args() -> Args {
             "--scene-graph" => a.scene_graph = true,
             "--force" => a.force = true,
             "--probe" => a.probe = true,
+            "--pd-identify" => a.pd_identify = true,
             "--excite" => a.excite = true,
+            "--excite-period" => {
+                a.excite_period = it
+                    .next()
+                    .and_then(|v| v.parse::<f32>().ok())
+                    .filter(|v| *v >= 2.0 && v.is_finite())
+                    .unwrap_or_else(|| fail("--excite-period 需要一个 ≥2 的 tick 周期（如 24）"))
+            }
+            "--excite-amp" => {
+                a.excite_amp = it
+                    .next()
+                    .and_then(|v| v.parse::<f32>().ok())
+                    .filter(|v| *v > 0.0 && *v <= 1.5 && v.is_finite())
+                    .unwrap_or_else(|| {
+                        fail("--excite-amp 需要一个 >0 且 ≤1.5 的幅值（rad，如 0.15）")
+                    })
+            }
             "--mass-scale" => {
                 a.mass_scale = it
                     .next()
@@ -1814,9 +1869,20 @@ fn collect(
         );
     }
     let mut probe_rows: Vec<ProbeEp> = Vec::new();
+    // 第五道检查（report-only）：`--pd-identify` 才接线。只累计、不拦任何路径。
+    let mut pd_rows: Vec<serde_json::Value> = Vec::new();
+    let mut pd_pool: Option<oriera_agent::embodied_env::PdStats> = None;
+    if args.pd_identify {
+        env.pd_identify = Some(oriera_agent::embodied_env::PdStats::new(env.robot.dof()));
+    }
     // P1-B1：策略随 robot 走——`--urdf-robot` 导入构型 = settle+跟踪
     // smoke；预设 4 轴臂 = 解析 IK 脚本（金标路径逐位不动）。
-    let strat = Policy::for_env(&env, args.urdf_robot.is_some() || args.excite)?;
+    let strat = Policy::for_env(
+        &env,
+        args.urdf_robot.is_some() || args.excite,
+        args.excite_period,
+        args.excite_amp,
+    )?;
     let idx = ObsIdx::from_layout(env.obs_layout());
     // Dataset metadata derives from the env's layouts (P-8): dim names
     // are joint names, modality groups are layout slices, robot_type is
@@ -1967,6 +2033,19 @@ fn collect(
             if args.probe {
                 probe_rows.push(ProbeEp::snapshot(seed, &env.probe_stats));
             }
+            if args.pd_identify {
+                if let Some(st) = env.pd_identify.as_ref() {
+                    if let Some(pool) = pd_pool.as_mut() {
+                        pool.merge(st);
+                    } else {
+                        pd_pool = Some(st.clone());
+                    }
+                    pd_rows.push(serde_json::json!({
+                        "seed": seed,
+                        "report": st.report(),
+                    }));
+                }
+            }
             if let Some(s) = sig.take() {
                 signals.push(s);
             }
@@ -1994,6 +2073,64 @@ fn collect(
         }
         Ok(out)
     })?;
+    // pd_report.json（TRAINING-PLAN §7.4 第五道检查）：PD 参数辨识读数。
+    // 派生诊断产物——与 eval_report 并列，不回写数据集/回执/success。
+    if args.pd_identify {
+        let summary = pd_pool.as_ref().map(|p| p.report());
+        let body = serde_json::json!({
+            "schema": "oriera.pd_identify_report/1",
+            "task": spec.task.id.clone(),
+            "protocol": protocol.id,
+            "engine": concat!("oriera-engine/", env!("CARGO_PKG_VERSION")),
+            "spec_hash": spec.spec_hash_hex(),
+            "method": "每关节 OLS：qdd = a·(cmd−q) + b·qd + c；qdd=(qd_{t+1}−qd_t)/dt；a=kp/I, b=−kd/I（c 吸收重力常值）",
+            "report_only": true,
+            "excitation": {
+                "excite": args.excite,
+                "period_ticks": args.excite_period,
+                "amp_rad": args.excite_amp,
+            },
+            "perturbation": {
+                "mass_scale": args.mass_scale,
+                "density_scale": args.density_scale,
+                "friction_delta": args.friction_delta,
+                "dt_scale": args.dt_scale,
+                "identity": args.mass_scale == 1.0
+                    && args.density_scale == 1.0
+                    && args.friction_delta == 0.0
+                    && args.dt_scale == 1.0,
+            },
+            "summary": summary,
+            "episodes": pd_rows,
+        });
+        let out_dir = std::path::Path::new(&args.out);
+        let _ = std::fs::create_dir_all(out_dir);
+        let path = out_dir.join("pd_report.json");
+        std::fs::write(
+            &path,
+            format!("{}\n", serde_json::to_string_pretty(&body).unwrap()),
+        )
+        .unwrap_or_else(|e| {
+            fail(&format!(
+                "pd_report.json 写入失败（{}）：{e}",
+                path.display()
+            ))
+        });
+        println!(
+            "  ✓ PD 辨识（report-only）：{} 集池化 → {}",
+            pd_rows.len(),
+            path.display()
+        );
+        if let Some(j0) = body["summary"]["joints"].get(0) {
+            println!(
+                "    j0 a={:.2} b={:.2} R²={:.4}（samples {}）",
+                j0["a"].as_f64().unwrap_or(0.0),
+                j0["b"].as_f64().unwrap_or(0.0),
+                j0["r2"].as_f64().unwrap_or(0.0),
+                j0["samples"].as_u64().unwrap_or(0)
+            );
+        }
+    }
     Ok(RunResult {
         rows: result
             .rows
@@ -2527,7 +2664,7 @@ fn main() {
         Verify::Sample => {
             let seed0 = r1.rows.first().expect("at least one episode").seed;
             let mut env = make_env(&spec, false);
-            let strat = Policy::for_env(&env, smoke).unwrap_or_else(|e| fail(&e));
+            let strat = Policy::for_env(&env, smoke, 240.0, 0.12).unwrap_or_else(|e| fail(&e));
             let idx = ObsIdx::from_layout(env.obs_layout());
             let re = match run_episode_once(&mut env, seed0, &strat, &idx, None, None, None, None)
                 .unwrap_or_else(|e| fail(&format!("sample 复核失败：{e}")))

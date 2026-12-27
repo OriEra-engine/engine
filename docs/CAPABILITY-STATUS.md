@@ -2,7 +2,7 @@
 
 > 口径：**✅ 实装**（`crates/` 有代码且 CI 腿 / 证据可指）· **📋 规划**（文档 / 路线图有，代码未落地）· **🔒 预留**（只留接口、位或目录，不实现）。
 > 对外说能力前先查这张表：**📋 / 🔒 不得当作"已有能力"讲**。
-> 基线：`main` 23321466 + P2-⑨ + P0-2 外部 PPO 基线 · v0.13.0 · 更新 2026-12-27 · 守卫 `scripts/check_numbers.py`（§6）。
+> 基线：`main` 64d11938 + P2-⑨ + P0-2 外部 PPO 基线 + P2-⑩ PD 参数辨识 · v0.13.0 · 更新 2026-12-27 · 守卫 `scripts/check_numbers.py`（§6 / §8 / §9）。
 
 ## 1. 具身训练场（旗舰）
 
@@ -19,6 +19,7 @@
 | 训练→ONNX→成功率闸门 回灌闭环（P2-⑨） | ✅ 实装（单任务首版） | `scripts/train_gate.py` · `scripts/eval_onnx_gym.py` · `crates/oriera-infer/src/onnx.rs` · `crates/oriera-agent/examples/embodied_sim_onnx_policy.rs` · `results/training-gate/pick_place_bc_v1/` | `pick_place@v1` · `course@v1` · 12 集（1000, 66538..66548）· 金标 spec `c90869dc` · release `oriera-infer::OnnxPolicy`（ONNX Runtime 1.24.1）· **BC-ONNX 22→5（obs21 + step/700）11/12（91.7%）**，与 dls-ik 11/12 持平；holdout MSE 0.002885；Rust 双跑逐位一致；Python Gym 桥 12 seed 一致；Linux x86_64 CI 复跑 12/12（3,551 transitions；与 macOS 落库 11/12 差 1 集，12 集轨迹字段有跨平台浮点差异，逐位一致限同平台）；仅该任务/spec，需评测侧维护步数计数器 |
 | 预编译采集 CLI（三平台免 Rust 工具链分发） | 📋 规划 | `.github/workflows/release.yml` 的 `build-collect` 腿（macOS 本机已验收 collect→verify 16/16） | 三平台产物待 CI 首发（v* tag 或 workflow_dispatch 预演） |
 | 外部策略榜（第三方基线） | ✅ 实装（首条：SB3 PPO 2.9.2） | `results/reference/c90869dc/ppo_course_v1.json` · `ppo_course_v1_model.zip` · `scripts/ppo_reference.py` · `baselines/pick_place/ppo-sb3.yaml` | `pick_place@v1` · `course@v1` · 12 集（1000, 66538..66548）· 金标 spec `c90869dc` · **SB3 PPO 0/12（0%，Wilson [0.0%, 24.2%]）**——外部负基线（vanilla PPO 抓取奖励鸿沟），双跑逐集一致；ACT 仍占位（`baselines/pick_place/act-lerobot.yaml`） |
+| PD 参数辨识（第五道检查，report-only） | ✅ 实装（离线脚本 + 在线累计 + 采集口） | `scripts/identify_pd.py` · `evidence/pd-identify.json`（schema v2）· `validity.rs` `PdStats` · `embodied_sim_collect --pd-identify` → `pd_report.json` | 开环正弦（period 12 / amp 0.15）j0 `a=kp/I` 在 mass±10% 比值 **1.064 / 0.943**、dt±5% **1.017 / 0.983**（R² ≥ 0.9999）；mass200 为 0.602；dens200/fricn030 与标称逐位相同；接触轴 holding 段仅探索、**不作判据**；不设硬闸、不进 success |
 
 ## 2. 渲染 / 物理 / 生成
 

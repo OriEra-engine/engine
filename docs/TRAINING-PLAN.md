@@ -35,7 +35,7 @@
 
 - **D1 成立**：残差探针 22,677 参数、CPU 59.1 s 训完、接进 `validity.rs` 且 report-only，产物带六元组、一条命令复现。
 - **D3 不成立**：**一阶残差探针在原理上测不出参数扰动**（三轴 × 13 档，真实信号 0.006–0.044 ≤ 模型噪声 0.033–0.056，SNR ≤ 1）。它**不进 CI 当门禁**，只保留为"域漂移指示器"。
-- **替代仪器已实测**（§7.4）：把观测量从"单步残差"换成 **PD 参数辨识**，零训练成本，`mass`/`dt` 在 j0 上比值 1.000 → 0.703 → 0.382 单调可分。
+- **替代仪器已实装**（§7.4，P2-⑩）：把观测量从"单步残差"换成 **PD 参数辨识**，零训练成本；j0 的 `a=kp/I` 在 mass ×0.90/×1.10/×2.00 上比值 1.064 / 0.943 / 0.602，dt ×0.95/×1.05 上 1.017 / 0.983（R² ≥ 0.9999），离线脚本 + `validity.rs` 第五道 report-only 检查均已落地；接触轴仅探索、不作判据。
 
 ---
 
@@ -193,7 +193,8 @@ target/release/examples/embodied_sim_collect --task pick_place --episodes 500 --
 ## 7. D1–D3 实测记录（2026-12-10 · Apple M1 / 16GB / 无 CUDA）
 
 > 本节只写**跑出来的数**，不写计划。原始读数：`evidence/residual-train.json`、
-> `evidence/probe-sweep.json`、`evidence/pd-identify.json`，
+> `evidence/probe-sweep.json`、`evidence/pd-identify.json`（P2-⑩ 已更新为 schema v2；
+> v1 的旧引擎系数在当前引擎不可复现，已被取代），
 > 程序侧口径见 `crates/oriera-embodied/assets/residual_probe_v1.meta.json`（以它为准）。
 
 ### 7.0 数据纪律：训练集与金标必须种子隔离
@@ -317,41 +318,75 @@ obs / reward / success / terminated / truncated / 状态指纹**逐位相同**�
 探针代码保留（report-only，已有单测锁定不干扰执行路径），定位下调为**域漂移指示器**——
 它的可靠能力是：离台失败集逐集 median 0.80 vs 正常 0.03–0.06（20×），这个量级是能用的。
 
-### 7.4 下一步（建议）：把观测量换成 PD 参数辨识 —— **零训练成本**
+### 7.4 P2-⑩ 已落地：PD 参数辨识（第五道检查，report-only）
 
-引擎的驱动律是已知的（`rigid3d` 的 kp/kd 伺服），所以不必用神经网络去逼近它，直接回归参数：
+引擎的驱动律是已知的（`rigid3d` 的 kp/kd 伺服），所以不必用神经网络去逼近它，直接回归：
 
 ```
 每步观测: q, qd, cmd(=action)      qdd ≈ (qd[t+1] − qd[t]) / dt
-最小二乘: qdd = a·(cmd − q) + b·qd     →  a = kp/I,  b = −kd/I     （每关节一路）
+最小二乘: qdd = a·(cmd − q) + b·qd + c     →  a = kp/I_eff,  b = −kd/I_eff   （每关节一路）
 ```
 
-12 集、每集 700 步、4 关节——一次 `lstsq`，毫秒级，**不训练任何模型，不需要 torch**。
-实测（`evidence/pd-identify.json`，开环激励段，比值相对标称）：
+12 集、每集 700 步、4 关节——一次 3×3 正规方程，毫秒级，**不训练任何模型，不需要 torch/numpy**。
+当前引擎实测（`evidence/pd-identify.json`，schema `oriera.pd_identify/2`；开环激励
+`--excite --excite-period 12 --excite-amp 0.15`，前 140 tick settle 后取转移，12 集池化；
+`qdd` 的 `dt` 用**缩放后的真实步长**，dt 档从 `eval_report.randomization` 的 `dt_x…` 取）：
 
-| 配置 | j0 | j1 | j2 | j3 |
-|---|---|---|---|---|
-| normal | 1.000 | 1.000 | 1.000 | 1.000 |
-| mass ×1.10 | **0.703** | 1.003 | 1.050 | 0.969 |
-| mass ×2.00 | **0.382** | 0.093* | 0.390 | 1.835* |
-| dt ×1.05 | **0.801** | 1.213 | 1.137 | 0.952 |
-| dt ×1.30 | **0.938** | 1.526 | 1.115 | 1.317 |
-| density ×2.00 | 1.000 | 1.000 | 1.000 | 1.000 |
-| friction −0.30 | 1.000 | 1.000 | 1.000 | 1.000 |
+| 配置 | 参数 | j0 a | j0 比值（相对标称） | Δ% | j0 R² | 判据（report-only） |
+|---|---|---|---|---|---|---|
+| normal | 标称 | 248.52 | 1.0000 | — | 0.99994 | 基线 |
+| mass090 | `--mass-scale 0.90` | 264.44 | **1.0640** | +6.40% | 0.99994 | ≥ 1.03 ✓ |
+| mass110 | `--mass-scale 1.10` | 234.48 | **0.9435** | −5.65% | 0.99993 | ≤ 0.97 ✓ |
+| mass200 | `--mass-scale 2.00` | 149.55 | **0.6017** | −39.83% | 0.97581（压力档，不入 R² 门槛） | ≤ 0.80 ✓ |
+| dt095 | `--dt-scale 0.95` | 252.74 | **1.0170** | +1.70% | 0.99995 | ≥ 1.01 ✓ |
+| dt105 | `--dt-scale 1.05` | 244.42 | **0.9835** | −1.65% | 0.99993 | ≤ 0.99 ✓ |
+| dt130 | `--dt-scale 1.30` | 225.46 | 0.9070 | −9.30% | 0.99984 | 超阈值方向参考 |
+| dens200 | `--density-scale 2.00` | 248.52 | 1.0000 | 0% | 0.99994 | 与标称逐位相同（自由空间不可见） |
+| fricn030 | `--friction-delta -0.30` | 248.52 | 1.0000 | 0% | 0.99994 | 与标称逐位相同（自由空间不可见） |
 
-\* j1/j3 在 mass ×2.0 上是回归病态（激励能量集中在 j0 附近），需要加 Tikhonov 正则或只用 j0。
+四关节 `a` 比值（j0 / j1 / j2 / j3，相对标称）：mass090 `1.064 / 1.040 / 0.997 / 0.994`；
+mass110 `0.943 / 0.966 / 1.015 / 1.006`；mass200 `0.602 / 0.776 / 1.381 / 1.031`；
+dt095 `1.017 / 1.036 / 1.066 / 1.047`；dt105 `0.983 / 0.968 / 0.942 / 0.956`；
+dt130 `0.907 / 0.839 / 0.747 / 0.775`。**只有 j0 在 mass ±10% 上单调、R² 最稳**；j1–j3 有耦合/重力，
+j2 在 mass200 反升 1.381，不能单关节下结论——所以判据 `j0_pd_identify_separation@v1` 只锁 j0。
 
-**为什么这条路对齐四指标**：
+**三件套落地**（离线 + 在线 + 采集口）：
 
-- **可解释**：`a`、`b` 是物理量（等效增益、等效阻尼），不是黑箱分数；超限时能直接说"j0 的 kp/I 掉了 62%"。
-- **可回溯**：`a`、`b` 与 `state_hash_from_v1(fp, kp, kd, mass_scale)` 里记录的 kp/kd/mass **直接可比**——
-  引擎自己声明跑在什么动力学上，辨识结果要么吻合（一致性通过），要么点名偏差。
-- **零训练成本**：无权重、无 seed、无工具链漂移，只需六元组里的 `engine_commit` + `spec_hash` + `dataset_core_digest`。
+- 离线脚本 `scripts/identify_pd.py`（纯标准库）：`--collect` 采 9 档开环 + 4 档接触闭环探索，
+  `--out` 写 `evidence/pd-identify.json`，`--verify` 做静态判据 + 采集目录逐项重算；
+- 在线第五道检查：`validity.rs` 的 `PdStats` / `PdJointReport` / `PdReport`（f64 3×3 正规方程，
+  `merge` 池化 12 集）；`env.rs` 的 `TableTopEnv.pd_identify` 默认 `None`，reset 重建、step 末尾累计；
+  单测 `pd_identify_recovers_synthetic_second_order_plant` 与 `pd_identify_is_report_only`
+  （开/关两次 rollout 每步 obs / reward / success / 指纹逐位相同）锁定；
+- 采集口：`embodied_sim_collect --pd-identify` 写 `<out>/pd_report.json`（schema
+  `oriera.pd_identify_report/1`；normal j0 a=248.31 / b=−14.09 / R²=0.99982，与离线差 0.08%，
+  因在线从第 0 步累计含 settle 过渡，8400 vs 6708 样本）。
 
-**落地顺序（不改现有 report-only 约定）**：
-① 先在 `scripts/` 加一个离线辨识脚本，用金标 12 集验证 j0 判据在 mass±10% / dt±5% 上的**分离度**；
-② 达标后把同一回归做成 `validity.rs` 的第五道检查（仍 report-only，输出 `a/b` per joint 与偏差百分比）；
-③ 接触轴（friction/density）单独在 `holding == true` 的转移段做辨识，**不与自由空间段混算**。
+**边界与负结果（必须一起读）**：
+
+- **report-only**：不设硬闸、不进 success 谓词、不 reject 动作；仅作「参数漂了」的可解释读数。
+- **dt±5% 的分离度只有约 ±1.7%**（阈值 1%），远小于 mass±10% 的 ±5.6–6.4%；跨平台浮点差
+  可能吞掉这 1.7%，硬闸前须先做 Linux CI 对照。j0 以外关节同样未达判据级。
+- **接触轴（③）只作探索、不作判据**：开环自由空间下 dens200 / fricn030 的 a/b 与 normal
+  **逐位相同**（relative diff 0.0），验证「一种激励协议覆盖不了三个轴」；闭环脚本
+  `holding == true` 段（约 1900–2230 个转移）回归 R² 低（j1 0.22–0.49）、方向非单调
+  （dens200 j1 比值 0.58，friction ±0.30 的 j0 比值 1.007 / 0.897），
+  `contact_axis_exploratory.usable_as_criterion = false`。接触轴需要专门的开环接触激励协议。
+- 旧 `oriera.pd_identify/1` 的系数（77.44 / −342.24 / … 与 dt105 0.801）由早期引擎生成，
+  在当前引擎不可复现，已由本证据取代；旧默认 240 tick 激励闭环跟踪误差太小、回归病态，
+  周期 12 tick 才是干净激励。
+
+复现（约 10 秒采集；纯标准库）：
+
+```bash
+python3 scripts/identify_pd.py --collect --work /tmp/pd-identify
+python3 scripts/identify_pd.py --work /tmp/pd-identify --out evidence/pd-identify.json
+python3 scripts/identify_pd.py --verify evidence/pd-identify.json --work /tmp/pd-identify
+```
+
+**为什么这条路对齐四指标**：`a`/`b` 是物理量（等效增益、等效阻尼），不是黑箱分数，超限能直接说
+「j0 的 kp/I 掉了 5.7%」；与 `state_hash_from_v1(fp, kp, kd, mass_scale)` 里记录的 kp/kd/mass
+直接可比；零训练成本，只需 `engine_commit` + `spec_hash` + `source_tree_sha256`。
 
 ### 7.5 本轮复跑命令（全部实测过）
 
