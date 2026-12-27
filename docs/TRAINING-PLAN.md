@@ -13,6 +13,8 @@
 > Rust 双跑逐位一致；torch↔ORT max_abs 5.96e-7；Python Gym 桥逐 seed 一致。
 > 现行训练契约：**obs21 + 第 22 维 `step / 700`（步数相位特征）→ act5**；`--time-feat` 不传时
 > 仍是 21→5。一键复跑 `python scripts/train_gate.py --run out/bc500`，CI 常驻 `--verify`。
+> 跨平台复核：GitHub Actions Linux x86_64 复跑为 12/12（seed 66541 边界翻转），macOS arm64 落库 11/12；
+> 同平台双跑逐位一致，跨平台只承诺统计口径（仍须过 ≥ 8/12 闸门）。
 
 ---
 
@@ -132,7 +134,7 @@
 ```
 
 - **现状（P2-⑨ 已补上）**：`crates/oriera-infer` 新增 feature `onnx`（`ort` 2.0.0-rc.15，`load-dynamic` + api-24 + std）+ `OnnxPolicy`（`[1,in]→[1,out]` f32，单线程、确定性；运行时由 `ORT_DYLIB_PATH` 指向 `libonnxruntime` 1.24.1）。默认 feature 不引入依赖，wasm 预算零变化。
-- **闭环闸门**：`scripts/train_gate.py` 一条命令串起 采集→过成功集→训练→导出 ONNX→Rust 12 seed→Python 桥交叉复核→闸门→落库；`--verify` 供 CI 重跑 Rust 双跑逐集对账（不训练）。
+- **闭环闸门**：`scripts/train_gate.py` 一条命令串起 采集→过成功集→训练→导出 ONNX→Rust 12 seed→Python 桥交叉复核→闸门→落库；`--verify` 供 CI 重跑 Rust 双跑并校验固定 12 seed 达标（不训练；同平台逐集一致，跨平台边界差异如实列出、仍须过 ≥ 8/12 闸门）。
 - **已知口径**：本机 1.24.1（pip `onnxruntime==1.24.1`）与 torch 对账逐位可信；换 ORT 版本需重跑 `--verify`（CI 钉 1.24.1）。首版 BC 需要评测侧维护步数计数器（第 22 维 = episode 内步数/700，与数据 `frame_index` 同口径）；只对金标桌面 `pick_place@v1` 承诺该结果。
 
 ---
