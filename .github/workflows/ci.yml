@@ -995,9 +995,10 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Build release collect example
+      - name: Build release collect examples
         run: >
-          cargo build --release -p oriera-agent --example embodied_sim_collect
+          cargo build --release -p oriera-agent
+          --example embodied_sim_collect --example embodied_contact_collect
           --features rigid3d,cam,spec,urdf
       - name: Collect + verify PD identification (Linux x86_64)
         run: |
@@ -1011,6 +1012,12 @@ jobs:
             evidence/pd-identify.json out/pd-identify-linux.json \
             --baseline-label "macOS arm64" --other-label "Linux x86_64" \
             --out out/pd-platform-compare.json | tee pd-platform-compare.txt
+      - name: Collect + verify contact-axis PD protocol (P2-⑫, Linux x86_64)
+        run: |
+          python3 scripts/identify_contact_pd.py --collect --work out/contact-identify-linux \
+            --out out/contact-identify-linux.json --engine-commit "$GITHUB_SHA"
+          python3 scripts/identify_contact_pd.py --verify out/contact-identify-linux.json \
+            --work out/contact-identify-linux
       - name: Upload PD cross-platform evidence
         if: always()
         uses: actions/upload-artifact@v4
@@ -1022,6 +1029,16 @@ jobs:
             pd-platform-compare.txt
             out/pd-identify-linux/eval_report.json
             out/pd-identify-linux/pd_report.json
+          if-no-files-found: warn
+      - name: Upload contact-axis evidence (Linux x86_64)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: contact-identify-linux
+          path: |
+            out/contact-identify-linux.json
+            out/contact-identify-linux/main/normal/eval_report.json
+            out/contact-identify-linux/holdout/normal/eval_report.json
           if-no-files-found: warn
 
   # SSD-1 §6 的四道门（G-02/G-03/G-05/G-08）。本轮 **report-only** 上线：
