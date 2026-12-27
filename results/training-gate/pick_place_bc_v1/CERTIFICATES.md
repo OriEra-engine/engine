@@ -23,7 +23,7 @@
 
 | 项 | 值 |
 |---|---|
-| engine_commit（代码） | `600a97454493c47288254065bd3f644faf7ba1e8` |
+| engine_commit（代码） | `96fae3a2de31123b00306495e021e3574bb709f4`（tree `c904a05d0bd8`；同树本地训练提交 `600a97454493…`） |
 | spec_hash | `c90869dcf6a04875` |
 | protocol | `course@v1` / `aa75f55bdad047c1` / 12 集 seed0=1000 / 判据 v1 |
 | dataset 原始 | out/bc500 · 500 集 · digest `3e315c7f68aa8f6154d11874fd4045838bce22cd71bd1208184d5702de2d287e` |
