@@ -999,6 +999,7 @@ jobs:
         run: >
           cargo build --release -p oriera-agent
           --example embodied_sim_collect --example embodied_contact_collect
+          --example embodied_contact_collect_det
           --features rigid3d,cam,spec,urdf
       - name: Collect + verify PD identification (Linux x86_64)
         run: |
@@ -1024,6 +1025,18 @@ jobs:
             out/contact-identify-linux.json evidence/contact-identify-mac.json \
             --baseline-label "Linux x86_64（CI）" --other-label "macOS arm64（落库）" \
             --out out/contact-platform-compare.json | tee contact-platform-compare.txt
+      - name: Collect + verify deterministic contact-axis PD protocol (P2-⑭, Linux x86_64)
+        run: |
+          python3 scripts/identify_contact_pd_det.py --collect --work out/contact-identify-det \
+            --out out/contact-identify-det.json --engine-commit "$GITHUB_SHA"
+          python3 scripts/identify_contact_pd_det.py --verify out/contact-identify-det.json \
+            --work out/contact-identify-det
+      - name: Compare deterministic contact-axis against VM baseline (P2-⑭, report-only determinism)
+        run: |
+          python3 scripts/compare_contact_determinism.py \
+            evidence/contact-identify-det-vm.json out/contact-identify-det.json \
+            --baseline-label "Linux x86_64 云主机（落库）" --other-label "Linux x86_64 CI" \
+            --out out/contact-det-host-compare.json | tee contact-det-host-compare.txt
       - name: Upload PD cross-platform evidence
         if: always()
         uses: actions/upload-artifact@v4
@@ -1054,6 +1067,19 @@ jobs:
           path: |
             out/contact-platform-compare.json
             contact-platform-compare.txt
+          if-no-files-found: warn
+
+      - name: Upload deterministic contact-axis evidence + host comparison (P2-⑭)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: contact-det-host-compare
+          path: |
+            out/contact-identify-det.json
+            out/contact-det-host-compare.json
+            contact-det-host-compare.txt
+            out/contact-identify-det/main/normal/eval_report.json
+            out/contact-identify-det/holdout/normal/eval_report.json
           if-no-files-found: warn
 
   # SSD-1 §6 的四道门（G-02/G-03/G-05/G-08）。本轮 **report-only** 上线：
