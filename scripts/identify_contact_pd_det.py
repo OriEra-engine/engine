@@ -4,8 +4,10 @@
 与 P2-⑫ `identify_contact_pd.py` 完全同协议（12 集 × main/holdout、period 12、
 amp 0.12 rad、skip 335、holding 过滤、j0 三档分离判据），差别只有：
   * 采集器是 `embodied_contact_collect_det.rs`：热路径 trig（sinf/cosf/atan2f/acosf/
-    sqrtf）全部走 libm 0.2.16 纯 Rust 实现，消除 glibc libm 按 CPU 分派造成的
-    跨主机 1 ulp 差异（P2-⑬ CI Linux vs 落库 Linux 曾 2.790pp > 2.5pp 预算）；
+    sqrtf）与 rapier3d 求解器路径（sinf/cosf/sincosf/acosf/asinf/powf/expf/log2f）
+    全部固定为 libm 0.2.16 纯 Rust 实现（rigid3d-det → rapier3d/parry3d
+    enhanced-determinism + 采集器二进制同名 C 符号覆盖），消除 glibc libm 按 CPU
+    分派造成的跨主机 1 ulp 差异（P2-⑬ CI Linux vs 落库 Linux 曾 2.790pp > 2.5pp 预算）；
   * 证据 schema 为 `oriera.contact_pd_identify_det/1`，每个配置附
     `episode_manifest_sha256`（原始 demo JSONL 字节级 SHA-256），用于证明
     不同主机采集到的轨迹逐字节相同；
@@ -159,7 +161,8 @@ def build_evidence(repo: Path, work: Path, engine_commit: str | None = None) -> 
             "P2-⑭ 接触轴确定性采集器（embodied_contact_collect_det，协议与 P2-⑫ 相同："
             "pick_place 前 5 相位 335 tick，之后夹爪保持闭合 + 目标上方开环正弦抖动 "
             "period 12 / amp 0.12 rad，tick≥335 取 holding==true 转移做 j0 OLS）："
-            "采集热路径的 sinf/cosf/atan2f/acosf/sqrtf 全部替换为 libm 0.2.16 纯 Rust 实现，"
+            "采集器热路径与 rapier3d 求解器路径的 f32 超越函数全部固定为 libm 0.2.16 纯 Rust 实现"
+            "（rigid3d-det → rapier3d/parry3d enhanced-determinism + 可执行文件同名 C 符号覆盖），"
             "消除 glibc libm 按 CPU 分派的 1 ulp 跨主机差异；每配置附原始 demo JSONL 字节级 manifest。"
         ),
         "related": [
@@ -183,9 +186,24 @@ def build_evidence(repo: Path, work: Path, engine_commit: str | None = None) -> 
         },
         "determinism": {
             "trig": DETERMINISTIC_TRIG,
-            "functions": ["sinf", "cosf", "atan2f", "acosf", "sqrtf"],
+            "functions": [
+                "sinf",
+                "cosf",
+                "sincosf",
+                "atan2f",
+                "acosf",
+                "asinf",
+                "powf",
+                "expf",
+                "log2f",
+                "sqrtf",
+            ],
             "collector": COLLECTOR_REL,
-            "note": "热路径 trig 固定为 libm 纯 Rust 实现；env 物理步进无 libm trig（仅 f32 四则/开方）",
+            "note": (
+                "libm-0.2.16 + rapier3d/parry3d enhanced-determinism（simba/libm_force、glamx/libm、"
+                "scalar-math）+ 采集器二进制同名 C 符号覆盖（sinf/cosf/sincosf/acosf/asinf/atan2f/"
+                "powf/expf/log2f）；覆盖后二进制不再导入任何 glibc 数学符号"
+            ),
         },
         "protocol": {
             "task": "pick_place",
@@ -259,7 +277,7 @@ def _verify_static(ev: dict) -> list[str]:
         errs.append("protocol.excitation 不是 det collector / period 12 / amp 0.12 / skip 335 / libm")
     det = ev.get("determinism", {})
     if det.get("trig") != DETERMINISTIC_TRIG or det.get("collector") != COLLECTOR_REL:
-        errs.append("determinism 元数据不是 libm-0.2.16 / det collector")
+        errs.append("determinism 元数据不是 libm-0.2.16+rapier3d/enhanced-determinism / det collector")
     for split, seed0, _ in SPLITS:
         s = ev.get("splits", {}).get(split)
         if not s:
