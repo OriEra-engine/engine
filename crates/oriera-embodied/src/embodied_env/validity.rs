@@ -797,17 +797,18 @@ impl PdJointAccum {
             }
             a.swap(col, piv);
             let d = a[col][col];
-            for j in col..4 {
-                a[col][j] /= d;
+            for v in a[col].iter_mut().skip(col) {
+                *v /= d;
             }
-            for r in 0..3 {
+            let pivot = a[col];
+            for (r, row) in a.iter_mut().enumerate() {
                 if r == col {
                     continue;
                 }
-                let f = a[r][col];
+                let f = row[col];
                 if f != 0.0 {
-                    for j in col..4 {
-                        a[r][j] -= f * a[col][j];
+                    for (v, pv) in row.iter_mut().zip(pivot.iter()).skip(col) {
+                        *v -= f * *pv;
                     }
                 }
             }

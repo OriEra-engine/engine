@@ -4,10 +4,10 @@
   "method": "开环正弦激励（--excite --excite-period 12 --excite-amp 0.15，前 140 tick settle 后取转移，12 集池化）；每关节单变量 OLS：qdd = a·(cmd−q) + b·qd + c，qdd=(qd_{t+1}−qd_t)/dt（dt 为缩放后的真实步长）；a=kp/I_eff，b=−kd/I_eff",
   "engine": {
     "version": "oriera-engine/0.13.0",
-    "commit": "17d70a2dc681c152c9ab98954b37631648893ee2",
+    "commit": "3716bb792e84a61a55505b35c60c1a4d16877f3a",
     "dirty": true,
-    "note": "commit 为测量时 HEAD；dirty=true 表示 P2-⑩ 改动尚未提交，实际测量源码以 source_tree_sha256 + source_anchor_files 为准",
-    "source_tree_sha256": "65ce48cf626a05fad0067679b53baf92900ef96f040205b6d0b8d4f34afade3e",
+    "note": "commit 为 P2-⑩ 远端首版提交（或测量时 HEAD）；dirty=true 表示测量源码含未提交/后续等价修复，实际测量源码以 source_tree_sha256 + source_anchor_files 为准",
+    "source_tree_sha256": "f2ca31e284059644f32eedbf2cff07d43d20e1bb2118b503d3cd4bfb1931576b",
     "source_anchor_files": [
       "crates/oriera-embodied/src/embodied_env/validity.rs",
       "crates/oriera-embodied/src/embodied_env/env.rs",

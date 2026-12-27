@@ -591,7 +591,7 @@ def _source_tree_sha256(repo: Path) -> str:
     return h.hexdigest()
 
 
-def build_evidence(repo: Path, work: Path) -> dict:
+def build_evidence(repo: Path, work: Path, engine_commit: str | None = None) -> dict:
     configs: dict = {}
     for name, args, label in OPEN_CONFIGS:
         run = work / name
@@ -615,7 +615,7 @@ def build_evidence(repo: Path, work: Path) -> dict:
         (work / "normal" / "eval_report.json").read_text(encoding="utf-8")
     ).get("protocol", {})
 
-    commit = _git(repo, "rev-parse", "HEAD") or "unknown"
+    commit = engine_commit or _git(repo, "rev-parse", "HEAD") or "unknown"
     dirty = bool(_git(repo, "status", "--porcelain"))
     version = "oriera-engine/0.13.0"
 
@@ -632,8 +632,8 @@ def build_evidence(repo: Path, work: Path) -> dict:
             "commit": commit,
             "dirty": dirty,
             "note": (
-                "commit 为测量时 HEAD；dirty=true 表示 P2-⑩ 改动尚未提交，"
-                "实际测量源码以 source_tree_sha256 + source_anchor_files 为准"
+                "commit 为 P2-⑩ 远端首版提交（或测量时 HEAD）；dirty=true 表示测量源码"
+                "含未提交/后续等价修复，实际测量源码以 source_tree_sha256 + source_anchor_files 为准"
             ),
             "source_tree_sha256": _source_tree_sha256(repo),
             "source_anchor_files": SOURCE_ANCHOR_FILES,
@@ -791,6 +791,7 @@ def main() -> int:
     ap.add_argument("--work", default="/tmp/pd-identify", help="采集/分析工作目录")
     ap.add_argument("--out", default="evidence/pd-identify.json", help="证据输出路径")
     ap.add_argument("--collect", action="store_true", help="重新采集全部档位（约 10s）")
+    ap.add_argument("--engine-commit", default=None, help="证据中记录的引擎提交（默认 git HEAD）")
     ap.add_argument("--verify", metavar="EVIDENCE", help="复核已有证据 JSON")
     args = ap.parse_args()
 
@@ -811,7 +812,7 @@ def main() -> int:
         print(f"✗ 采集目录不存在：{work}（先 --collect）", file=sys.stderr)
         return 2
 
-    ev = build_evidence(repo, work)
+    ev = build_evidence(repo, work, args.engine_commit)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(ev, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
