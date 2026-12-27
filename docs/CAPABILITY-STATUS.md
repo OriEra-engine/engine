@@ -2,7 +2,7 @@
 
 > 口径：**✅ 实装**（`crates/` 有代码且 CI 腿 / 证据可指）· **📋 规划**（文档 / 路线图有，代码未落地）· **🔒 预留**（只留接口、位或目录，不实现）。
 > 对外说能力前先查这张表：**📋 / 🔒 不得当作"已有能力"讲**。
-> 基线：`main` 97863e6 · v0.13.0 · 更新 2026-12-26 · 守卫 `scripts/check_numbers.py`（§6）。
+> 基线：`main` 35ccfb2 + P2-⑨ · v0.13.0 · 更新 2026-12-27 · 守卫 `scripts/check_numbers.py`（§6）。
 
 ## 1. 具身训练场（旗舰）
 
@@ -15,8 +15,8 @@
 | Gymnasium 桥（SB3 / lerobot-train） | ✅ 实装 | `scripts/oriera_gym.py` · `crates/oriera-agent`（PyO3 `oriera_sim`） | 可用；`oriera-sim` **尚未发布 PyPI**，只能源码装 |
 | 危化垂直切片：加氯间泄漏处置（场景 1–3） | ✅ 实装（垂直切片） | `examples/18-hazard-valve`（`data/scene2` `scene3`）· 场景 3 可交付包：`docs/CHLORINE-ROOM-PARAMS.md` / `CHLORINE-ROOM-TRAINING.md` / `results/chlorine-room/`（`scripts/chlorine_ledger.py`、`chlorine_deliverable.py`） | 一阶简化模型（四判据连续保持 2 s），**非 CFD**；场景 1–3 已上线，含结果时间轴回放；场景 3 含参数溯源表、培训考核指标、可复核账本 + 双证书、离线四结局回放单文件 |
 | 溯元架构切片（因果账本 / WSG / PCC 三道门 / 反事实 / NCL 一级对照） | ✅ 实装（垂直切片） | `crates/oriera-embodied/src/causal_ledger.rs` · `examples/chlorine_causal_ledger.rs` · `scripts/chlorine_causal_ledger.py` · `results/causal-ledger/chlorine-room/` · `docs/CAUSAL-LEDGER.md` | 只落在加氯间 `chlorine-room@1` 一条纵线：`oriera.causal-ledger/1` 逐帧链 + 事件链、`oriera.wsg/1` 每帧派生快照、PCC 三道门全 PASS、反事实 `do(a_abort)`/`do(a_proceed)` 12+12/12 翻转；NCL 只做 N0/N2/N3（N1/N4 未做），四指标只操作化 PVR 与模拟步数 |
-| 训练脚本（BC / 残差 / PPO / 探针） | ✅ 实装 | `scripts/train_tiny_models.py` · `train_residual_probe.py` · `train_ppo.py` | 离线训练可跑；**训完回灌固定 12 seed 评测的闭环未建**（📋） |
-| 训练→gym→成功率闸门 回灌闭环 | 📋 规划 | 证据：`docs/TRAINING-PLAN.md` 待办 | 不可当作已有 |
+| 训练脚本（BC / 残差 / PPO / 探针） | ✅ 实装 | `scripts/train_tiny_models.py`（`--normalize-io` / `--cosine` / `--time-feat` / `--export-onnx`）· `train_residual_probe.py` · `train_ppo.py` | 离线训练可跑；P2-⑨ 已打通 `pick_place` 的训练→ONNX→12 seed 闭环闸门（见下一行） |
+| 训练→ONNX→成功率闸门 回灌闭环（P2-⑨） | ✅ 实装（单任务首版） | `scripts/train_gate.py` · `scripts/eval_onnx_gym.py` · `crates/oriera-infer/src/onnx.rs` · `crates/oriera-agent/examples/embodied_sim_onnx_policy.rs` · `results/training-gate/pick_place_bc_v1/` | `pick_place@v1` · `course@v1` · 12 集（1000, 66538..66548）· 金标 spec `c90869dc` · release `oriera-infer::OnnxPolicy`（ONNX Runtime 1.24.1）· **BC-ONNX 22→5（obs21 + step/700）11/12（91.7%）**，与 dls-ik 11/12 持平；holdout MSE 0.002885；Rust 双跑逐位一致；Python Gym 桥 12 seed 一致；仅该任务/spec，需评测侧维护步数计数器 |
 | 预编译采集 CLI（三平台免 Rust 工具链分发） | 📋 规划 | `.github/workflows/release.yml` 的 `build-collect` 腿（macOS 本机已验收 collect→verify 16/16） | 三平台产物待 CI 首发（v* tag 或 workflow_dispatch 预演） |
 | 外部策略榜（PPO / ACT 等第三方基线） | 📋 规划 | `docs/POSITIONING.md` 外部策略列为空 | 目前榜上基线均为脚本 DLS-IK（自证） |
 
@@ -38,7 +38,7 @@
 | Agent 层 v1（规则解析 + 工具调用） | ✅ 实装 | `crates/oriera-agent` | v1 规则解析可用 |
 | LLM 接入 / MCP 实现 / LangGraph | 📋 规划 | `crates/oriera-infer` providers 注册、健康检查 | **MCP / LangGraph 只有接口与 provider 注册，无实现** |
 | 推理运行时（provider 注册 / 健康检查 / 计量） | ✅ 实装 | `crates/oriera-infer` | 路由骨架可用 |
-| ONNX Runtime 一类真实推理执行器 | 📋 规划 | `crates/oriera-infer` 无 onnx 依赖 | 不可当作已有 |
+| ONNX Runtime 真执行器（`onnx` feature） | ✅ 实装（单输入单输出 f32 策略首版） | `crates/oriera-infer/src/onnx.rs` · `crates/oriera-infer/tests/fixtures/tiny_linear_2_1.onnx` · `results/training-gate/pick_place_bc_v1/` | `ort` 2.0.0-rc.15 `load-dynamic` + api-24；默认 feature 不引入依赖；需 `ORT_DYLIB_PATH`（CI/实测钉 ONNX Runtime 1.24.1）；已在 `pick_place` BC 22→5 真执行闭环（11/12，`course@v1` 12 集） |
 | 数据管线（npz / 图表 / 聚合 / verify_run） | ✅ 实装 | `scripts/jsonl_to_lerobot_v21.py` · `oriera_results.py` · `plot_results.py` · `verify_run.py` | 可用 |
 | MuJoCo 对照（`--mjcf` 实验） | ✅ 实装（仅 `top_ring` 四连杆） | `scripts/mjcf_crosscheck.py` · `docs/POSITIONING.md` | 仅 4 连杆单关节对照；**其余关节未覆盖**，带 `--mjcf` 的面板不承诺比 Rapier 准 |
 

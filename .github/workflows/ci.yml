@@ -378,6 +378,43 @@ jobs:
       - name: Unit tests (causal_ledger)
         run: cargo test -q -p oriera-embodied --lib causal_ledger
 
+  # P2-⑨ 闭环回灌：oriera-infer ONNX Runtime 真执行器 + 训练闸门落库产物。
+  # 门禁：oriera-infer --features onnx 单测；重跑 commit 的 bc.onnx 固定 12 seed 双跑
+  # 逐位一致、与落库 12 集逐字段一致、成功率 ≥ 8/12。ORT 钉 1.24.1（与 torch 对账
+  # 可信版本；ort rc.15 load-dynamic + api-24 要求 ≥1.24）。
+  training-gate:
+    if: inputs.matrix_only != true
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.100.1
+        with:
+          components: clippy
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: training-gate
+      - name: Install ONNX Runtime 1.24.1 (shared lib for ort load-dynamic)
+        run: |
+          python -m pip install --quiet "onnxruntime==1.24.1"
+          ORT_LIB=$(python -c "import glob, os, onnxruntime as o; print(sorted(glob.glob(os.path.join(os.path.dirname(o.__file__), 'capi', 'libonnxruntime.so*')))[0])")
+          test -f "$ORT_LIB"
+          echo "ORT_DYLIB_PATH=$ORT_LIB" >> "$GITHUB_ENV"
+          echo "ORT_LIB=$ORT_LIB"
+      - name: Clippy & unit tests (oriera-infer --features onnx)
+        run: |
+          cargo clippy -q -p oriera-infer --features onnx --all-targets -- -D warnings
+          cargo test -q -p oriera-infer --features onnx
+      - name: Build ONNX policy evaluator (release) + clippy example
+        run: |
+          cargo clippy -q -p oriera-agent --features rigid3d,spec,urdf,onnx --example embodied_sim_onnx_policy -- -D warnings
+          cargo build -q --release -p oriera-agent --features rigid3d,spec,urdf,onnx --example embodied_sim_onnx_policy
+      - name: Verify training gate artifacts (Rust ONNX double-run, 12 seeds)
+        run: python scripts/train_gate.py --verify
+
   # Windows 常规门禁腿（PLAN-embodied-v3 §二 #18，P1：PR 门禁此前完全不
   # 碰 Windows，而本机是主力开发平台）。check 比 test 便宜（不跑测试），
   # 钉具身 feature 组在 MSVC 下的编译/clippy 干净。ADR 0004 后具身代码

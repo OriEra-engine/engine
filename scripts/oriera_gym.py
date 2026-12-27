@@ -104,8 +104,10 @@ class OrieraEnv(gym.Env):
 
     def __init__(self, spec: str | None = None, task: str | None = None,
                  kp_jitter: float = 0.0, mass_jitter: float = 0.0,
-                 obs_noise: float = 0.0):
+                 obs_noise: float = 0.0, action_mode: str = "normalized"):
         oriera_sim = _load_oriera_sim()
+        if action_mode not in ("normalized", "cmd"):
+            raise ValueError("action_mode 只支持 'normalized'（±1×action_scale）或 'cmd'（原始关节目标 rad + 夹爪 0..1）")
         if spec is not None:
             if task is not None:
                 raise ValueError("spec 与 task 二选一（spec 已带 task.id）")
@@ -119,8 +121,17 @@ class OrieraEnv(gym.Env):
         n_act = len(self._env.action_names)
         self.observation_space = gym.spaces.Box(
             -np.inf, np.inf, shape=(n_obs,), dtype=np.float32)
-        self.action_space = gym.spaces.Box(
-            -1.0, 1.0, shape=(n_act,), dtype=np.float32)
+        if action_mode == "cmd":
+            # P2-⑨：与采集数据 / 金标 12 seed 同口径的原始 action
+            #（tgt_j0..3 rad + 夹爪 0..1）。默认 normalized 会 clip 到
+            # ±action_scale(=±2 rad)，而专家轨迹 j0/j2 会超出 ±2，
+            # 因此策略回灌评测必须用 cmd 模式对齐 Rust 12 seed。
+            self.action_space = gym.spaces.Box(
+                -np.inf, np.inf, shape=(n_act,), dtype=np.float32)
+        else:
+            self.action_space = gym.spaces.Box(
+                -1.0, 1.0, shape=(n_act,), dtype=np.float32)
+        self._action_mode = action_mode
         # 动作尺度透传（U-10）：±1 → ±action_scale rad 关节目标
         self._action_scale = np.asarray(self._env.action_scale, dtype=np.float32)
         self._n_joints = n_act - 1
@@ -139,10 +150,15 @@ class OrieraEnv(gym.Env):
         }
 
     def step(self, action):
-        a = np.clip(np.asarray(action, dtype=np.float32), -1.0, 1.0)
-        cmd = np.empty(self._n_joints + 1, dtype=np.float32)
-        cmd[: self._n_joints] = a[: self._n_joints] * self._action_scale
-        cmd[self._n_joints] = (a[self._n_joints] + 1.0) / 2.0  # ±1 → 0..1
+        if self._action_mode == "cmd":
+            cmd = np.asarray(action, dtype=np.float32)
+            if cmd.shape != (self._n_joints + 1,):
+                raise ValueError(f"cmd 模式动作维度 {self._n_joints + 1}，得到 {cmd.shape}")
+        else:
+            a = np.clip(np.asarray(action, dtype=np.float32), -1.0, 1.0)
+            cmd = np.empty(self._n_joints + 1, dtype=np.float32)
+            cmd[: self._n_joints] = a[: self._n_joints] * self._action_scale
+            cmd[self._n_joints] = (a[self._n_joints] + 1.0) / 2.0  # ±1 → 0..1
         obs, r, term, trunc, succ = self._env.step(cmd.tolist())
         return (np.asarray(obs, dtype=np.float32), float(r),
                 bool(term), bool(trunc), {"success": bool(succ)})

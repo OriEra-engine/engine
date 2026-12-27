@@ -65,6 +65,10 @@ cam = ["oriera-embodied/cam"]
 # 迁移）。`oriera-embodied/python` keeps `manifest::feature_list()`
 # receipts listing `python` exactly as before the split (ADR 0004).
 python = ["dep:pyo3", "pyo3/abi3-py310", "rigid3d", "cam", "spec", "oriera-embodied/python"]
+# P2-⑨：真正可被 Python 导入的 cdylib 需要 pyo3/extension-module（不链接
+# libpython；否则 macOS 上扩展会带进第二份解释器状态，import 即崩）。
+# 保留 `python` 给单测/legacy 构建，`python-extension` 给 Gym 桥与闸门。
+python-extension = ["python", "pyo3/extension-module"]
 # SceneSpec（实验即文件）：serde 化场景描述 + JSON 加载。Feature
 # algebra preserved from the pre-split crate: enabling `spec` here
 # still turns on this crate's `rigid3d` + `json` flags.
@@ -77,6 +81,9 @@ urdf = ["rigid3d", "oriera-embodied/urdf"]
 # 映射逻辑(Mood → 剪辑请求)默认编译、不依赖本 feature;只有需要 L6
 # `anim_clip` 的胶水代码挂在这里(透传 `oriera-subsys/anim`)。
 mood-anim = ["oriera-subsys/anim"]
+# P2-⑨ 闭环回灌：ONNX Runtime 策略执行（转发到 oriera-infer/onnx，
+# 默认关闭，wasm / 默认构建零变化）。
+onnx = ["oriera-infer/onnx"]
 
 [dev-dependencies]
 # scene_build example:真实场景搭建端到端(L9 编排 → L4 地形/散布 → L5 GPU
@@ -91,6 +98,13 @@ oriera-render = { path = "../oriera-render", features = [
 oriera-asset = { path = "../oriera-asset" }
 # golden fixture tests (#98) read contracts/golden/*.json on every test leg
 serde_json = { workspace = true }
+
+# P2-⑨ 闭环回灌：ONNX 策略评测例（训练→固定 12 seed→回归闸门）。
+# 只在显式打开 onnx + spec 特性时编译；默认腿/ wasm 不受影响。
+[[example]]
+name = "embodied_sim_onnx_policy"
+path = "examples/embodied_sim_onnx_policy.rs"
+required-features = ["spec", "urdf", "onnx"]
 
 [[example]]
 name = "tool_loop"

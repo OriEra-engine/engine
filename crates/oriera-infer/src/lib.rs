@@ -17,6 +17,8 @@ pub mod health;
 #[cfg(feature = "native-http")]
 pub mod http;
 pub mod jobs;
+#[cfg(feature = "onnx")]
+pub mod onnx;
 pub mod provider;
 pub mod replay;
 
@@ -24,6 +26,8 @@ pub use health::{BreakerState, FallbackProvider, ProviderHealth};
 #[cfg(feature = "native-http")]
 pub use http::{HttpEmbeddingProvider, HttpProvider};
 pub use jobs::{InferJobs, JobDone};
+#[cfg(feature = "onnx")]
+pub use onnx::OnnxPolicy;
 pub use oriera_common::{DeterminismLevel, TokenUsage};
 pub use provider::{
     prompt_fingerprint, response_fingerprint, ChatMessage, EmbeddingProvider,

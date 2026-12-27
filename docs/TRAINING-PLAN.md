@@ -5,6 +5,15 @@
 > 全部数字为本机实测（torch 2.15.0 / CPU 或 MPS，数据来自 `embodied_sim_collect` 的 12 集 · 4196 transitions），
 > 复跑命令见文末。先说结论，再逐项展开。
 
+> **P2-⑨ 已落地（2026-12-27）**：M0-a 首版闭环闸门实装并落库
+> `results/training-gate/pick_place_bc_v1/`（`CERTIFICATES.md` + `gate_report.json` + `bc.onnx` +
+> Rust/Python 两份 12 seed 报告）。实测口径：**`course@v1` · 12 集（1000, 66538..66548）·
+> 金标 spec `c90869dcf6a04875` · release `oriera-infer::OnnxPolicy`（ONNX Runtime 1.24.1）·
+> BC-ONNX 22→5 = 11/12（91.7%）**，与金标 dls-ik 基线 11/12 持平；holdout MSE 0.002885；
+> Rust 双跑逐位一致；torch↔ORT max_abs 5.96e-7；Python Gym 桥逐 seed 一致。
+> 现行训练契约：**obs21 + 第 22 维 `step / 700`（步数相位特征）→ act5**；`--time-feat` 不传时
+> 仍是 21→5。一键复跑 `python scripts/train_gate.py --run out/bc500`，CI 常驻 `--verify`。
+
 ---
 
 ## 0. 结论先行
@@ -37,7 +46,7 @@
 | 任务谓词 | `d_obj_goal < goal_xz_tol(0.09)` 且 `0.5 < obj_height < 0.62` | `crates/oriera-embodied/src/embodied_env/tasks.rs:435-439` |
 | 失败相位（规则版） | `failure_phase@v1`，规则分类一集属于哪个失败相位 | `crates/oriera-embodied/src/eval.rs:430-436, 579, 628` |
 | 几何有效性门 | 互穿/支撑/可达三道门 | `crates/oriera-embodied/src/embodied_env/validity.rs` |
-| 推理后端 | `oriera-infer` 只有 provider/健康检查，**没有 ONNX Runtime 执行器** | `crates/oriera-infer/src/`（ONNX 在 ROADMAP 2027 H2） |
+| 推理后端 | `oriera-infer` 的 `onnx` feature = **ONNX Runtime 真执行器** `OnnxPolicy`（ort 2.0.0-rc.15 `load-dynamic`，ORT 1.24.1 验证；默认关闭，wasm 零变化） | `crates/oriera-infer/src/onnx.rs` · `crates/oriera-agent/examples/embodied_sim_onnx_policy.rs` |
 
 > 注意：**obs 里已经含 `goal_rel_*`**，所以"目标条件策略"不需要新网络——同一个 MLP 换更宽的随机化采集就成立。这是省掉一整个模型的便宜事。
 
@@ -52,10 +61,10 @@
 | **干什么** | 用采集数据学 `21 → 5` 的映射，替换 `dls-ik` 脚本基线，把"采集→训练→回灌评测"这条链在自己机器上走通 |
 | **补哪个缺口** | 学习型策略位是空的：`baselines/pick_place/act-lerobot.yaml` 仍是 `status: placeholder`，`results/reference/*` 11 份结果 `method` 全是 `dls-ik`（学术评审风险一、评委 Q2 都指这条） |
 | **规模** | 72,709 参数（2×256 SiLU → 5）；可扩到 539k（3×512） |
-| **张量** | 入 `(B, 21)`，出 `(B, 5)`；若要时序上下文改 `(B, 21×K)`（K=2~4 帧） |
+| **张量** | 入 `(B, 21)`，出 `(B, 5)`；P2-⑨ 首版实装加一维步数相位 `(B, 22)`（21 维 obs + `step/700`），出 `(B, 5)`；若要时序上下文改 `(B, 21×K)`（K=2~4 帧） |
 | **数据从哪来** | `cargo run -p oriera-agent --example embodied_sim_collect --features rigid3d,cam,spec,urdf -- --task pick_place --episodes 200 --out out/bc` —— **现有脚本直接产**，无需转换（`scripts/train_tiny_models.py` 直接读 jsonl） |
 | **M1 能不能真跑** | 能，实测：200 epoch（12 集 3776 训练样本）**CPU 2.9s / MPS 5.2s**；holdout MSE **0.00415**；扩到 200 集（约 7 万样本）约 **50s CPU / 90s MPS** |
-| **验收** | ① 留出集 action MSE < 0.01（当前 0.0041）；② 闭环成功率：用 `scripts/oriera_gym.py` 的 Gymnasium 桥按固定 12 seed 注入策略动作，成功率 ≥ dls-ik 的 11/12 的 70%（首版目标 ≥ 8/12）；③ 与 `scripts/verify_episode_success.py` 的独立判定一致 |
+| **验收** | ① 留出集 action MSE < 0.01（当前 0.0041；**P2-⑨ 实测 0.002885**）；② 闭环成功率：用 `scripts/oriera_gym.py` 的 Gymnasium 桥按固定 12 seed 注入策略动作，成功率 ≥ dls-ik 的 11/12 的 70%（首版目标 ≥ 8/12；**P2-⑨ 实测 11/12（91.7%）**）；③ 与 `scripts/verify_episode_success.py` 的独立判定一致（P2-⑨ 另加 Rust↔Python 逐 seed 一致） |
 | **可回溯对齐** | 权重 `sha256:16`（脚本已输出）+ `engine_commit` + `spec_hash` + 训练集 `core_digest`（`scripts/episode_bundle.py`）+ `seed` + torch 版本 + device —— 六元组写进 `weights.manifest.json`，缺一项不算交付 |
 
 ### M0-b · 前向动力学残差模型（Residual-MLP）｜最小闭环第二件，必做
@@ -114,15 +123,17 @@
 ## 4. 训练产物怎么回到引擎（不写进报告就是空谈）
 
 ```
-采集(CLI) ─► jsonl ─► train_tiny_models.py ─► weights.pt + weights.manifest.json
-                                                   │
-                                    torch.onnx.export (opset 17)
-                                                   ▼
-                                          model.onnx ─► [缺口] oriera-infer 无 ONNX EP
+采集(CLI) ─► jsonl ─► 按 success 过滤专家集 ─► train_tiny_models.py ─► weights.pt + bc.onnx(opset17)
+                                                                              │
+                                     ┌──────────────── Rust oriera-infer::OnnxPolicy（ORT 1.24.1）──┐
+                                     ▼                                                             ▼
+                    course@v1 12 seed（双跑逐位一致）◄── 对账 ──► Python Gym 桥 + onnxruntime 12 seed
+                                     └──────────── scripts/train_gate.py 闸门 + 证书落库 ────────────┘
 ```
 
-- **现状**：`crates/oriera-infer` 只有 provider 适配与健康检查，没有 ONNX Runtime 执行器（ROADMAP 2027 H2 才排"端侧 ONNX Runtime"）。所以本阶段的模型**先用 Python 桥（`scripts/oriera_gym.py`）闭环验证**，Rust 侧只认 manifest，不认权重。
-- **要补的一刀（建议进 P2）**：`oriera-infer` 加 `onnx` feature + `ort` 依赖，加载 `model.onnx`，输入 21 维、输出 5 维；用同一份 12 seed 跑原生与 ONNX 两条路径，成功率差 ≤ 1 集才允许切换。
+- **现状（P2-⑨ 已补上）**：`crates/oriera-infer` 新增 feature `onnx`（`ort` 2.0.0-rc.15，`load-dynamic` + api-24 + std）+ `OnnxPolicy`（`[1,in]→[1,out]` f32，单线程、确定性；运行时由 `ORT_DYLIB_PATH` 指向 `libonnxruntime` 1.24.1）。默认 feature 不引入依赖，wasm 预算零变化。
+- **闭环闸门**：`scripts/train_gate.py` 一条命令串起 采集→过成功集→训练→导出 ONNX→Rust 12 seed→Python 桥交叉复核→闸门→落库；`--verify` 供 CI 重跑 Rust 双跑逐集对账（不训练）。
+- **已知口径**：本机 1.24.1（pip `onnxruntime==1.24.1`）与 torch 对账逐位可信；换 ORT 版本需重跑 `--verify`（CI 钉 1.24.1）。首版 BC 需要评测侧维护步数计数器（第 22 维 = episode 内步数/700，与数据 `frame_index` 同口径）；只对金标桌面 `pick_place@v1` 承诺该结果。
 
 ---
 
@@ -147,6 +158,16 @@ cargo run -q --release -p oriera-agent --example embodied_sim_collect \
 
 # 3) 独立判定（标签复核，与引擎无关）
 python3 scripts/verify_episode_success.py --run out/bc --json out/oracle.json
+
+# 4) P2-⑨ 闭环回灌（train→ONNX→12 seed→闸门）；ORT 运行时钉 1.24.1
+uv pip install --python .venv-train/bin/python "onnxruntime==1.24.1"
+export ORT_DYLIB_PATH=~/Developer/oriera/.venv-train/lib/python3.13/site-packages/onnxruntime/capi/libonnxruntime.1.24.1.dylib
+cargo build --release -p oriera-agent --features rigid3d,spec,urdf,onnx --example embodied_sim_onnx_policy
+# 采集（500 集 seed0=10000）后一键闸门：
+target/release/examples/embodied_sim_collect --task pick_place --episodes 500 --seed0 10000 --out out/bc500
+~/Developer/oriera/.venv-train/bin/python scripts/train_gate.py --run out/bc500
+# CI 校验（已提交产物，不训练）：
+~/Developer/oriera/.venv-train/bin/python scripts/train_gate.py --verify
 ```
 
 ---

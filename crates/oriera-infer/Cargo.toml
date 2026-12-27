@@ -24,10 +24,14 @@ tracing.workspace = true
 # 供应链面不值得；A1 的「官方协议层」由测试锁定的 wire 快照承接）。
 ureq = { workspace = true, optional = true }
 serde_json = { workspace = true, optional = true }
+# P2-⑨: ONNX Runtime 真执行器（feature `onnx`，默认关闭，wasm/默认构建零变化）。
+# load-dynamic：不链接 libonnxruntime，运行时由 ORT_DYLIB_PATH 指向已装 dylib/so。
+ort = { version = "=2.0.0-rc.15", optional = true, default-features = false, features = ["load-dynamic", "api-24", "std"] }
 
 [features]
 default = []
 native-http = ["dep:ureq", "dep:serde_json"]
+onnx = ["dep:ort"]
 
 [dev-dependencies]
 # golden fixture test (#98) reads contracts/golden/presets.json on every test leg
