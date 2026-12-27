@@ -1,0 +1,114 @@
+{
+  "backend": "python-oriera-gym+onnxruntime",
+  "onnxruntime": "1.24.1",
+  "model": "results/training-gate/pick_place_bc_v1/bc.onnx",
+  "model_sha256": "a7bd58e20b2c7bf64921caca7e3efc325cab81317c26d5782ab33d02964a12a2",
+  "input_dim": 22,
+  "output_dim": 5,
+  "time_feat": true,
+  "time_scale": 700.0,
+  "spec": "crates/oriera-embodied/specs/official/tabletop-4dof-pick.json",
+  "seeds": [
+    1000,
+    66538,
+    66539,
+    66540,
+    66541,
+    66542,
+    66543,
+    66544,
+    66545,
+    66546,
+    66547,
+    66548
+  ],
+  "episodes": 12,
+  "successes": 11,
+  "success_rate": 0.9166666666666666,
+  "runs": [
+    {
+      "seed": 1000,
+      "success": true,
+      "success_at_end": true,
+      "steps": 350,
+      "reward_sum": 24.345
+    },
+    {
+      "seed": 66538,
+      "success": true,
+      "success_at_end": true,
+      "steps": 254,
+      "reward_sum": 1.571
+    },
+    {
+      "seed": 66539,
+      "success": true,
+      "success_at_end": true,
+      "steps": 301,
+      "reward_sum": 23.35
+    },
+    {
+      "seed": 66540,
+      "success": true,
+      "success_at_end": true,
+      "steps": 344,
+      "reward_sum": 28.04
+    },
+    {
+      "seed": 66541,
+      "success": false,
+      "success_at_end": false,
+      "steps": 700,
+      "reward_sum": -153.746
+    },
+    {
+      "seed": 66542,
+      "success": true,
+      "success_at_end": true,
+      "steps": 335,
+      "reward_sum": 23.311
+    },
+    {
+      "seed": 66543,
+      "success": true,
+      "success_at_end": true,
+      "steps": 318,
+      "reward_sum": 13.491
+    },
+    {
+      "seed": 66544,
+      "success": true,
+      "success_at_end": true,
+      "steps": 329,
+      "reward_sum": 19.151
+    },
+    {
+      "seed": 66545,
+      "success": true,
+      "success_at_end": true,
+      "steps": 183,
+      "reward_sum": 4.634
+    },
+    {
+      "seed": 66546,
+      "success": true,
+      "success_at_end": true,
+      "steps": 336,
+      "reward_sum": 19.507
+    },
+    {
+      "seed": 66547,
+      "success": true,
+      "success_at_end": true,
+      "steps": 212,
+      "reward_sum": 7.755
+    },
+    {
+      "seed": 66548,
+      "success": true,
+      "success_at_end": true,
+      "steps": 316,
+      "reward_sum": 21.708
+    }
+  ]
+}

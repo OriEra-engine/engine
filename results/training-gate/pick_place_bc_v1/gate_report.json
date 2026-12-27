@@ -1,0 +1,180 @@
+{
+  "schema": "oriera.training-gate/1",
+  "gate": "P2-⑨ 闭环回灌 · M0-a 首版闸门",
+  "verdict": "pass",
+  "overall_pass": true,
+  "created_unix": 1798358815,
+  "created_utc": "2026-12-27T08:06:55Z",
+  "engine_commit": "600a97454493c47288254065bd3f644faf7ba1e8",
+  "engine_tracked_dirty_at_run": false,
+  "spec_hash": "c90869dcf6a04875",
+  "protocol": {
+    "id": "course@v1",
+    "parameter_hash": "aa75f55bdad047c1",
+    "episodes": 12,
+    "seed0": 1000,
+    "success_criteria": "v1",
+    "gate": "hard90"
+  },
+  "reference": {
+    "path": "results/reference/c90869dc/course_v1.json",
+    "method": "dls-ik",
+    "successes": 11,
+    "episodes": 12,
+    "success_rate": 0.9166666666666666,
+    "note": "金标 dls-ik 基线；BC 首版闸门 8/12 = 其 70%，dls-ik hard90 仅作参考记录"
+  },
+  "dataset": {
+    "raw_run": "out/bc500",
+    "raw_episodes": 500,
+    "raw_digest": "3e315c7f68aa8f6154d11874fd4045838bce22cd71bd1208184d5702de2d287e",
+    "raw_collection_successes": 472,
+    "raw_collection_success_rate": 0.944,
+    "filter": "eval_report.runs[i].success == true（sorted episode_*.jsonl ↔ runs[i]）",
+    "kept_episodes": 472,
+    "skipped_episodes": 28,
+    "kept_samples": 159788,
+    "filtered_digest": "1093019ebc62e5352f889a598f3b6d252e5577a1ee3f2f6e90c2a1a8585dc846",
+    "collection_command": [
+      "target/release/examples/embodied_sim_collect",
+      "--task",
+      "pick_place",
+      "--episodes",
+      "500",
+      "--seed0",
+      "10000",
+      "--out",
+      "out/bc500"
+    ],
+    "spec_hash": "c90869dcf6a04875",
+    "protocol": {
+      "degenerate": "redraw",
+      "episodes": 500,
+      "gate": "hard90",
+      "id": "course@v1",
+      "parameter_hash": "ea4c67e06de8f959",
+      "seed0": 10000,
+      "success_criteria": "v1"
+    }
+  },
+  "training": {
+    "command_recipe": "python scripts/train_gate.py --run <collect-dir>",
+    "epochs": 120,
+    "batch": 256,
+    "hidden": 256,
+    "depth": 2,
+    "lr": 0.0003,
+    "seed": 0,
+    "device": "cpu",
+    "torch": "2.15.0",
+    "params": 72965,
+    "samples": 159788,
+    "samples_train": 143809,
+    "samples_holdout": 15979,
+    "normalize_io": true,
+    "cosine": true,
+    "time_feat": true,
+    "time_scale": 700.0,
+    "holdout_mse": 0.002885,
+    "holdout_mse_norm": 0.012,
+    "onnx_parity_max_abs": 5.960464477539062e-07,
+    "weight_sha256_16": "3fefe17b4a99d258",
+    "wall_s": 65.39
+  },
+  "model": {
+    "path": "results/training-gate/pick_place_bc_v1/bc.onnx",
+    "onnx_sha256": "a7bd58e20b2c7bf64921caca7e3efc325cab81317c26d5782ab33d02964a12a2",
+    "onnx_bytes": 293529,
+    "input_dim": 22,
+    "output_dim": 5,
+    "input_contract": "obs21 + step/700 (22→5)",
+    "params": 72965
+  },
+  "checks": [
+    {
+      "id": "holdout_mse",
+      "label": "holdout 动作空间 MSE",
+      "threshold": "< 0.01",
+      "actual": 0.002885,
+      "passed": true,
+      "note": ""
+    },
+    {
+      "id": "onnx_parity",
+      "label": "torch ↔ ONNX Runtime 对账 max_abs",
+      "threshold": "< 0.0001",
+      "actual": 5.960464477539062e-07,
+      "passed": true,
+      "note": ""
+    },
+    {
+      "id": "closed_loop_success",
+      "label": "course@v1 固定 12 seed 闭环成功率",
+      "threshold": "≥ 8/12",
+      "actual": "11/12 (91.7%)",
+      "passed": true,
+      "note": ""
+    },
+    {
+      "id": "determinism",
+      "label": "Rust ONNX 双跑逐位一致",
+      "threshold": "true",
+      "actual": true,
+      "passed": true,
+      "note": ""
+    },
+    {
+      "id": "same_ruler",
+      "label": "同一把尺子：spec_hash / protocol_hash / 12 seed",
+      "threshold": "c90869dcf6a04875 · aa75f55bdad047c1 · 12 seed",
+      "actual": "c90869dcf6a04875 · aa75f55bdad047c1 · 12 集 seed0=1000",
+      "passed": true,
+      "note": ""
+    },
+    {
+      "id": "rust_python_agreement",
+      "label": "Rust ONNX ↔ Python Gym 桥逐 seed 成功判定差",
+      "threshold": "≤ 1 集",
+      "actual": "0 集不一致（共 12 seed）",
+      "passed": true,
+      "note": "step_mismatch_seeds=[] max_reward_diff=0.0"
+    }
+  ],
+  "python_crosscheck": {
+    "seeds_compared": 12,
+    "same_seed_set": true,
+    "episodes_match": true,
+    "success_count_mismatch": 0,
+    "success_mismatch_seeds": [],
+    "step_mismatch_seeds": [],
+    "max_reward_sum_abs_diff": 0.0
+  },
+  "rust_eval": {
+    "report": "results/training-gate/pick_place_bc_v1/eval_rust_course_v1.json",
+    "successes": 11,
+    "episodes": 12,
+    "success_rate": 0.9166666666666666,
+    "deterministic": true,
+    "throughput_steps_per_s": 19058.706853804197,
+    "baseline_gate": {
+      "threshold": 0.9,
+      "verdict": "pass",
+      "why": "金标桌面预设：91.7% 锚不许退（走原脚本或 DLS 均需过）"
+    },
+    "wilson95_once": [
+      0.646120088858883,
+      0.9851349055950829
+    ]
+  },
+  "python_eval": {
+    "report": "results/training-gate/pick_place_bc_v1/eval_python_course_v1.json",
+    "successes": 11,
+    "episodes": 12,
+    "success_rate": 0.9166666666666666,
+    "onnxruntime": "1.24.1"
+  },
+  "verification_commands": [
+    "ORT_DYLIB_PATH=<libonnxruntime 1.24.1> python scripts/train_gate.py --verify",
+    "ORT_DYLIB_PATH=<libonnxruntime 1.24.1> python scripts/train_gate.py --verify --with-python"
+  ]
+}
