@@ -7,7 +7,7 @@
   ],
   "engine": {
     "version": "oriera-engine/0.13.0",
-    "commit": "fe6b99db789fd0f61983695ab09b9b447e079265",
+    "commit": "ceb063659c8b021cd1463080a793c1fe0e69521b",
     "dirty": false,
     "platform": "Linux x86_64",
     "note": "commit 为测量时 HEAD；dirty=true 表示引擎/脚本/文档/CI 源码含未提交更改（证据 JSON 写入本身不计）；实际测量源码以 source_tree_sha256/script_tree_sha256 为准",
