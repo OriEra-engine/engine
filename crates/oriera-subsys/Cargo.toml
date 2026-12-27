@@ -38,6 +38,9 @@ rapier3d = { workspace = true }
 default = []
 rigid = ["dep:rapier2d"]
 rigid3d = ["dep:rapier3d", "dep:libm"]
+# P2-⑭：确定性采集专用特性——强制 rapier3d/parry3d 的 enhanced-determinism
+# （simba/libm_force + glamx/libm + scalar-math），消除求解器内部 glibc 按 CPU 分派。
+rigid3d-det = ["rigid3d", "rapier3d/enhanced-determinism"]
 cam = ["dep:png"]
 nav = []
 anim = []

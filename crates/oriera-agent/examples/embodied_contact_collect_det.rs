@@ -1,5 +1,6 @@
 //! P2-⑭ 接触轴确定性采集器（TRAINING-PLAN §7.8，report-only）：在 P2-⑫ 协议之上
 //! 将采集热路径的 sinf/cosf/atan2f/acosf/sqrtf 全部换为 libm 纯 Rust 实现，
+//! 构建时开启 oriera-agent/rigid3d-det（rapier3d/parry3d enhanced-determinism），
 //! 消除 glibc libm 按 CPU 分派造成的跨主机 1 ulp 差异（P2-⑬ CI vs 落库 Linux）。
 //! 协议（335 tick、period 12、amp 0.12、holding 过滤、12 集双带）与原版完全一致，
 //! 仅数值库与输出 protocol id 不同；原 `embodied_contact_collect.rs` 保持冻结。
@@ -14,9 +15,9 @@
 //! 退化重抽 65536 位移带），确定性：同 seed 双跑逐位一致。
 //!
 //! Run:
-//!   cargo build --release -p oriera-agent --example embodied_contact_collect \
-//!     --features rigid3d,cam,spec,urdf
-//!   target/release/examples/embodied_contact_collect \
+//!   cargo build --release -p oriera-agent --example embodied_contact_collect_det \
+//!     --features rigid3d,cam,spec,urdf,rigid3d-det
+//!   target/release/examples/embodied_contact_collect_det \
 //!     --spec crates/oriera-embodied/specs/official/tabletop-4dof-pick.json \
 //!     --episodes 12 --seed0 1000 --density-scale 2.00 \
 //!     --out /tmp/contact-pd/main/dens200
@@ -26,6 +27,57 @@ use oriera_agent::spec::SceneSpec;
 use oriera_subsys::RobotSpec;
 use std::io::Write as _;
 use std::path::Path;
+
+// P2-⑭：rapier3d 0.36 关节求解器内部仍直接调用 f32::sin_cos/exp/pow 等（走 glibc libm，
+// 按 CPU 分派产生 1 ulp 跨主机差；enhanced-determinism 未覆盖这些直接调用）。在采集器
+// 可执行文件内定义同名 C 符号并转发到 libm 纯 Rust 实现，链接时优先绑定到本二进制，
+// 使整条采集/物理求解路径的超越函数与主机 CPU 无关。只影响本 example 的二进制。
+#[no_mangle]
+pub extern "C" fn sinf(x: f32) -> f32 {
+    libm::sinf(x)
+}
+
+#[no_mangle]
+pub extern "C" fn cosf(x: f32) -> f32 {
+    libm::cosf(x)
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn sincosf(x: f32, s: *mut f32, c: *mut f32) {
+    let (sin, cos) = libm::sincosf(x);
+    *s = sin;
+    *c = cos;
+}
+
+#[no_mangle]
+pub extern "C" fn acosf(x: f32) -> f32 {
+    libm::acosf(x)
+}
+
+#[no_mangle]
+pub extern "C" fn asinf(x: f32) -> f32 {
+    libm::asinf(x)
+}
+
+#[no_mangle]
+pub extern "C" fn atan2f(y: f32, x: f32) -> f32 {
+    libm::atan2f(y, x)
+}
+
+#[no_mangle]
+pub extern "C" fn powf(x: f32, y: f32) -> f32 {
+    libm::powf(x, y)
+}
+
+#[no_mangle]
+pub extern "C" fn expf(x: f32) -> f32 {
+    libm::expf(x)
+}
+
+#[no_mangle]
+pub extern "C" fn log2f(x: f32) -> f32 {
+    libm::log2f(x)
+}
 
 struct Args {
     spec: String,
@@ -381,7 +433,7 @@ fn main() {
             "hold_start_skip_ticks": hold_start,
             "density_scale": args.density_scale,
             "friction_delta": args.friction_delta,
-            "deterministic_trig": "libm-0.2.16",
+            "deterministic_trig": "libm-0.2.16+rapier3d/enhanced-determinism",
         },
         "success_rate": 0.0,
         "success_once_rate": 0.0,

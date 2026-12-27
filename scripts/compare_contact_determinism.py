@@ -28,7 +28,7 @@ SCHEMA_IN = "oriera.contact_pd_identify_det/1"
 CRITERION_IN = "j0_pd_contact_separation@v1"
 GOLD_SPEC_HASH = "c90869dcf6a04875"
 COLLECTOR = "crates/oriera-agent/examples/embodied_contact_collect_det.rs"
-DET_TRIG = "libm-0.2.16"
+DET_TRIG = "libm-0.2.16+rapier3d/enhanced-determinism"
 CONFIGS = ("normal", "dens200", "fricn030", "fricp030")
 SPLITS = (("main", 1000), ("holdout", 2000))
 THRESHOLDS = {
@@ -212,7 +212,7 @@ def compare(base: dict, other: dict, base_label: str, other_label: str) -> dict:
     add(
         "protocol_params_equal",
         {"base": b_params, "other": o_params},
-        "equal 且等于预注册协议（12 集 / main 1000 / holdout 2000 / period 12 / amp 0.12 / skip 335 / det collector / libm-0.2.16）",
+        "equal 且等于预注册协议（12 集 / main 1000 / holdout 2000 / period 12 / amp 0.12 / skip 335 / det collector / libm-0.2.16+rapier3d/enhanced-determinism）",
         params_equal,
     )
     add("baseline_criterion_verdict", base_verdict, "pass", base_verdict == "pass")

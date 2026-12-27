@@ -41,7 +41,7 @@ SPEC_REL = base.SPEC_REL
 GOLD_SPEC_HASH = base.GOLD_SPEC_HASH
 BIN_REL = "target/release/examples/embodied_contact_collect_det"
 COLLECTOR_REL = "crates/oriera-agent/examples/embodied_contact_collect_det.rs"
-DETERMINISTIC_TRIG = "libm-0.2.16"
+DETERMINISTIC_TRIG = "libm-0.2.16+rapier3d/enhanced-determinism"
 SCRIPT_ANCHOR_FILES = [
     COLLECTOR_REL,
     "scripts/identify_contact_pd_det.py",

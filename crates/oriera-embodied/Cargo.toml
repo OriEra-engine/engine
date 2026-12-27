@@ -30,6 +30,8 @@ default = []
 json = ["dep:serde_json"]
 # 3D articulated backend + the embodied environment/exporter modules.
 rigid3d = ["oriera-subsys/rigid3d"]
+# P2-⑭：确定性采集专用特性（透传 oriera-subsys/rigid3d-det）。
+rigid3d-det = ["rigid3d", "oriera-subsys/rigid3d-det"]
 # Top-down / spec-declared cameras through the env (PNG frames).
 cam = ["oriera-subsys/cam"]
 # SceneSpec（实验即文件）：serde 化场景描述 + JSON 加载。
