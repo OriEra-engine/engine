@@ -35,7 +35,7 @@
 
 - **D1 成立**：残差探针 22,677 参数、CPU 59.1 s 训完、接进 `validity.rs` 且 report-only，产物带六元组、一条命令复现。
 - **D3 不成立**：**一阶残差探针在原理上测不出参数扰动**（三轴 × 13 档，真实信号 0.006–0.044 ≤ 模型噪声 0.033–0.056，SNR ≤ 1）。它**不进 CI 当门禁**，只保留为"域漂移指示器"。
-- **替代仪器已实装**（§7.4，P2-⑩）：把观测量从"单步残差"换成 **PD 参数辨识**，零训练成本；j0 的 `a=kp/I` 在 mass ×0.90/×1.10/×2.00 上比值 1.064 / 0.943 / 0.602，dt ×0.95/×1.05 上 1.017 / 0.983（R² ≥ 0.9999），离线脚本 + `validity.rs` 第五道 report-only 检查均已落地；接触轴旧闭环探索仅作负结果，P2-⑫ 用独立采集器 `embodied_contact_collect` 的专用开环接触激励协议跑通 j0 三档分离（main+holdout 12/12 pass，report-only，见 §7.5）；P2-⑬ 在 macOS arm64 与 Linux x86_64 两平台完成接触轴对照（9/9 pass，见 §7.6）。
+- **替代仪器已实装**（§7.4，P2-⑩）：把观测量从"单步残差"换成 **PD 参数辨识**，零训练成本；j0 的 `a=kp/I` 在 mass ×0.90/×1.10/×2.00 上比值 1.064 / 0.943 / 0.602，dt ×0.95/×1.05 上 1.017 / 0.983（R² ≥ 0.9999），离线脚本 + `validity.rs` 第五道 report-only 检查均已落地；接触轴旧闭环探索仅作负结果，P2-⑫ 用独立采集器 `embodied_contact_collect` 的专用开环接触激励协议跑通 j0 三档分离（main+holdout 12/12 pass，report-only，见 §7.5）；P2-⑬ 在 macOS arm64 与 Linux x86_64 两平台完成接触轴对照（9/9 pass，见 §7.6）。；P2-⑭ 用固定 libm 的确定性接触采集器在 Linux x86_64 两主机间做到 8/8 原始 JSONL 字节级一致（10/10 pass，见 §7.8）。
 
 ---
 
@@ -572,3 +572,55 @@ cargo fmt --check
 `oriera-agent` **106 + 1 + 4 + 4 passed / 0 failed**；`cargo fmt --check` 干净。
 断线前那次失败已定位并修掉：`probe_stats_accumulate_and_cap_alerts` 仍在用 v2 的
 `ProbeThresholds { alert_rms }` 构造，缺 `alert_median` 字段（v3 迁移遗留），补字段后通过。
+
+
+### 7.8 P2-⑭ 已落地：接触轴确定性采集器（libm + rapier enhanced-determinism，report-only）
+
+**问题**：P2-⑬ 同 arch 复测显示 CI Linux 与落库 Linux 的接触轴证据 FAIL（max j0 a 4.698% / ratio 2.790pp，j0 比值超 2.5pp 预算），根因未定位；需要回答「同 arch 两主机能否逐位复现」。
+
+**定位过程（三次迭代）**：
+
+1. 仅替换采集器热路径 trig（sinf/cosf/atan2f/acosf/sqrtf → libm 0.2.16），新增与冻结采集器隔离的 `embodied_contact_collect_det.rs` + `identify_contact_pd_det.py`（证据 schema `oriera.contact_pd_identify_det/1`，每配置附 8 档 `episode_manifest_sha256`）。CI 首跑仍 **0/8** 原始 demo manifest 相等，max j0 a **2.044%**、max ratio **3.632pp**（main/fricp030）——libm 值本身可复现，但接触轨迹仍因主机而异。
+2. 发现 `oriera-subsys::rigid3d::angle_about`（关节零位角，建链路径）仍用 `f32::atan2`（glibc libm，按 CPU 分派），改为 `libm::atan2f`。CI 复跑仍 **0/8**（2.044% / 3.632pp），主因不在零位角。
+3. 反汇编 `embodied_contact_collect_det` 发现二进制仍导入 glibc `sincosf/sinf/cosf/expf/powf/log2f/acosf/asinf/atan2f`：rapier3d 0.36 求解器内部直接调用 `f32::sin_cos()/pow/exp`（joint_constraint_builder 等），`simba` 默认走 std/libm 的 CPU 分派。修复：
+   - `oriera-subsys` 新增 `rigid3d-det = ["rigid3d", "rapier3d/enhanced-determinism"]`，经 `oriera-embodied/rigid3d-det` 透传到 `oriera-agent/rigid3d-det`；`enhanced-determinism` 开启 `simba/libm_force`、`glamx/libm`、`glamx/scalar-math`、`parry3d/enhanced-determinism`；
+   - 在 det 采集器 example 内定义 `#[no_mangle] extern "C"` 同名符号 `sinf/cosf/sincosf/acosf/asinf/atan2f/powf/expf/log2f`，转发到 `libm`，链接时覆盖 glibc 导入（`objdump -T` 确认重建后二进制不再含未定义 glibc 数学符号）；旧采集器/旧示例不启用 `rigid3d-det`，保持冻结；
+   - `rigid3d.rs` 的 `angle_about` 改用 `libm::atan2f` 一并保留。
+
+**协议**：与 P2-⑫ 完全一致：pick_place 前 5 相位 335 tick 后夹爪闭合，目标上方 0.20 m 保持姿态叠加开环正弦抖动（period 12 / amp 0.12 rad），tick≥335 取 `holding==true` 转移对 j0 做 OLS；main 12 集 seed0=1000、holdout 12 集 seed0=2000（退化重抽 +65536 带）。
+
+**判据** `contact_pd_host_determinism@v1`（`scripts/compare_contact_determinism.py`，**report-only**，10 项）：同源 `source_tree_sha256`（`f2ca31e2…`）/ `script_tree_sha256`（`28c62244…`）/ `spec_hash`（`c90869dcf6a04875`）/ 协议参数（含 `deterministic_trig = libm-0.2.16+rapier3d/enhanced-determinism`）一致；两主机各自 `j0_pd_contact_separation@v1` 12/12 pass、排序一致；main+holdout 8 档原始 demo JSONL 字节级 `episode_manifest_sha256` 全等（8/8）；j0 `a` 相对差 ≤0.01%、j0 比值差 ≤0.01pp（字节全等时理论 0）。
+
+**实测**：`contact_pd_host_determinism@v1` **10/10 pass**；VM（commit `df7da19`，云主机 Linux x86_64）vs CI（commit `7168d24`，GitHub Actions Linux x86_64，run 52123192907）：两主机两带各自 **12/12 pass**、排序一致；**8/8 manifest 逐字节相等**，max j0 `a` 相对差 **0.000000%**、max ratio 差 **0.000000pp**；两主机读数完全一致（j0 `a` main normal 309.49 R² 0.9581 / holdout normal 317.55 R² 0.9702；比值 dens200 0.8786/0.8159、fricn030 1.0827/1.0871、fricp030 0.9273/0.9517，main/holdout）。
+
+| split/config | VM j0 a | CI j0 a | a 相对差 | VM ratio | CI ratio | ratio 差 | manifest 相等 |
+|---|---|---|---|---|---|---|---|
+| main/normal | 309.4866 | 309.4866 | 0.000% | 1.0000 | 1.0000 | +0.000pp | ✅ |
+| main/dens200 | 271.9213 | 271.9213 | 0.000% | 0.8786 | 0.8786 | +0.000pp | ✅ |
+| main/fricn030 | 335.0778 | 335.0778 | 0.000% | 1.0827 | 1.0827 | +0.000pp | ✅ |
+| main/fricp030 | 286.9877 | 286.9877 | 0.000% | 0.9273 | 0.9273 | +0.000pp | ✅ |
+| holdout/normal | 317.5461 | 317.5461 | 0.000% | 1.0000 | 1.0000 | +0.000pp | ✅ |
+| holdout/dens200 | 259.1005 | 259.1005 | 0.000% | 0.8159 | 0.8159 | +0.000pp | ✅ |
+| holdout/fricn030 | 345.2051 | 345.2051 | 0.000% | 1.0871 | 1.0871 | +0.000pp | ✅ |
+| holdout/fricp030 | 302.2032 | 302.2032 | 0.000% | 0.9517 | 0.9517 | +0.000pp | ✅ |
+
+- 证据：`evidence/contact-identify-det-vm.json`（VM 基线，schema `oriera.contact_pd_identify_det/1`，commit `df7da19`）+ `evidence/contact-identify-det-ci.json`（CI 复采，commit `7168d24`）+ `evidence/contact-det-host-compare.json`（schema `oriera.contact_determinism_compare/1`，10/10 pass）；旧 P2-⑫/⑬ 冻结证据不改；
+- 守卫：`scripts/check_numbers.py §14`（两证据结构/12 项/schema/锚点/8 档 manifest + 对照 10 项/阈值/逐项重算 + fricp030 紧边界区间）；
+- CI：`pd-identify-linux` job 先照旧构建旧采集器，再单独以 `--features rigid3d,cam,spec,urdf,rigid3d-det` 构建 `embodied_contact_collect_det`，采集/verify 后用 `set -o pipefail` 跑对照并上传 `contact-det-host-compare` artifact；
+- 边界：① 确定性只对 det 采集器 + `rigid3d-det` 构建配置成立（Linux x86_64 两主机已验证），默认 glibc 采集器（P2-⑫/⑬）不承诺跨主机逐位一致；② `enhanced-determinism` 与 `#[no_mangle]` C 符号覆盖只进 det example 二进制，未改旧示例/金标；③ 紧边界：fricp030 距 0.96 阈值 main 余量 3.27pp、holdout 余量 0.83pp（P2-⑫ glibc 版 holdout 0.9571 余量更小），升格硬闸前仍建议扩集或收紧协议；④ macOS arm64 的 det 复采尚未做（当前逐字节一致仅 Linux x86_64 两主机）；仍 **report-only**：不设硬闸、不进 success。
+
+复现（VM 上已验证；纯标准库）：
+
+```bash
+cargo build --release -p oriera-agent --example embodied_contact_collect_det \
+  --features rigid3d,cam,spec,urdf,rigid3d-det
+python3 scripts/identify_contact_pd_det.py --collect --work /tmp/contact-det
+python3 scripts/identify_contact_pd_det.py --work /tmp/contact-det \
+  --out evidence/contact-identify-det-vm.json --engine-commit <commit>
+python3 scripts/identify_contact_pd_det.py --verify evidence/contact-identify-det-vm.json --work /tmp/contact-det
+python3 scripts/compare_contact_determinism.py \
+  evidence/contact-identify-det-vm.json evidence/contact-identify-det-ci.json \
+  --baseline-label "Linux x86_64 云主机" --other-label "Linux x86_64 CI" \
+  --out evidence/contact-det-host-compare.json
+python3 scripts/check_numbers.py   # §9–§13 + §14 确定性对拍
+```

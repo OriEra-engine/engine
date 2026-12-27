@@ -523,13 +523,161 @@ def main() -> int:
         except Exception as exc:  # noqa: BLE001
             FAIL.append(f"P2-⑬ 同架构跨主机复测材料解析失败：{exc}")
 
+    # 14) P2-⑭ 接触轴确定性采集器（libm-0.2.16 + rapier3d/parry3d enhanced-determinism
+    #     + 采集器可执行文件同名 C 符号覆盖）：VM 基线 vs CI 复采，8/8 原始 demo
+    #     JSONL 字节级 manifest 相等、j0 读数差 0.000%、判据 10/10 pass（report-only）。
+    det_trig = "libm-0.2.16+rapier3d/enhanced-determinism"
+    det_collector = "crates/oriera-agent/examples/embodied_contact_collect_det.rs"
+    det_vm_path = ROOT / "evidence" / "contact-identify-det-vm.json"
+    det_ci_path = ROOT / "evidence" / "contact-identify-det-ci.json"
+    det_cmp_path = ROOT / "evidence" / "contact-det-host-compare.json"
+    if not det_vm_path.exists() or not det_ci_path.exists() or not det_cmp_path.exists():
+        FAIL.append(
+            "P2-⑭ 接触轴确定性材料缺失：evidence/contact-identify-det-vm.json / "
+            "evidence/contact-identify-det-ci.json / evidence/contact-det-host-compare.json"
+        )
+    else:
+        try:
+            dvm = json.loads(det_vm_path.read_text(encoding="utf-8"))
+            dci = json.loads(det_ci_path.read_text(encoding="utf-8"))
+            dcmp = json.loads(det_cmp_path.read_text(encoding="utf-8"))
+            det_abs = Path(__file__).resolve().parent.parent
+            if not (det_abs / det_collector).exists() or not (det_abs / "scripts" / "compare_contact_determinism.py").exists():
+                FAIL.append("P2-⑭ det 采集器或对照脚本缺失")
+            det_splits = ("main", "holdout")
+            det_cfgs = ("normal", "dens200", "fricn030", "fricp030")
+            for tag, ev, exp_commit in (("VM", dvm, "df7da19"), ("CI", dci, "7168d24")):
+                ev_crit = ev.get("criterion", {})
+                if ev.get("schema") != "oriera.contact_pd_identify_det/1":
+                    FAIL.append(f"P2-⑭ {tag} 证据 schema 不是 oriera.contact_pd_identify_det/1")
+                if ev_crit.get("id") != "j0_pd_contact_separation@v1" or ev_crit.get("report_only") is not True:
+                    FAIL.append(f"P2-⑭ {tag} 判据不是 j0_pd_contact_separation@v1 / report-only")
+                ev_checks = ev_crit.get("checks", [])
+                if ev_crit.get("verdict") != "pass" or len(ev_checks) != 12 or any(c.get("pass") is not True for c in ev_checks):
+                    FAIL.append(f"P2-⑭ {tag} 证据未 12/12 pass")
+                if ev.get("protocol", {}).get("spec_hash") != "c90869dcf6a04875":
+                    FAIL.append(f"P2-⑭ {tag} 证据 spec_hash 不是金标 c90869dcf6a04875")
+                ev_eng = ev.get("engine", {})
+                if not str(ev_eng.get("platform", "")).startswith("Linux"):
+                    FAIL.append(f"P2-⑭ {tag} 证据 platform={ev_eng.get('platform')}（期望 Linux …）")
+                if not str(ev_eng.get("commit", "")).startswith(exp_commit):
+                    FAIL.append(f"P2-⑭ {tag} 证据 commit={ev_eng.get('commit')}（期望 {exp_commit}…）")
+                if ev_eng.get("dirty") is not False:
+                    FAIL.append(f"P2-⑭ {tag} 证据 dirty 不是 false")
+                ev_det = ev.get("determinism", {})
+                if ev_det.get("trig") != det_trig or ev_det.get("collector") != det_collector:
+                    FAIL.append(f"P2-⑭ {tag} determinism 元数据不是 {det_trig} / det collector")
+                ev_exc = ev.get("protocol", {}).get("excitation", {})
+                if (
+                    ev_exc.get("collector") != det_collector
+                    or ev_exc.get("deterministic_trig") != det_trig
+                    or ev_exc.get("period_ticks") != 12
+                    or ev_exc.get("amp_rad") != 0.12
+                    or ev_exc.get("hold_start_skip_ticks") != 335
+                ):
+                    FAIL.append(f"P2-⑭ {tag} 证据 excitation 协议被改动")
+                if ev.get("protocol", {}).get("episodes") != 12 or ev.get("protocol", {}).get("seed0") != {"main": 1000, "holdout": 2000}:
+                    FAIL.append(f"P2-⑭ {tag} 证据集数/种子带被改动")
+                ev_splits = ev.get("splits", {})
+                if set(ev_splits.keys()) != set(det_splits):
+                    FAIL.append(f"P2-⑭ {tag} 证据缺 main/holdout 双带")
+                else:
+                    for sp in det_splits:
+                        cfgs = ev_splits[sp].get("configs", {})
+                        if set(cfgs.keys()) != set(det_cfgs):
+                            FAIL.append(f"P2-⑭ {tag} {sp} 缺配置档")
+                            continue
+                        for cname in det_cfgs:
+                            row = cfgs[cname]
+                            man = row.get("episode_manifest_sha256", "")
+                            if not (isinstance(man, str) and len(man) == 64 and all(ch in "0123456789abcdef" for ch in man)):
+                                FAIL.append(f"P2-⑭ {tag} {sp}/{cname} 缺 64 位 episode_manifest_sha256")
+                            if row.get("deterministic_trig") != det_trig:
+                                FAIL.append(f"P2-⑭ {tag} {sp}/{cname} deterministic_trig 不一致")
+            for key in ("source_tree_sha256", "script_tree_sha256"):
+                if dvm.get("engine", {}).get(key) != dci.get("engine", {}).get(key):
+                    FAIL.append(f"P2-⑭ VM/CI 证据 {key} 不一致")
+            if dvm.get("engine", {}).get("source_tree_sha256") != "f2ca31e284059644f32eedbf2cff07d43d20e1bb2118b503d3cd4bfb1931576b":
+                FAIL.append("P2-⑭ VM 证据 source_tree_sha256 不是金标 f2ca31e2…")
+            if dvm.get("engine", {}).get("script_tree_sha256") != "28c622442316f994f9df476da014527b0f3035cf0c41afb16e5b744ed1d02a47":
+                FAIL.append("P2-⑭ VM 证据 script_tree_sha256 不是 28c62244…")
+            # VM/CI 8 档 manifest 逐字节相等（直接对证据重算，不只信 compare 字段）
+            equal_man = 0
+            for sp in det_splits:
+                for cname in det_cfgs:
+                    m1 = dvm["splits"][sp]["configs"][cname].get("episode_manifest_sha256")
+                    m2 = dci["splits"][sp]["configs"][cname].get("episode_manifest_sha256")
+                    if m1 and m1 == m2:
+                        equal_man += 1
+            if equal_man != 8:
+                FAIL.append(f"P2-⑭ VM/CI 原始 demo manifest 只相等 {equal_man}/8")
+            cmp_crit = dcmp.get("criterion", {})
+            if dcmp.get("schema") != "oriera.contact_determinism_compare/1":
+                FAIL.append("P2-⑭ 对照 schema 不是 oriera.contact_determinism_compare/1")
+            if cmp_crit.get("id") != "contact_pd_host_determinism@v1" or cmp_crit.get("report_only") is not True:
+                FAIL.append("P2-⑭ 对照判据不是 contact_pd_host_determinism@v1 / report-only")
+            if cmp_crit.get("verdict") != "pass":
+                FAIL.append("P2-⑭ 对照预期 pass（8/8 manifest 相等 + 10/10 检查）")
+            cmp_checks = cmp_crit.get("checks", [])
+            if len(cmp_checks) != 10 or any(c.get("pass") is not True for c in cmp_checks):
+                FAIL.append("P2-⑭ 对照应 10/10 pass")
+            cmp_th = cmp_crit.get("thresholds", {})
+            if cmp_th.get("max_j0_a_rel_diff_pct") != 0.01 or cmp_th.get("max_j0_ratio_delta_pp") != 0.01:
+                FAIL.append("P2-⑭ 对照阈值被改动（应 0.01% / 0.01pp）")
+            cmp_obs = cmp_crit.get("observed", {})
+            if (
+                cmp_obs.get("manifest_equal_count") != 8
+                or cmp_obs.get("manifest_total") != 8
+                or cmp_obs.get("max_j0_a_rel_diff_pct") != 0.0
+                or cmp_obs.get("max_j0_ratio_delta_pp") != 0.0
+            ):
+                FAIL.append(f"P2-⑭ 对照观测值偏离字节级一致记录：{cmp_obs}")
+            if not (
+                dcmp.get("source_tree_sha256_equal") is True
+                and dcmp.get("script_tree_sha256_equal") is True
+                and dcmp.get("spec_hash_equal") is True
+                and dcmp.get("protocol_params_equal") is True
+                and not dcmp.get("errors")
+            ):
+                FAIL.append("P2-⑭ 对照同源/协议/错误标记不一致")
+            if set(dcmp.get("splits", {}).keys()) != set(det_splits):
+                FAIL.append("P2-⑭ 对照缺 main/holdout 双带")
+            else:
+                max_a = 0.0
+                max_r = 0.0
+                for sp in det_splits:
+                    for cname in det_cfgs:
+                        r = dcmp["splits"][sp].get(cname, {})
+                        if r.get("manifest_equal") is not True:
+                            FAIL.append(f"P2-⑭ 对照 {sp}/{cname} manifest_equal 不为 true")
+                        m1 = dvm["splits"][sp]["configs"][cname].get("episode_manifest_sha256")
+                        if r.get("episode_manifest_base_sha256") != m1 or r.get("episode_manifest_other_sha256") != m1:
+                            FAIL.append(f"P2-⑭ 对照 {sp}/{cname} manifest 字段与证据不一致")
+                        max_a = max(max_a, abs(r.get("j0_a_rel_diff_pct", 99)))
+                        max_r = max(max_r, abs(r.get("ratio_delta_pp", 99)))
+                if abs(max_a - cmp_obs.get("max_j0_a_rel_diff_pct", -1)) > 1e-9 or abs(max_r - cmp_obs.get("max_j0_ratio_delta_pp", -1)) > 1e-9:
+                    FAIL.append("P2-⑭ 对照 observed 与逐项行重算不一致")
+                # 进入 P2-⑭ 后仍须守住两带排序与 fricp030 紧边界（不得静默跨过 0.96）
+                for sp in det_splits:
+                    ratios = {}
+                    for cname in det_cfgs:
+                        a = dvm["splits"][sp]["configs"][cname]["joints"][0]["a"]
+                        n = dvm["splits"][sp]["configs"]["normal"]["joints"][0]["a"]
+                        ratios[cname] = a / n
+                    if not (ratios["fricn030"] > 1.0 > ratios["fricp030"] > ratios["dens200"]):
+                        FAIL.append(f"P2-⑭ {sp} 排序不成立：{ratios}")
+                    if not (0.90 <= ratios["fricp030"] <= 0.96):
+                        FAIL.append(f"P2-⑭ {sp} fricp030 比值 {ratios['fricp030']:.4f} 越过边界区间 [0.90,0.96]")
+        except Exception as exc:  # noqa: BLE001
+            FAIL.append(f"P2-⑭ 接触轴确定性材料解析失败：{exc}")
+
     if FAIL:
         print("数字守卫（W8）未通过：")
         for f in FAIL:
             print(f"  - {f}")
         return 1
 
-    print(f"数字守卫（W8）通过：{n_demos} 个 demo 目录，11 层清单覆盖，能力三态表 {n_cap} 行全带标记，PD 证据 §9、跨平台对照 §10、接触轴 §11、接触轴跨平台对照 §12 与同架构跨主机复测 §13（预期 FAIL）通过。")
+    print(f"数字守卫（W8）通过：{n_demos} 个 demo 目录，11 层清单覆盖，能力三态表 {n_cap} 行全带标记，PD 证据 §9、跨平台对照 §10、接触轴 §11、接触轴跨平台对照 §12、同架构跨主机复测 §13（预期 FAIL）与 P2-⑭ 确定性采集跨主机字节级对拍 §14（8/8 manifest、10/10 pass）通过。")
     return 0
 
 
