@@ -35,7 +35,7 @@
 
 - **D1 成立**：残差探针 22,677 参数、CPU 59.1 s 训完、接进 `validity.rs` 且 report-only，产物带六元组、一条命令复现。
 - **D3 不成立**：**一阶残差探针在原理上测不出参数扰动**（三轴 × 13 档，真实信号 0.006–0.044 ≤ 模型噪声 0.033–0.056，SNR ≤ 1）。它**不进 CI 当门禁**，只保留为"域漂移指示器"。
-- **替代仪器已实装**（§7.4，P2-⑩）：把观测量从"单步残差"换成 **PD 参数辨识**，零训练成本；j0 的 `a=kp/I` 在 mass ×0.90/×1.10/×2.00 上比值 1.064 / 0.943 / 0.602，dt ×0.95/×1.05 上 1.017 / 0.983（R² ≥ 0.9999），离线脚本 + `validity.rs` 第五道 report-only 检查均已落地；接触轴仅探索、不作判据。
+- **替代仪器已实装**（§7.4，P2-⑩）：把观测量从"单步残差"换成 **PD 参数辨识**，零训练成本；j0 的 `a=kp/I` 在 mass ×0.90/×1.10/×2.00 上比值 1.064 / 0.943 / 0.602，dt ×0.95/×1.05 上 1.017 / 0.983（R² ≥ 0.9999），离线脚本 + `validity.rs` 第五道 report-only 检查均已落地；接触轴旧闭环探索仅作负结果，P2-⑫ 用独立采集器 `embodied_contact_collect` 的专用开环接触激励协议跑通 j0 三档分离（main+holdout 12/12 pass，report-only，见 §7.5）。
 
 ---
 
@@ -394,7 +394,9 @@ j2 在 mass200 反升 1.381，不能单关节下结论——所以判据 `j0_pd_
   **逐位相同**（relative diff 0.0），验证「一种激励协议覆盖不了三个轴」；闭环脚本
   `holding == true` 段（约 1900–2230 个转移）回归 R² 低（j1 0.22–0.49）、方向非单调
   （dens200 j1 比值 0.58，friction ±0.30 的 j0 比值 1.007 / 0.897），
-  `contact_axis_exploratory.usable_as_criterion = false`。接触轴需要专门的开环接触激励协议。
+  `contact_axis_exploratory.usable_as_criterion = false`。接触轴需要专门的开环接触激励协议；
+  P2-⑫ 的 `embodied_contact_collect` 已验证可行（见 §7.5）：j0 上 dens200 0.866/0.812、fricn030
+  1.077/1.061、fricp030 0.912/0.928（main/holdout），排序与三档方向两带均成立，仍 report-only。
 - 旧 `oriera.pd_identify/1` 的系数（77.44 / −342.24 / … 与 dt105 0.801）由早期引擎生成，
   在当前引擎不可复现，已由本证据取代；旧默认 240 tick 激励闭环跟踪误差太小、回归病态，
   周期 12 tick 才是干净激励。
@@ -416,7 +418,54 @@ python3 scripts/check_numbers.py   # §9 PD 证据 + §10 跨平台对照
 「j0 的 kp/I 掉了 5.7%」；与 `state_hash_from_v1(fp, kp, kd, mass_scale)` 里记录的 kp/kd/mass
 直接可比；零训练成本，只需 `engine_commit` + `spec_hash` + `source_tree_sha256`。
 
-### 7.5 本轮复跑命令（全部实测过）
+### 7.5 P2-⑫ 已落地：接触轴专用开环接触激励（report-only）
+
+**问题**：P2-⑩ 的 `--excite` 是自由空间正弦，机械臂从不接触方块，`density`/`friction`
+逐位不可见（dens200/fricn030 的 a/b 与 normal 完全相同）；旧接触探索直接拿闭环脚本
+`holding == true` 段做回归，轨迹随参数漂移、拟合 R² 低（j0 0.79–0.89、j1 0.22–0.49）、
+密度甚至反向（dens200 j0 比值 1.030），不能当判据。
+
+**协议**（独立采集器 `crates/oriera-agent/examples/embodied_contact_collect.rs`，不改
+`embodied_sim_collect` 与 P2-⑩/⑪ 源码锚点 `f2ca31e2…`）：
+pick_place 前 5 个脚本相位（接近/下降/夹取/抬升/搬到目标上方 = 70+60+40+70+95 = **335 tick**）
+完成后，夹爪保持闭合（gripper=1），在目标上方 0.20 m 保持姿态上叠加绕各关节相位的
+**开环正弦抖动**（周期 12 tick，幅值 0.12 rad），从 tick 335 起只取 `holding == true` 的转移
+做同一 OLS（`qdd = a·(cmd−q) + b·qd + c`，放大后的真实 dt）。12 集 seed0 1000 为 **main**，
+12 集 seed0 2000 为 **holdout**（只做一次同阈值验证，不参与调参）；幅值由 seed0 1000 上
+0.03/0.06/0.09/0.12 pilot 选定 0.12（0.06 时 j0 R²≈0.91，0.12 时 R²≥0.913 且三档分离最大）。
+
+| 配置 | 参数 | j0 a (main) | 比值 main | R² main | 比值 holdout | R² holdout | holding 转移 main/holdout |
+|---|---|---|---|---|---|---|---|
+| normal | 标称 | 321.19 | 1.0000 | 0.9520 | 1.0000 | 0.9729 | 2957 / 3989 |
+| dens200 | `--density-scale 2.00` | 278.16 | **0.8660** | 0.9284 | **0.8122** | 0.9337 | 2848 / 3210 |
+| fricn030 | `--friction-delta -0.30` | 345.80 | **1.0766** | 0.9752 | **1.0610** | 0.9750 | 2959 / 2683 |
+| fricp030 | `--friction-delta +0.30` | 292.78 | **0.9116** | 0.9470 | **0.9278** | 0.9446 | 3161 / 3244 |
+
+（证据 `engine.platform=Linux x86_64`，clean checkout 采集；同源锚点与 P2-⑩ 一致。）
+
+- 判据 `j0_pd_contact_separation@v1`（`scripts/identify_contact_pd.py`，**report-only**）
+  预注册阈值：dens200 ≤0.90、fricn030 ≥1.03、fricp030 ≤0.96、排序
+  `fricn030 > normal(1) > fricp030 > dens200`、四档 j0 R² ≥0.88、holding 转移 ≥2000；
+  main + holdout 各 6 项，共 **12/12 checks pass**（verdict=pass）；
+- 物理解释：夹持中密度 ×2 增加被操作物等效惯量 → j0 `a=kp/I_eff` 下降；摩擦 −0.30
+  使接触负载变轻 → a 上升；摩擦 +0.30 使接触负载/阻尼变重 → a 下降；排序在独立 seed
+  带 holdout 上原样成立；
+- 证据：`evidence/contact-identify.json`（schema `oriera.contact_pd_identify/1`，
+  Linux x86_64；main/holdout 两带完整四关节读数 + 逐集 std + 逐集 holding 转移）；
+  `scripts/check_numbers.py §11` 守卫（结构/12 项/阈值/双带/与 P2-⑩ 同源锚点）；
+- 仍 **report-only**：不设硬闸、不进 success、不 reject 动作；接触协议本身不追逐
+  success（采集器不跑 success 闸门，success_rate 仅占位随包记录）；判据只锁 j0，j1–j3 不参与。
+
+复现（约 8 秒采集；纯标准库）：
+
+```bash
+python3 scripts/identify_contact_pd.py --collect --work /tmp/contact-pd
+python3 scripts/identify_contact_pd.py --work /tmp/contact-pd --out evidence/contact-identify.json
+python3 scripts/identify_contact_pd.py --verify evidence/contact-identify.json --work /tmp/contact-pd
+python3 scripts/check_numbers.py   # §9 PD + §10 跨平台 + §11 接触轴
+```
+
+### 7.6 本轮复跑命令（全部实测过）
 
 ```bash
 cd ~/Developer/oriera/engine

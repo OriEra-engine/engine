@@ -254,13 +254,88 @@ def main() -> int:
         except Exception as exc:  # noqa: BLE001
             FAIL.append(f"PD 跨平台对照材料解析失败：{exc}")
 
+    # 11) P2-⑫ 接触轴专用开环接触激励协议（report-only）：证据结构/判据/
+    #     main+holdout 双 seed 带 + 与 P2-⑩ 同源（同一 source_tree_sha256）
+    ct_path = ROOT / "evidence" / "contact-identify.json"
+    ct_script = ROOT / "scripts" / "identify_contact_pd.py"
+    if not ct_path.exists() or not ct_script.exists():
+        FAIL.append("P2-⑫ 接触轴证据缺失：evidence/contact-identify.json / scripts/identify_contact_pd.py")
+    else:
+        try:
+            ct = json.loads(ct_path.read_text(encoding="utf-8"))
+            ccrit = ct.get("criterion", {})
+            if ct.get("schema") != "oriera.contact_pd_identify/1":
+                FAIL.append("接触轴证据 schema 不是 oriera.contact_pd_identify/1")
+            if ccrit.get("id") != "j0_pd_contact_separation@v1" or ccrit.get("report_only") is not True:
+                FAIL.append("接触轴判据不是 j0_pd_contact_separation@v1 / report-only")
+            if ccrit.get("verdict") != "pass":
+                FAIL.append("接触轴判据未通过")
+            cchecks = ccrit.get("checks", [])
+            if len(cchecks) != 12 or any(c.get("pass") is not True for c in cchecks):
+                FAIL.append("接触轴判据 12 项检查未全 PASS")
+            if ct.get("protocol", {}).get("spec_hash") != "c90869dcf6a04875":
+                FAIL.append("接触轴证据 spec_hash 不是金标 c90869dcf6a04875")
+            exc = ct.get("protocol", {}).get("excitation", {})
+            if not (
+                exc.get("contact_excite") is True
+                and exc.get("collector") == "crates/oriera-agent/examples/embodied_contact_collect.rs"
+                and exc.get("period_ticks") == 12
+                and exc.get("amp_rad") == 0.12
+                and exc.get("hold_start_skip_ticks") == 335
+            ):
+                FAIL.append("接触轴激励协议不是独立采集器 embodied_contact_collect / period 12 / amp 0.12 / skip 335")
+            if ct.get("engine", {}).get("source_tree_sha256") != pd.get("engine", {}).get("source_tree_sha256"):
+                FAIL.append("接触轴证据与 P2-⑩ 证据的 source_tree_sha256 不一致（非同一份引擎源码锚点）")
+            th = ccrit.get("thresholds", {})
+            if (
+                th.get("dens200_ratio_max") != 0.90
+                or th.get("fricn030_ratio_min") != 1.03
+                or th.get("fricp030_ratio_max") != 0.96
+                or th.get("min_j0_r2") != 0.88
+                or th.get("min_holding_transitions") != 2000
+            ):
+                FAIL.append("接触轴判据阈值被改动（应 0.90/1.03/0.96/0.88/2000）")
+            for split, seed0 in (("main", 1000), ("holdout", 2000)):
+                sp = ct.get("splits", {}).get(split)
+                if not sp:
+                    FAIL.append(f"接触轴证据缺 split：{split}")
+                    continue
+                if sp.get("seed0") != seed0:
+                    FAIL.append(f"接触轴 {split}.seed0={sp.get('seed0')}（期望 {seed0}）")
+                cfgs = sp.get("configs", {})
+                if set(cfgs.keys()) != {"normal", "dens200", "fricn030", "fricp030"}:
+                    FAIL.append(f"接触轴 {split} 配置集不完整")
+                    continue
+                try:
+                    n_a = cfgs["normal"]["joints"][0]["a"]
+                    ratios = {
+                        k: cfgs[k]["joints"][0]["a"] / n_a
+                        for k in ("dens200", "fricn030", "fricp030")
+                    }
+                    min_r2 = min(cfgs[k]["joints"][0]["r2"] for k in cfgs)
+                    min_hy = min(cfgs[k]["holding_transitions"] for k in cfgs)
+                    if not (ratios["dens200"] <= 0.90 and ratios["fricn030"] >= 1.03 and ratios["fricp030"] <= 0.96):
+                        FAIL.append(f"接触轴 {split} j0 比值未达阈值：{ratios}")
+                    if not (ratios["fricn030"] > 1.0 > ratios["fricp030"] > ratios["dens200"]):
+                        FAIL.append(f"接触轴 {split} j0 排序不成立：{ratios}")
+                    if min_r2 < 0.88:
+                        FAIL.append(f"接触轴 {split} j0 R² 低于 0.88（min={min_r2:.4f}）")
+                    if min_hy < 2000:
+                        FAIL.append(f"接触轴 {split} holding 转移低于 2000（min={min_hy}）")
+                except (KeyError, IndexError, ZeroDivisionError, TypeError) as e:
+                    FAIL.append(f"接触轴 {split} 证据字段缺失：{e}")
+            if "scripts/identify_contact_pd.py" not in ct.get("reproduce", {}).get("verify", ""):
+                FAIL.append("接触轴证据 reproduce 未指向 scripts/identify_contact_pd.py")
+        except Exception as exc:  # noqa: BLE001
+            FAIL.append(f"接触轴证据解析失败：{exc}")
+
     if FAIL:
         print("数字守卫（W8）未通过：")
         for f in FAIL:
             print(f"  - {f}")
         return 1
 
-    print(f"数字守卫（W8）通过：{n_demos} 个 demo 目录，11 层清单覆盖，能力三态表 {n_cap} 行全带标记，PD 证据 §9 与跨平台对照 §10 通过。")
+    print(f"数字守卫（W8）通过：{n_demos} 个 demo 目录，11 层清单覆盖，能力三态表 {n_cap} 行全带标记，PD 证据 §9、跨平台对照 §10 与接触轴 §11 通过。")
     return 0
 
 
