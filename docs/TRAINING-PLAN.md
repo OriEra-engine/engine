@@ -485,8 +485,10 @@ period 12 / amp 0.12 / skip 335 / 独立采集器）。
 **report-only**）9 项检查：`source_tree_sha256` / `script_tree_sha256` / `spec_hash` /
 协议参数一致；两平台各自 `j0_pd_contact_separation@v1` 均 pass；两平台两带排序
 `fricn030 > normal(1) > fricp030 > dens200` 均成立；main+holdout 共 8 档 j0 `a`
-相对差 ≤ **5%**、j0 比值差 ≤ **2.5pp**。阈值按接触轨跨平台噪声预算预先给定，
-远小于三档判别间距（~13pp）与判据边界（dens200/fricp030/fricn030 各留 ≥3.4pp）。
+相对差 ≤ **5%**、j0 比值差 ≤ **2.5pp**。阈值按接触轨跨平台噪声预算预先给定，只锁 j0；
+实测 3.524% / 1.798pp 均在阈值内。**边界提示**：允许的 2.5pp 比值预算大于最紧判据边界
+余量（holdout/fricn030 macOS 为 1.856pp）；当前 report-only 实测在该档 delta 1.248pp、
+macOS 1.0486 仍高于 1.03，未翻转判据；若未来升格硬闸需收紧阈值或扩集。
 
 **实测**：`contact_pd_platform_parity@v1` **9/9 pass**；max j0 `a` 相对差
 **3.524%**（main/dens200：Linux 278.16 vs macOS 268.35）；max ratio 差
