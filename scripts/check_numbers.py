@@ -5,6 +5,8 @@
 
 机器可数项才进本脚本；测试总数以 CI 实测为准（不在静态对拍范围）。
 """
+import hashlib
+import json
 import re
 import sys
 from pathlib import Path
@@ -105,6 +107,38 @@ def main() -> int:
             )
         if "docs/CAPABILITY-STATUS.md" not in readme:
             FAIL.append("README.md 没有链接 docs/CAPABILITY-STATUS.md（能力三态表入口）")
+
+    # 8) P0-2 外部策略参考归档（SB3 PPO）：JSON 自洽 + 模型 sha256 对拍 + baseline 指向
+    ref_path = ROOT / "results" / "reference" / "c90869dc" / "ppo_course_v1.json"
+    model_path = ROOT / "results" / "reference" / "c90869dc" / "ppo_course_v1_model.zip"
+    ppo_yaml = ROOT / "baselines" / "pick_place" / "ppo-sb3.yaml"
+    if not ref_path.exists() or not model_path.exists():
+        FAIL.append("P0-2 外部策略归档缺失：results/reference/c90869dc/ppo_course_v1(.json|_model.zip)")
+    else:
+        try:
+            ref = json.loads(ref_path.read_text(encoding="utf-8"))
+            runs = ref.get("runs", [])
+            proto = ref.get("protocol", {})
+            train = ref.get("train", {})
+            seeds = [1000] + list(range(66538, 66549))
+            sha = hashlib.sha256(model_path.read_bytes()).hexdigest()
+            successes = sum(1 for r in runs if r.get("success"))
+            if ref.get("method") != "ppo-sb3" or ref.get("spec_hash") != "c90869dcf6a04875":
+                FAIL.append("PPO 参考归档 method/spec_hash 漂移")
+            if proto.get("id") != "course@v1" or proto.get("parameter_hash") != "aa75f55bdad047c1":
+                FAIL.append("PPO 参考归档 protocol 不是 course@v1 / aa75f55bdad047c1")
+            if proto.get("episodes") != 12 or proto.get("seed0") != 1000:
+                FAIL.append("PPO 参考归档集数/seed0 漂移")
+            if [r.get("seed") for r in runs] != seeds:
+                FAIL.append("PPO 参考归档 12 集 seed 列表不是 course@v1 固定带")
+            if ref.get("successes") != successes or ref.get("success_rate") != successes / 12:
+                FAIL.append("PPO 参考归档 successes/success_rate 与逐集 runs 不一致")
+            if train.get("model_sha256") != sha or train.get("model_bytes") != model_path.stat().st_size:
+                FAIL.append("PPO 参考归档模型 sha256/字节数与模型文件不一致")
+            if "results/reference/c90869dc/ppo_course_v1.json" not in ppo_yaml.read_text(encoding="utf-8"):
+                FAIL.append("baselines/pick_place/ppo-sb3.yaml 未指向 PPO 参考归档")
+        except Exception as exc:  # noqa: BLE001
+            FAIL.append(f"PPO 外部参考归档解析失败：{exc}")
 
     if FAIL:
         print("数字守卫（W8）未通过：")

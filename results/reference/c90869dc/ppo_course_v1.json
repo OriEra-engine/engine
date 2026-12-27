@@ -1,0 +1,185 @@
+{
+  "schema": "oriera.external_policy_reference/1",
+  "method": "ppo-sb3",
+  "family": "sb3-ppo-mlp",
+  "task_id": "pick_place@v1",
+  "task": "pick up the cube and place it at the target",
+  "spec_hash": "c90869dcf6a04875",
+  "spec": "crates/oriera-embodied/specs/official/tabletop-4dof-pick.json",
+  "backend": "oriera-gym + rigid3d",
+  "engine": "oriera-engine/0.13.0",
+  "protocol": {
+    "id": "course@v1",
+    "parameter_hash": "aa75f55bdad047c1",
+    "episodes": 12,
+    "seed0": 1000,
+    "success_criteria": "v1",
+    "gate": "hard90",
+    "seeds": [
+      1000,
+      66538,
+      66539,
+      66540,
+      66541,
+      66542,
+      66543,
+      66544,
+      66545,
+      66546,
+      66547,
+      66548
+    ]
+  },
+  "episodes": 12,
+  "successes": 0,
+  "success_rate": 0.0,
+  "success_once_rate": 0.0,
+  "success_at_end_rate": 0.0,
+  "wilson95_once": [
+    0.0,
+    0.24249400665524085
+  ],
+  "wilson95_at_end": [
+    0.0,
+    0.24249400665524085
+  ],
+  "deterministic": true,
+  "runs": [
+    {
+      "seed": 1000,
+      "success": false,
+      "success_once": false,
+      "success_at_end": false,
+      "steps": 700,
+      "reward_sum": -32.857144
+    },
+    {
+      "seed": 66538,
+      "success": false,
+      "success_once": false,
+      "success_at_end": false,
+      "steps": 700,
+      "reward_sum": -40.011376
+    },
+    {
+      "seed": 66539,
+      "success": false,
+      "success_once": false,
+      "success_at_end": false,
+      "steps": 700,
+      "reward_sum": -70.674852
+    },
+    {
+      "seed": 66540,
+      "success": false,
+      "success_once": false,
+      "success_at_end": false,
+      "steps": 700,
+      "reward_sum": -48.442155
+    },
+    {
+      "seed": 66541,
+      "success": false,
+      "success_once": false,
+      "success_at_end": false,
+      "steps": 700,
+      "reward_sum": -39.218859
+    },
+    {
+      "seed": 66542,
+      "success": false,
+      "success_once": false,
+      "success_at_end": false,
+      "steps": 700,
+      "reward_sum": -32.301616
+    },
+    {
+      "seed": 66543,
+      "success": false,
+      "success_once": false,
+      "success_at_end": false,
+      "steps": 700,
+      "reward_sum": -57.755423
+    },
+    {
+      "seed": 66544,
+      "success": false,
+      "success_once": false,
+      "success_at_end": false,
+      "steps": 700,
+      "reward_sum": -34.70786
+    },
+    {
+      "seed": 66545,
+      "success": false,
+      "success_once": false,
+      "success_at_end": false,
+      "steps": 700,
+      "reward_sum": -44.436449
+    },
+    {
+      "seed": 66546,
+      "success": false,
+      "success_once": false,
+      "success_at_end": false,
+      "steps": 700,
+      "reward_sum": -61.283112
+    },
+    {
+      "seed": 66547,
+      "success": false,
+      "success_once": false,
+      "success_at_end": false,
+      "steps": 700,
+      "reward_sum": -43.226624
+    },
+    {
+      "seed": 66548,
+      "success": false,
+      "success_once": false,
+      "success_at_end": false,
+      "steps": 700,
+      "reward_sum": -49.738626
+    }
+  ],
+  "train": {
+    "algo": "PPO",
+    "policy": "MlpPolicy",
+    "sb3_version": "2.9.2",
+    "torch_version": "2.15.0",
+    "seed": 7,
+    "nominal_steps": 100000,
+    "actual_timesteps": 102400,
+    "eval_every_steps": 20000,
+    "trained_in_this_run": true,
+    "train_wall_s": 29.831,
+    "model_path": "results/reference/c90869dc/ppo_course_v1_model.zip",
+    "model_sha256": "698f743a15b46a633f022528208407037ca771699c88f17f67e67b4c61f205c6",
+    "model_bytes": 172638,
+    "env": "OrieraEnv(spec=tabletop-4dof-pick, action_mode=normalized)",
+    "hyperparams": "SB3 PPO defaults: n_steps=2048, batch=64, lr=3e-4, gamma=0.99, gae_lambda=0.95, clip_range=0.2"
+  },
+  "eval": {
+    "env": "OrieraEnv(spec=tabletop-4dof-pick, action_mode=normalized)",
+    "deterministic_predict": true,
+    "seeds": [
+      1000,
+      66538,
+      66539,
+      66540,
+      66541,
+      66542,
+      66543,
+      66544,
+      66545,
+      66546,
+      66547,
+      66548
+    ],
+    "eval_wall_s": 0.919,
+    "double_run_identical": true
+  },
+  "gate": null,
+  "notes": "外部策略首条：vanilla SB3 PPO（MlpPolicy 默认超参，seed=7，100k 名义步）在 pick_place 上 0/12，与 LAB-GUIDE §5 已知结论一致；作为外部负基线归档，不设硬闸、不改 success 谓词。对照：同尺 course@v1 金标 dls-ik 11/12、P2-⑨ BC-ONNX 11/12。",
+  "created_utc": "2026-12-27T08:35:15Z"
+}

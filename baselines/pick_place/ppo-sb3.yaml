@@ -1,20 +1,23 @@
 # baselines/pick_place/ppo-sb3.yaml — SB3 PPO（LAB-GUIDE §5 RL 路线）
 method: ppo-sb3
 task_id: pick_place@v1
-entry: python scripts/train_ppo.py --task pick_place --steps 100000 [--dr]
+entry: >
+  python scripts/ppo_reference.py --steps 100000 --seed 7
+  # 旧 LAB-GUIDE 曲线：python scripts/train_ppo.py --task pick_place --steps 100000 [--dr]
 presets:
   - name: tabletop-4dof-pick      # train_ppo 走 OrieraPickPlaceEnv(task=...) = 预设等价物
     spec: crates/oriera-embodied/specs/official/tabletop-4dof-pick.json
     gate: null                    # 学习类基线不设硬闸，只记录
 eval:
-  protocol: course@v1             # 口径：12 集固定带（与 CLI 验收带分开，held-out）
+  protocol: course@v1             # 金标同尺：12 集固定带（1000, 66538..66548）
   episodes: 12
-  seed0: 10000000                 # EVAL_SEED0（train_ppo.py）：训练序列 reset(7)+i 永不踩进
+  seed0: 1000
   success_criteria: v1
   eval_every_steps: 20000
+  action_mode: normalized         # OrieraEnv 默认 ±1×action_scale；与训练同模式
 train:
   seeds: [7]                      # SB3 seed；paper@v1 口径要 ≥5：[7, 17, 27, 37, 47]
-  total_timesteps: 100000         # 500k 平台期震荡，成功率仍 0%（LAB-GUIDE 实测）
+  total_timesteps: 100000         # 名义 100k（5×20k 分段，SB3 实际 102,400）；500k 平台期仍 0%
 hyperparams:
   algo: PPO
   policy: MlpPolicy
@@ -23,7 +26,11 @@ hyperparams:
     kp_jitter: 0.2
     mass_jitter: 0.15
     obs_noise: 0.01
-reference: out/rl-training/<task>-<steps>/eval_curve.json   # 训练器自己落盘；汇总走 oriera_results
+reference: results/reference/c90869dc/ppo_course_v1.json
+model: results/reference/c90869dc/ppo_course_v1_model.zip   # sha256 698f743a15b46a63…（172,638 B）
 notes: >
-  已知结论非 bug：vanilla PPO 在 pick_place 上 0%（抓取奖励鸿沟）；reach 100k 可逼近脚本回报。
-  进阶：课程表 / HER / IL 预热。
+  外部负基线（P0-2 补齐）：vanilla SB3 PPO（2.9.2 / MlpPolicy / SB3 默认超参 / seed=7 /
+  名义 100k 步）在 course@v1 固定 12 集 = 0/12（0%，Wilson 95% [0.0%, 24.2%]），
+  12 集全部 700 步、reward_sum -70.67..-32.30；双跑逐集一致。与 LAB-GUIDE §5 已知结论一致
+  （抓取奖励鸿沟，不是 bug）；同尺对照：金标 dls-ik 11/12、P2-⑨ BC-ONNX 11/12。
+  复跑校验：python scripts/ppo_reference.py --verify

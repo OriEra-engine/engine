@@ -47,6 +47,8 @@
 
 **训练闭环（P2-⑨）**：`oriera-infer` 的 `onnx` feature 提供 ONNX Runtime 真执行器（默认关闭）；BC 小模型（`obs21 + step/700` 22→5）训练→导出 ONNX→`course@v1` 固定 12 seed 评测→回归闸门一条命令复跑：`python scripts/train_gate.py --run out/bc500`。已落库实测：`pick_place@v1 · course@v1 · 12 集（1000, 66538..66548）· 金标 spec c90869dc · release · BC-ONNX 22→5 = 11/12（91.7%）`，与脚本 dls-ik 基线 11/12 持平（同平台双跑逐位一致；跨平台只承诺统计口径：Linux x86_64 CI 复跑 12/12 / 3,551 transitions，与 macOS arm64 落库 11/12 / 3,978 transitions 成功率差 1 集，12 集轨迹字段有跨平台浮点差异，仍过闸门）；证书见 [results/training-gate/pick_place_bc_v1/CERTIFICATES.md](results/training-gate/pick_place_bc_v1/CERTIFICATES.md)（产物随 P2-⑨ 提交落库），训练口径见 [docs/TRAINING-PLAN.md](docs/TRAINING-PLAN.md)。
 
+**外部策略基线（P0-2）**：SB3 PPO（2.9.2 / MlpPolicy / seed=7 / 名义 100k 步）同尺 `pick_place@v1 · course@v1 · 12 集（1000, 66538..66548）· 金标 spec c90869dc` 实测 **0/12（0%，外部负基线）**，归档 [results/reference/c90869dc/ppo_course_v1.json](results/reference/c90869dc/ppo_course_v1.json) + 模型 `ppo_course_v1_model.zip`；复跑校验 `python scripts/ppo_reference.py --verify`。
+
 本地 10 秒看臂动（任意终端，仓库根目录）：`python -m http.server 8124 -d examples` → 浏览器打开 http://localhost:8124/15-embodied-sim/ ；从跑基线到交报告的全程走查见 [docs/LAB-GUIDE.md](docs/LAB-GUIDE.md)。
 
 

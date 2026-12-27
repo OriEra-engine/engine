@@ -34,6 +34,8 @@
 
 吞吐出处：M2 列来自 `baselines/README.md`（2026-11-03，`embodied_sim_baseline --release`）；本轮数字来自 M3-B 验收（同机并行有 WP-A 构建，绝对值偏低，供量级参考）；contact-criterion 与 drawer-v2 行来自各自 `results/reference/` 文件自记吞吐（2026-11，同机并行有构建负载，供量级参考）。纯物理（无接触、无策略）参考：Panda 7 轴 **8220 ticks/s**（`urdf_traj_dump --release`，每 tick 含 2 子步）。
 
+**外部策略首条（P0-2 补齐，2026-12-27）**：`tabletop-4dof-pick`（`c90869dc`）· **ppo-sb3**（stable-baselines3 2.9.2 · MlpPolicy · SB3 默认超参 · seed=7 · 名义 100k 步 / 实际 102,400）· `course@v1` 12 集 = **0/12（0%，Wilson 95% [0.0%, 24.2%]）**，12 集全部跑满 700 步（reward_sum −70.67..−32.30），双跑逐集一致。这是**外部负基线**（vanilla PPO 抓取奖励鸿沟，与 LAB-GUIDE §5 已知结论一致），不设硬闸、不改成功判据；同尺对照：金标 dls-ik 11/12、P2-⑨ BC-ONNX 11/12。机读归档：`results/reference/c90869dc/ppo_course_v1.json`；模型 `ppo_course_v1_model.zip`（172,638 B，sha256 `698f743a15b46a63…`）；复跑 `python scripts/ppo_reference.py --verify`。ACT（LeRobot）仍为占位 `baselines/pick_place/act-lerobot.yaml`。
+
 **prismatic 量纲（M3-B）**：`JointSpec.kind = Prismatic` 的关节，同一组字段按米制读——限位/home/动作目标/遥测 `angles` 为 m、`velocities` 为 m/s、`kp` N/m、`kd` N·s/m、`effort` N、`armature` kg；观测里的 `<joint>.pos` / `<joint>.vel` 列因此是**米与弧度混排**（列名即关节名，单位跟关节类型走；奖励只用 TCP/物体/目标的笛卡尔量，不读关节角）。
 
 ## 3. MuJoCo 交叉验证（第三方参照系，`python scripts/mjcf_crosscheck.py`）

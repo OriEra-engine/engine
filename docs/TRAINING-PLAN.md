@@ -62,7 +62,7 @@
 | 项 | 内容 |
 |---|---|
 | **干什么** | 用采集数据学 `21 → 5` 的映射，替换 `dls-ik` 脚本基线，把"采集→训练→回灌评测"这条链在自己机器上走通 |
-| **补哪个缺口** | 学习型策略位是空的：`baselines/pick_place/act-lerobot.yaml` 仍是 `status: placeholder`，`results/reference/*` 11 份结果 `method` 全是 `dls-ik`（学术评审风险一、评委 Q2 都指这条） |
+| **补哪个缺口** | 学习型策略位：P2-⑨ BC-ONNX 已落 `results/training-gate/pick_place_bc_v1/`（同尺 11/12，见 §4）；P0-2 外部策略首条 SB3 PPO 已入 `results/reference/c90869dc/ppo_course_v1.json`（同尺 0/12，外部负基线）；`act-lerobot.yaml` 仍占位（待 GPU / 钉 lerobot 版本后补） |
 | **规模** | 72,709 参数（2×256 SiLU → 5）；可扩到 539k（3×512） |
 | **张量** | 入 `(B, 21)`，出 `(B, 5)`；P2-⑨ 首版实装加一维步数相位 `(B, 22)`（21 维 obs + `step/700`），出 `(B, 5)`；若要时序上下文改 `(B, 21×K)`（K=2~4 帧） |
 | **数据从哪来** | `cargo run -p oriera-agent --example embodied_sim_collect --features rigid3d,cam,spec,urdf -- --task pick_place --episodes 200 --out out/bc` —— **现有脚本直接产**，无需转换（`scripts/train_tiny_models.py` 直接读 jsonl） |

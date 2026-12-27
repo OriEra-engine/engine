@@ -11,7 +11,7 @@
 | pick_place | scripted-phases | `pick_place/scripted-phases.yaml` | `embodied_sim_collect`（4 轴解析 IK，金标路） | 实测（91.7% 锚） |
 | pick_place | dls-ik | `pick_place/dls-ik.yaml` | `embodied_sim_baseline`（任意 N-DoF；tabletop + panda + panda-contact-criterion 三预设） | 实测 |
 | pick_place | dls-ik（contact 判据变体） | `pick_place/dls-ik.yaml`（presets[2]） | `embodied_sim_baseline --spec official/panda-contact-criterion.json` | 实测（P2-Wave2 升格官方，`95f75626`） |
-| pick_place | ppo-sb3 | `pick_place/ppo-sb3.yaml` | `scripts/train_ppo.py` | 实测（已知 0%，LAB-GUIDE §5） |
+| pick_place | ppo-sb3 | `pick_place/ppo-sb3.yaml` | `scripts/ppo_reference.py`（金标同尺）/ `train_ppo.py`（LAB-GUIDE 曲线） | 实测（外部基线已归档 0/12，见 reference） |
 | pick_place | act-lerobot | `pick_place/act-lerobot.yaml` | `lerobot-train --policy.type=act` | **占位**（M2 验收 ③ `lerobot-train` 1 step 冒烟待 CI 钉版本） |
 | reach | scripted-phases | `reach/scripted-phases.yaml` | `embodied_sim_collect --task reach` | 实测 |
 | reach | ppo-sb3 | `reach/ppo-sb3.yaml` | `scripts/train_ppo.py --task reach` | 实测（100k 逼近脚本回报） |
@@ -31,6 +31,7 @@
 | bin-pick-4dof（14fc9bf8） | dls-ik | 12/12 · 12/12（100%） | [75.8%, 100%] | ≥60% **pass** | 564 steps/s |
 | drawer-4dof（ef18ac07） | dls-ik | 10/12 · 10/12（83.3%） | [55.2%, 95.3%] | ≥60% **pass** | 627 steps/s |
 | tabletop-4dof-pick（c90869dc） | scripted-phases（collect，金标路） | 11/12（91.7%） | [64.6%, 98.5%] | ≥90% pass | 2575 steps/s（12 集 state hash = pre-m0a 锚逐个相等） |
+| tabletop-4dof-pick（c90869dc） | **ppo-sb3**（SB3 2.9.2 · 外部负基线） | 0/12（0%） | [0.0%, 24.2%] | 无硬闸（学习基线只记录） | —（评测 1.0s / 12 集；模型 `ppo_course_v1_model.zip` sha256 `698f743a…`，双跑逐集一致） |
 | panda-7dof-pick（b5535a74） | dls-ik · **paper@v1** | 95/100 · 95/100（95.0%） | [88.8%, 97.8%] | ≥75% 对应口径 **pass** | 2095 / 2082 steps/s（双跑，2026-11-07 P2-Wave-3B 治理后） |
 | panda-contact-criterion（95f75626） | dls-ik · **paper@v1** | 95/100 · 95/100（95.0%） | [88.8%, 97.8%] | ≥75% 对应口径 **pass** | 2628 / 2384 steps/s（双跑，2026-11-07） |
 
