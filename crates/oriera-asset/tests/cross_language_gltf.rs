@@ -155,8 +155,7 @@ fn cross_language_gltf_golden_matches_js_mirror_contract() {
             "name": "gltf_golden",
             "generated_by": "oriera-asset tests/cross_language_gltf.rs (ORIERA_GLTF_BLESS=1)",
             "consumed_by": [
-                "crates/oriera-asset/tests/cross_language_gltf.rs",
-                "examples/05-gltf-model/engine/gltf.test.mjs"
+                "crates/oriera-asset/tests/cross_language_gltf.rs"
             ],
             "conventions": {
                 "walk": "scene graph DFS, world = parent_world · node_local(T·R·S)",

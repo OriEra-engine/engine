@@ -283,8 +283,7 @@ fn cross_language_skin_golden_matches_js_mirror_contract() {
             "generated_by": "oriera-asset tests/cross_language_skin.rs (ORIERA_SKIN_BLESS=1)",
             "consumed_by": [
                 "crates/oriera-asset/tests/cross_language_skin.rs",
-                "examples/05-gltf-model/engine/skin.test.mjs",
-                "examples/11-ai-cafe/engine/skin.test.mjs"
+                "examples-archive/11-ai-cafe/engine/skin.test.mjs"
             ],
             "conventions": {
                 "palette": "per skin: joint_world · inverseBind(row-major 16);joint_world 由 FIFO 图遍历合成(动画 TRS 覆盖 + 静态回退)",

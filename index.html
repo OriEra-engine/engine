@@ -62,94 +62,6 @@
   <div class="grid">
 
     <div class="card">
-      <div class="thumb">🔺</div>
-      <div class="body">
-        <div class="num">01</div>
-        <h3>Hello Triangle</h3>
-        <p>L1 平台抽象层 + WebGPU 清屏三角形，五端能力位图切换。</p>
-        <div class="layers"><span>L1 PAL</span><span>L5 Render</span></div>
-        <a href="examples/01-hello-triangle/index.html">打开 demo →</a>
-      </div>
-    </div>
-
-    <div class="card">
-      <div class="thumb">✨</div>
-      <div class="body">
-        <div class="num">02</div>
-        <h3>ECS Spawn</h3>
-        <p>20 万粒子的 SoA ECS，拖动滑块实时调数量，FPS 实测。</p>
-        <div class="layers"><span>L2 Core</span><span>L3 ECS</span></div>
-        <a href="examples/02-ecs-spawn/index.html">打开 demo →</a>
-      </div>
-    </div>
-
-    <div class="card">
-      <div class="thumb">🟧</div>
-      <div class="body">
-        <div class="num">03</div>
-        <h3>Physics Sandbox</h3>
-        <p>重力、碰撞、反弹、鼠标拖拽方块和球。</p>
-        <div class="layers"><span>L6 Physics</span></div>
-        <a href="examples/03-physics/index.html">打开 demo →</a>
-      </div>
-    </div>
-
-    <div class="card">
-      <div class="thumb">💬</div>
-      <div class="body">
-        <div class="num">04</div>
-        <h3>Agent Chat</h3>
-        <p>用自然语言控制粒子世界："放 500 个粒子"、"清空"。</p>
-        <div class="layers"><span>L9 Agent</span><span>MCP Tools</span></div>
-        <a href="examples/04-agent-chat/index.html">打开 demo →</a>
-      </div>
-    </div>
-
-    <div class="card">
-      <div class="thumb">🦆</div>
-      <div class="body">
-        <div class="num">05</div>
-        <h3>glTF Model</h3>
-        <p>Three.js 加载 Duck.glb，鼠标旋转视角。</p>
-        <div class="layers"><span>L4 Assets</span><span>glTF</span></div>
-        <a href="examples/05-gltf-model/index.html">打开 demo →</a>
-      </div>
-    </div>
-
-    <div class="card">
-      <div class="thumb">🧱</div>
-      <div class="body">
-        <div class="num">06</div>
-        <h3>Agent × Physics</h3>
-        <p>聊天指挥物理世界："左边放 5 个方块"、"月球重力"。</p>
-        <div class="layers"><span>L9 Agent</span><span>L6 Physics</span></div>
-        <a href="examples/06-agent-physics/index.html">打开 demo →</a>
-      </div>
-    </div>
-
-    <div class="card">
-      <div class="thumb">⚡</div>
-      <div class="body">
-        <div class="num">07</div>
-        <h3>WebGPU 1M Particles</h3>
-        <p>100 万粒子全部在 GPU 上模拟，compute shader 并行，零 CPU 负担。</p>
-        <div class="layers"><span>L1 PAL</span><span>L5 Render</span><span>GPU Compute</span></div>
-        <a href="examples/07-webgpu-particles/index.html">打开 demo →</a>
-      </div>
-    </div>
-
-    <div class="card">
-      <div class="thumb">🗂️</div>
-      <div class="body">
-        <div class="num">08</div>
-        <h3>ECS Visualizer</h3>
-        <p>交互式 ECS 可视化：实时 spawn/despawn，component 组合着色，stats 面板。</p>
-        <div class="layers"><span>L3 ECS</span><span>SoA</span><span>Generation</span></div>
-        <a href="examples/08-ecs-visualizer/index.html">打开 demo →</a>
-      </div>
-    </div>
-
-    <div class="card">
       <div class="thumb">🏗️</div>
       <div class="body">
         <div class="num">09</div>
@@ -167,7 +79,7 @@
         <h3>言灵世界 Word Spirit</h3>
         <p>AI 原生小游戏：你说的每句话都是物理法则。用言灵驱赶萤火虫，点亮三座星座。</p>
         <div class="layers"><span>L3 ECS</span><span>L6 Physics</span><span>L7 Infer</span><span>L9 Agent</span></div>
-        <a href="examples/10-word-spirit/index.html">开始言灵 →</a>
+        <a href="examples-archive/10-word-spirit/index.html">开始言灵 →</a>
       </div>
     </div>
 
@@ -178,7 +90,7 @@
         <h3>隅角咖啡馆 · AI NPC</h3>
         <p>3D 咖啡馆里 NPC 用大模型互相交流、长期记忆跨会话延续、AI 导演推进世界进程。AI 内嵌于引擎架构。</p>
         <div class="layers"><span>L7 Infer</span><span>L9 Agent</span><span>3D</span><span>GLM</span></div>
-        <a href="examples/11-ai-cafe/index.html">推门进店 →</a>
+        <a href="examples-archive/11-ai-cafe/index.html">推门进店 →</a>
       </div>
     </div>
 
@@ -200,18 +112,7 @@
         <h3>生成式画廊 · Generative Gallery</h3>
         <p>一句话主题，引擎 L8 生成天空/地面/海报并热替换落位：小 3D 世界的美术从「纯色」到「装帧」。离线程序化兜底，配 Key 走 CogView/Tripo。</p>
         <div class="layers"><span>L8 GenAi</span><span>L4 HotSwap</span><span>L5 Slots</span><span>3D</span></div>
-        <a href="examples/13-genai-gallery/index.html">装帧世界 →</a>
-      </div>
-    </div>
-
-    <div class="card">
-      <div class="thumb">🎬</div>
-      <div class="body">
-        <div class="num">14</div>
-        <h3>影游内核 · Film Game</h3>
-        <p>互动影游叙事原语的浏览器镜像：分镜推进、选项分支、台词节奏，与 Rust 侧 story 模块逐句对照。无需 API Key 即可体验叙事调度。</p>
-        <div class="layers"><span>L9 Story</span><span>L2 Scheduler</span><span>Offline</span></div>
-        <a href="examples/14-film-game/index.html">开机放映 →</a>
+        <a href="examples-archive/13-genai-gallery/index.html">装帧世界 →</a>
       </div>
     </div>
 
@@ -223,17 +124,6 @@
         <p>rapier3d 机械臂桌面抓放：六预设卡片墙换装 + 键鼠遥操作/脚本策略演示，浏览器与 Rust 同物理（wasm 内核，指纹同源）。</p>
         <div class="layers"><span>L6 Rigid3d</span><span>L9 Embodied</span><span>Wasm</span></div>
         <a href="examples/15-embodied-sim/index.html">进入训练台 →</a>
-      </div>
-    </div>
-
-    <div class="card">
-      <div class="thumb">🌌</div>
-      <div class="body">
-        <div class="num">16 · 实验性</div>
-        <h3>高斯展馆 · Gaussian Hall</h3>
-        <p>实验性 3DGS 查看器：标准 PLY 进、EWA 泼溅出，裸 WebGL2 零依赖离线可玩；CC0 真扫描 + 程序化花瓣环，拖入 .ply 即换展品（JS 镜像与 Rust 金样对拍）。</p>
-        <div class="layers"><span>L5 Splat</span><span>WebGL2</span><span>Golden</span></div>
-        <a href="examples/16-gaussian-hall/index.html">进入展馆 →</a>
       </div>
     </div>
 

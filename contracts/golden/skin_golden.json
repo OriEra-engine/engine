@@ -705,8 +705,7 @@
   "meta": {
     "consumed_by": [
       "crates/oriera-asset/tests/cross_language_skin.rs",
-      "examples/05-gltf-model/engine/skin.test.mjs",
-      "examples/11-ai-cafe/engine/skin.test.mjs"
+      "examples-archive/11-ai-cafe/engine/skin.test.mjs"
     ],
     "conventions": {
       "ibm_layout": "glTF MAT4 column-major;Rust/JS 双侧同样按列主序读入后转行主序 Mat4",

@@ -43,28 +43,18 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - name: Agent physics command regression tests
-        run: node --test examples/06-agent-physics/intent.test.mjs
       - name: Browser kernel v2 tests (node, no browser)
-        run: node --test examples/11-ai-cafe/engine/kernel.test.mjs
-      - name: Splat JS mirror cross-language golden (node, no browser)
-        run: node --test examples/16-gaussian-hall/engine/splat.test.mjs
-      - name: glTF JS mirror cross-language golden (node, no browser)
-        run: node --test examples/05-gltf-model/engine/gltf.test.mjs
+        run: node --test examples-archive/11-ai-cafe/engine/kernel.test.mjs
       - name: gallery GLB mirror cross-language golden (node, no browser)
-        run: node --test examples/13-genai-gallery/engine/gltf.test.mjs
+        run: node --test examples-archive/13-genai-gallery/engine/gltf.test.mjs
       - name: café skin mirror cross-language golden (node, no browser)
-        run: node --test examples/11-ai-cafe/engine/skin.test.mjs
-      - name: myth café GLB mirror cross-language golden (node, no browser)
-        run: node --test examples/17-myth-cafe/engine/gltf.test.mjs
+        run: node --test examples-archive/11-ai-cafe/engine/skin.test.mjs
       # 以下 5 个测试文件此前存在但不进 CI（架构评审实测的覆盖洞）。全部
       # 纯 node、零浏览器、零 cargo，本机实测 ~1s，故并进本腿常驻：15 号
       # 具身台的 kernel 契约（29 项，含 wasm 装载/双跑逐位/FK 自洽）与
       # URDF 网格（11 项）此前长期没有常驻红灯。
-      - name: Demo 05 skin mirror golden
-        run: node --test examples/05-gltf-model/engine/skin.test.mjs
       - name: Demo 11 café glTF mirror golden
-        run: node --test examples/11-ai-cafe/engine/gltf.test.mjs
+        run: node --test examples-archive/11-ai-cafe/engine/gltf.test.mjs
       - name: Demo 12 memory-atlas save format
         run: node --test examples/12-memory-atlas/save-format.test.mjs
       - name: Demo 15 embodied sim kernel contract (wasm load, double-run bit-exact, FK)
@@ -444,10 +434,6 @@ jobs:
         run: cargo check -p oriera-render --features render-wgpu
       - name: Clippy (-p oriera-render, render-wgpu)
         run: cargo clippy -p oriera-render --features render-wgpu --all-targets -- -D warnings
-      - name: Check (-p oriera-splat, splat-wgpu — PLAN-splat M1 GPU path)
-        run: cargo check -p oriera-splat --features splat-wgpu
-      - name: Clippy (-p oriera-splat, splat-wgpu)
-        run: cargo clippy -p oriera-splat --features splat-wgpu --all-targets -- -D warnings
 
   # studio_e2e（离线验收 example）独占一腿：panic 即红（#106），且
   # 避免与其他 feature 腿抢同一个 cargo 锁。

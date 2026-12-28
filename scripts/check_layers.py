@@ -40,7 +40,6 @@ LAYERS: dict[str, int] = {
     "oriera-ecs": 3,      # L3 ECS
     "oriera-asset": 4,    # L4 资产/场景
     "oriera-render": 5,   # L5 渲染
-    "oriera-splat": 5,    # L5 3DGS CPU 参考内核
     "oriera-subsys": 6,   # L6 子系统（物理/导航/动画/音频）
     "oriera-infer": 7,    # L7 推理运行时
     "oriera-genai": 8,    # L8 生成
