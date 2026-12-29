@@ -59,9 +59,13 @@ ANCHOR_V2 = REPO / "contracts" / "golden" / "embodied_fingerprints.v2.json"
 ANCHOR_PRE = REPO / "contracts" / "golden" / "embodied_fingerprints.pre-m0a.json"
 OUT = REPO / "out" / "reanchor"
 
+# 金标采集必须走 det 变体（A2：libm 符号覆盖，不开 rigid3d-det——完整
+# det 成功率 10/12 被 Hard90 拒且 protocol 脱钩）：旧采集器 glibc
+# 超越函数按 CPU 分派，锚会绑生成主机的浮点环境，CI runner 逐位对不齐
+# （2026-12-29 CI #658 金标=原生 0/12 实证）。与 CI golden-nightly 同入口。
 COLLECT_BASE = [
-    "cargo", "run", "-q", "-p", "oriera-agent", "--example", "embodied_sim_collect",
-    "--features", "rigid3d,cam,spec,urdf", "--",
+    "cargo", "run", "-q", "-p", "oriera-agent", "--example", "embodied_sim_collect_det",
+    "--features", "rigid3d,cam,spec,urdf,golden-det", "--",
 ]
 
 sys.stdout.reconfigure(encoding="utf-8", errors="replace")

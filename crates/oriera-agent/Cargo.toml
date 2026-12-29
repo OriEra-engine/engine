@@ -63,6 +63,11 @@ rigid = ["oriera-subsys/rigid"]
 rigid3d = ["oriera-embodied/rigid3d"]
 # P2-⑭：确定性采集专用特性（透传 enhanced-determinism 给 rapier3d）。
 rigid3d-det = ["rigid3d", "oriera-embodied/rigid3d-det"]
+# Golden 金标采集标记（A2）：只标识 embodied_sim_collect_det 变体（libm 符号
+# 覆盖），不透传 enhanced-determinism——完整 det 路径成功率 10/12 被
+# course@v1 Hard90 闸拒、且 --gate report 会改 protocol hash 脱钩口径
+# （2026-12-29 拍板 A2）。空标记仅供 collect.rs cfg 判定复现命令。
+golden-det = ["rigid3d"]
 # Top-down / spec-declared camera track (PNG frames).
 cam = ["oriera-embodied/cam"]
 # PyO3 gymnasium bridge (cdylib `oriera_sim`): online training loops.
@@ -157,6 +162,14 @@ path = "examples/embodied_sim_collect.rs"
 # spec+urdf 必列：example 引用门控模块 oriera_agent::{spec,urdf}；
 # 缺列时凡开 rigid3d 的腿构建 examples 即 E0433（PR #165 三红腿根因）。
 required-features = ["rigid3d", "spec", "urdf"]
+
+# Golden 金标确定性采集器：include 原采集器源码 + libm 符号覆盖（A2，
+# 不开 rigid3d-det，见 golden-det 标记注释）。金标锚由本变体采集
+# （锚不绑主机浮点环境）；原 embodied_sim_collect 保持冻结。
+[[example]]
+name = "embodied_sim_collect_det"
+path = "examples/embodied_sim_collect_det.rs"
+required-features = ["golden-det", "spec", "urdf"]
 
 # P2-⑫ 接触轴专用开环接触激励采集器（TRAINING-PLAN §7.5，report-only）。
 # 与 embodied_sim_collect 分开，不改 P2-⑩/⑪ 源码锚点；所需 feature 与 collect 相同。

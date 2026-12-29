@@ -1169,12 +1169,14 @@ jobs:
           tools/wbg-driver/target/release/wbg-driver \
             target/wasm32-unknown-unknown/release/oriera_wasm.wasm \
             examples/15-embodied-sim/vendor/oriera web --typescript
-      # 3) 原生 CLI 12 集（release；金标锚同 profile）
-      - name: 原生 CLI 采集 12 集
+      # 3) 原生 CLI 12 集（release；金标锚同 profile）。必须走 det 变体：
+      #    旧采集器 glibc 超越函数按 CPU 分派，锚绑生成主机浮点环境，
+      #    CI runner 逐位对不齐（2026-12-29 CI #658 金标=原生 0/12 实证）。
+      - name: 原生 CLI 采集 12 集（det 确定性路径）
         run: |
           mkdir -p out/golden-nightly
-          cargo run -q --release -p oriera-agent --example embodied_sim_collect \
-            --features rigid3d,cam,spec,urdf -- \
+          cargo run -q --release -p oriera-agent --example embodied_sim_collect_det \
+            --features rigid3d,cam,spec,urdf,golden-det -- \
             --task pick_place --episodes 12 --seed0 1000 \
             --fingerprints out/golden-nightly/native-draft.json \
             --out out/golden-nightly/run-native

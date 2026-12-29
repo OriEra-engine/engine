@@ -1,119 +1,122 @@
-//! Embodied 3D collection (PLAN-embodied-sim) — the lab batch runner.
-//!
-//! Drives [`TableTopEnv`] (L9 environment contract × L6 `rigid3d`
-//! multibody backend) with analytic-IK scripted baselines across the
-//! task family, records every step into a **LeRobotDataset v2.1** tree
-//! (JSONL rows + camera PNG frames + full meta; `--lerobot-v3` adds the
-//! v3.0 tree) and pins the reproducibility claim: with
-//! `--verify-determinism=full` (the default) the whole collection runs
-//! TWICE and both runs must be bit-identical — dataset, rewards and the
-//! per-episode `sim_fingerprint` receipts (#66 + #67 at sim
-//! granularity).
-//!
-//! **M0a (PLAN-embodied-general)**: the experiment is a spec. `--spec`
-//! loads a `oriera.scene/2` JSON (v1 drafts auto-migrate, `extends`
-//! overlays resolve against `specs/official/`), `--set a.b=v` overrides
-//! fields (they enter the hash), and the legacy `--task` path builds
-//! the exact same spec through `SceneSpec::preset` — both paths run the
-//! same code and the receipt carries `spec_hash`. The scripted IK
-//! baseline reads the arm geometry from the RobotSpec (4-DoF preset
-//! only — honest error otherwise).
-//!
-//! **M0b (PLAN §四 M0b / §9.1 P-1/P-3/P-5/P-10)**:
-//! - versioned protocols: `--protocol course@v1` (default = the
-//!   classroom contract, 12 episodes + 90% hard gate) or
-//!   `paper@v1` (≥100 episodes, record-only) — one `evaluate()` entry,
-//!   protocol id + parameter hash in every report;
-//! - provenance: a `run_manifest.json` (resolved spec, spec_hash, git
-//!   SHA+dirty, Cargo.lock hash, rustc/rapier, features, OS/arch,
-//!   command line) lands next to every dataset;
-//! - batch flags: `--seed N` (overrides seed0), `--gate=hard|report`,
-//!   `--verify-determinism=full|sample|off`, `--runs-root runs/` →
-//!   `runs/<hash8>/<method-p<proto8>>/<seed>/` layout with
-//!   skip-if-done resume, `--fingerprints FILE` → the scheme-v2 golden
-//!   fingerprint file (`contracts/golden/embodied_fingerprints.v2.json`
-//!   is generated with exactly this flag);
-//! - 脱敏导出（P-B3）：`--sanitize` 让 manifest 不带 resolved spec 全文，
-//!   只留 spec_hash；oriera_spec.json 不落盘。对外交换数据用。
-//!
-//! - `eval_report.json` carries the three fingerprint views
-//!   (`episode_state_hashes` pure-state, `_v1` legacy, `_v2`
-//!   identity-complete) plus the Wilson interval and gate verdict.
-//!
-//! An `eval_report.json` lands next to the dataset: per-episode
-//! outcome plus the success rate with a Wilson 95% interval — the
-//! reporting format lab experiments are held to.
-//!
-//! **P1-A1 (PLAN-embodied-v3 §二 #11) — episode 级断点续跑**：run 级
-//! skip 名不副实（paper@v1 100 集崩在第 99 集 = 40 分钟归零）。每完成
-//! 一集即把该集行写到**最终 v2.1 布局**（`lerobot-v21/data/chunk-000/
-//! episode_XXXXXX.jsonl`——converter 本来就吃这个文件——加相机 PNG 帧
-//! 目录与 `meta/episodes.jsonl` 追加行），并把抽签日志（seed / 成功 /
-//! steps / 指纹 / 是否退化重抽）原子提交到 `lerobot-v21/progress.json`。
-//! 同一 `--out`/`--runs-root` 目录中途崩溃后重跑同一条命令：日志里已有
-//! 的抽签按记录重放——保留集直接从盘上读回（不重采），退化重抽按日志
-//! 还原 65536 位移种子带——只补缺的集。结束时 `write_dir` 照旧全量重写
-//! meta（info/stats/tasks/episodes/MANIFEST）+ receipt，converter 不用
-//! 改；resume 跑与连续跑的最终数据树逐位一致。`--force` 清空 checkpoint
-//! 全量重采；`--runs-root` 的「完成即跳过」（eval_report.json 在 = 跳）
-//! 语义不变，两种布局都支持续跑。
-//!
-//! **M2 (PLAN §9.1 U-8)**: `--export npz` additionally writes the same
-//! rows as bare numpy archives (`<out>/npz/episode_{i:06}.npz`:
-//! `obs_{i}.npy` / `act_{i}.npy` float32 + `meta.json`; hand-written
-//! stored ZIP, zero new crates) next to — not instead of — the LeRobot
-//! trees. Without `--export` nothing changes. There is no
-//! `--export parquet`: parquet stays on the pyarrow converter
-//! (`scripts/jsonl_to_lerobot_v21.py`), Rust adds no parquet crate.
-//!
-//! **P1-B1 (PLAN-embodied-v3 §二 #12，PUGC 第一公里) — `--urdf-robot`
-//! 全链 CLI**：自家 URDF 一条命令进采集。`--urdf-robot <file.urdf>` 走
-//! `UrdfReport::to_robot_spec` 全链导入（N 轴串联链 + mimic/prismatic
-//! 两指夹爪 + mesh→凸包/包络诚实降级）并**替换**所选 preset（`--spec`/
-//! `--task`，默认金标）的 robot——scene/task/DR 沿用 preset，组合成 v2
-//! spec 后走同一 evaluate 管线（spec_hash 自然不同 = 新实验）。
-//! `--urdf-gripper <file.urdf>` 外部两指夹爪挂末体法兰；
-//! `--mesh-base <dir>` / `--mesh-package <name=dir>` 透传
-//! RobotSpecOpts（STL→凸包点集）；`--urdf-mount <x,y,z>` 落地安装位
-//! （默认 = 被替换 preset 的 base，即桌沿）；`--urdf-mount-rpy <r,p,y>`
-//! base 安装朝向（P2：URDF 世界系 rpy，先于 Z-up→Y-up 施加；缺省零 =
-//! 只平移）；`--dump-robot-spec <file>`
-//! 导出解析后的 RobotSpec JSON（含 skipped 降级清单与坑位警告）。
-//! 与旧 `--urdf`（4 轴投影）互斥，同给即人话报错。
-//!
-//! 采集策略随 robot 走：4 轴预设臂保持解析 IK 脚本（金标路径逐位不动）；
-//! `--urdf-robot` 导入的构型没有标定好的解析 IK——自动切换「settle+
-//! 跟踪」smoke 策略（home 稳定 + 关节小行程正弦跟踪 + 夹爪开合），并
-//! 把 course@v1 的 90% 硬闸自动降为 report（除非显式 `--gate`）——
-//! smoke 不解决问题，成功率如实报告，跑的是导入链端到端的采集管线。
-//! 坑位治理（用户角色集群 PUGC-2/3/4）：gap_closed≈0 / home=URDF 零位 /
-//! base 朝向（P2 起按零位链几何可判：水平伸展偏离 OriEra +X > 45° 报警
-//! 并给出 `--urdf-mount-rpy 0,0,<yaw>` 修正值）打人话警告（非致命）。
-//!
-//! Run:
-//! `cargo run -p oriera-agent --example embodied_sim_collect --features rigid3d,cam,spec,urdf -- --task pick_place --episodes 12 --cam`
-//! `… -- --spec crates/oriera-embodied/specs/tabletop-4dof-pick.json --episodes 12`
-//! `… -- --urdf-robot arm.urdf --mesh-base meshes/ --dump-robot-spec robot.json --episodes 2`
-//! Args: `--task reach|pick_place|push` · `--spec FILE` · `--set a.b=v`
-//!       `--episodes N` · `--seed0 S` / `--seed N` · `--cam` / `--no-cam`
-//!       `--cameras-from-spec` (M3-A: render spec.scene.cameras —
-//!       multi RGB/depth video tracks — instead of the top view)
-//!       `--out DIR` · `--runs-root DIR` · `--lerobot-v3` · `--export npz`
-//!       `--migrate FILE` · `--validate FILE` · `--urdf FILE` · `--protocol ID`
-//!       `--gate hard|report` · `--verify-determinism full|sample|off`
-//!       `--fingerprints FILE` · `--force`
-//!       `--failure-phases`（P2 opt-in 遥测，与 `embodied_sim_baseline` 同款
-//!       `failure_phase@v1`：eval_report 增 `failure_phases` 块 + 每集
-//!       `failure_phase`/`phase_signals`；不给则不折信号、报告逐字节不变。
-//!       判定规则 docs/LAB-GUIDE.md §2.2）
-//!       `--scene-graph`（`oriera.scene/1` 语义快照：每集 initial/final
-//!       两帧落 `<out>/scene_graph/`，整数微米 + 逐集摘要；派生物，
-//!       不进 dataset 摘要、不改轨迹。契约 docs/SEMANTIC-SCENE.md）
-//!       `--urdf-robot FILE` · `--urdf-gripper FILE` · `--mesh-base DIR`
-//!       `--mesh-package name=dir` · `--urdf-mount x,y,z` · `--urdf-mount-rpy r,p,y`
-//!       `--dump-robot-spec FILE` (P1-B1 URDF full-chain family)
-//! Output: `<out>/lerobot-v21/` [+ `<out>/lerobot-v30/`] [+ `<out>/npz/`] +
-//!         `<out>/eval_report.json` + `<out>/run_manifest.json`
+// Embodied 3D collection (PLAN-embodied-sim) — the lab batch runner.
+//
+// Drives [`TableTopEnv`] (L9 environment contract × L6 `rigid3d`
+// multibody backend) with analytic-IK scripted baselines across the
+// task family, records every step into a **LeRobotDataset v2.1** tree
+// (JSONL rows + camera PNG frames + full meta; `--lerobot-v3` adds the
+// v3.0 tree) and pins the reproducibility claim: with
+// `--verify-determinism=full` (the default) the whole collection runs
+// TWICE and both runs must be bit-identical — dataset, rewards and the
+// per-episode `sim_fingerprint` receipts (#66 + #67 at sim
+// granularity).
+//
+// **M0a (PLAN-embodied-general)**: the experiment is a spec. `--spec`
+// loads a `oriera.scene/2` JSON (v1 drafts auto-migrate, `extends`
+// overlays resolve against `specs/official/`), `--set a.b=v` overrides
+// fields (they enter the hash), and the legacy `--task` path builds
+// the exact same spec through `SceneSpec::preset` — both paths run the
+// same code and the receipt carries `spec_hash`. The scripted IK
+// baseline reads the arm geometry from the RobotSpec (4-DoF preset
+// only — honest error otherwise).
+//
+// **M0b (PLAN §四 M0b / §9.1 P-1/P-3/P-5/P-10)**:
+// - versioned protocols: `--protocol course@v1` (default = the
+//   classroom contract, 12 episodes + 90% hard gate) or
+//   `paper@v1` (≥100 episodes, record-only) — one `evaluate()` entry,
+//   protocol id + parameter hash in every report;
+// - provenance: a `run_manifest.json` (resolved spec, spec_hash, git
+//   SHA+dirty, Cargo.lock hash, rustc/rapier, features, OS/arch,
+//   command line) lands next to every dataset;
+// - batch flags: `--seed N` (overrides seed0), `--gate=hard|report`,
+//   `--verify-determinism=full|sample|off`, `--runs-root runs/` →
+//   `runs/<hash8>/<method-p<proto8>>/<seed>/` layout with
+//   skip-if-done resume, `--fingerprints FILE` → the scheme-v2 golden
+//   fingerprint file (`contracts/golden/embodied_fingerprints.v2.json`
+//   is generated with exactly this flag);
+// - 脱敏导出（P-B3）：`--sanitize` 让 manifest 不带 resolved spec 全文，
+//   只留 spec_hash；oriera_spec.json 不落盘。对外交换数据用。
+//
+// - `eval_report.json` carries the three fingerprint views
+//   (`episode_state_hashes` pure-state, `_v1` legacy, `_v2`
+//   identity-complete) plus the Wilson interval and gate verdict.
+//
+// An `eval_report.json` lands next to the dataset: per-episode
+// outcome plus the success rate with a Wilson 95% interval — the
+// reporting format lab experiments are held to.
+//
+// **P1-A1 (PLAN-embodied-v3 §二 #11) — episode 级断点续跑**：run 级
+// skip 名不副实（paper@v1 100 集崩在第 99 集 = 40 分钟归零）。每完成
+// 一集即把该集行写到**最终 v2.1 布局**（`lerobot-v21/data/chunk-000/
+// episode_XXXXXX.jsonl`——converter 本来就吃这个文件——加相机 PNG 帧
+// 目录与 `meta/episodes.jsonl` 追加行），并把抽签日志（seed / 成功 /
+// steps / 指纹 / 是否退化重抽）原子提交到 `lerobot-v21/progress.json`。
+// 同一 `--out`/`--runs-root` 目录中途崩溃后重跑同一条命令：日志里已有
+// 的抽签按记录重放——保留集直接从盘上读回（不重采），退化重抽按日志
+// 还原 65536 位移种子带——只补缺的集。结束时 `write_dir` 照旧全量重写
+// meta（info/stats/tasks/episodes/MANIFEST）+ receipt，converter 不用
+// 改；resume 跑与连续跑的最终数据树逐位一致。`--force` 清空 checkpoint
+// 全量重采；`--runs-root` 的「完成即跳过」（eval_report.json 在 = 跳）
+// 语义不变，两种布局都支持续跑。
+//
+// **M2 (PLAN §9.1 U-8)**: `--export npz` additionally writes the same
+// rows as bare numpy archives (`<out>/npz/episode_{i:06}.npz`:
+// `obs_{i}.npy` / `act_{i}.npy` float32 + `meta.json`; hand-written
+// stored ZIP, zero new crates) next to — not instead of — the LeRobot
+// trees. Without `--export` nothing changes. There is no
+// `--export parquet`: parquet stays on the pyarrow converter
+// (`scripts/jsonl_to_lerobot_v21.py`), Rust adds no parquet crate.
+//
+// **P1-B1 (PLAN-embodied-v3 §二 #12，PUGC 第一公里) — `--urdf-robot`
+// 全链 CLI**：自家 URDF 一条命令进采集。`--urdf-robot <file.urdf>` 走
+// `UrdfReport::to_robot_spec` 全链导入（N 轴串联链 + mimic/prismatic
+// 两指夹爪 + mesh→凸包/包络诚实降级）并**替换**所选 preset（`--spec`/
+// `--task`，默认金标）的 robot——scene/task/DR 沿用 preset，组合成 v2
+// spec 后走同一 evaluate 管线（spec_hash 自然不同 = 新实验）。
+// `--urdf-gripper <file.urdf>` 外部两指夹爪挂末体法兰；
+// `--mesh-base <dir>` / `--mesh-package <name=dir>` 透传
+// RobotSpecOpts（STL→凸包点集）；`--urdf-mount <x,y,z>` 落地安装位
+// （默认 = 被替换 preset 的 base，即桌沿）；`--urdf-mount-rpy <r,p,y>`
+// base 安装朝向（P2：URDF 世界系 rpy，先于 Z-up→Y-up 施加；缺省零 =
+// 只平移）；`--dump-robot-spec <file>`
+// 导出解析后的 RobotSpec JSON（含 skipped 降级清单与坑位警告）。
+// 与旧 `--urdf`（4 轴投影）互斥，同给即人话报错。
+//
+// 采集策略随 robot 走：4 轴预设臂保持解析 IK 脚本（金标路径逐位不动）；
+// `--urdf-robot` 导入的构型没有标定好的解析 IK——自动切换「settle+
+// 跟踪」smoke 策略（home 稳定 + 关节小行程正弦跟踪 + 夹爪开合），并
+// 把 course@v1 的 90% 硬闸自动降为 report（除非显式 `--gate`）——
+// smoke 不解决问题，成功率如实报告，跑的是导入链端到端的采集管线。
+// 坑位治理（用户角色集群 PUGC-2/3/4）：gap_closed≈0 / home=URDF 零位 /
+// base 朝向（P2 起按零位链几何可判：水平伸展偏离 OriEra +X > 45° 报警
+// 并给出 `--urdf-mount-rpy 0,0,<yaw>` 修正值）打人话警告（非致命）。
+//
+// Run:
+// `cargo run -p oriera-agent --example embodied_sim_collect --features rigid3d,cam,spec,urdf -- --task pick_place --episodes 12 --cam`
+// `… -- --spec crates/oriera-embodied/specs/tabletop-4dof-pick.json --episodes 12`
+// `… -- --urdf-robot arm.urdf --mesh-base meshes/ --dump-robot-spec robot.json --episodes 2`
+// Args: `--task reach|pick_place|push` · `--spec FILE` · `--set a.b=v`
+//       `--episodes N` · `--seed0 S` / `--seed N` · `--cam` / `--no-cam`
+//       `--cameras-from-spec` (M3-A: render spec.scene.cameras —
+//       multi RGB/depth video tracks — instead of the top view)
+//       `--out DIR` · `--runs-root DIR` · `--lerobot-v3` · `--export npz`
+//       `--migrate FILE` · `--validate FILE` · `--urdf FILE` · `--protocol ID`
+//       `--gate hard|report` · `--verify-determinism full|sample|off`
+//       `--fingerprints FILE` · `--force`
+//       `--failure-phases`（P2 opt-in 遥测，与 `embodied_sim_baseline` 同款
+//       `failure_phase@v1`：eval_report 增 `failure_phases` 块 + 每集
+//       `failure_phase`/`phase_signals`；不给则不折信号、报告逐字节不变。
+//       判定规则 docs/LAB-GUIDE.md §2.2）
+//       `--scene-graph`（`oriera.scene/1` 语义快照：每集 initial/final
+//       两帧落 `<out>/scene_graph/`，整数微米 + 逐集摘要；派生物，
+//       不进 dataset 摘要、不改轨迹。契约 docs/SEMANTIC-SCENE.md）
+//       `--urdf-robot FILE` · `--urdf-gripper FILE` · `--mesh-base DIR`
+//       `--mesh-package name=dir` · `--urdf-mount x,y,z` · `--urdf-mount-rpy r,p,y`
+//       `--dump-robot-spec FILE` (P1-B1 URDF full-chain family)
+// Output: `<out>/lerobot-v21/` [+ `<out>/lerobot-v30/`] [+ `<out>/npz/`] +
+//         `<out>/eval_report.json` + `<out>/run_manifest.json`
+// 注：头部用普通注释而非 inner doc（//!），因为 det 变体
+// embodied_sim_collect_det.rs 以 include! 复用本文件，inner doc
+// 在 include 展开处不合法。内容不变，仅注释形式。
 
 use oriera_agent::embodied_env::{CameraFrame, EmbodiedEnv, ObsLayout, TableTopEnv, TaskKind};
 use oriera_agent::eval::{
@@ -3274,10 +3277,17 @@ fn main() {
             // 别人照抄出一条跑别的任务族的命令；debug 与 release 的物理读数
             // 不保证逐位相同（同 seed 会分叉），所以 profile 也写进来。
             command: {
-                let mut c = String::from(
+                // det 变体（embodied_sim_collect_det include 本文件，A2
+                // libm 符号覆盖）采的锚，复现命令必须写 det 入口与
+                // golden-det 标记，否则照抄跑出的是 glibc 路径、指纹对
+                // 不齐。cfg 在编译期判定，旧采集器不变。
+                let mut c = String::from(if cfg!(feature = "golden-det") {
+                    "cargo run -q -p oriera-agent --example embodied_sim_collect_det \
+                     --features rigid3d,cam,spec,urdf,golden-det"
+                } else {
                     "cargo run -q -p oriera-agent --example embodied_sim_collect \
-                     --features rigid3d,cam,spec,urdf",
-                );
+                     --features rigid3d,cam,spec,urdf"
+                });
                 if !cfg!(debug_assertions) {
                     c.push_str(" --release");
                 }
