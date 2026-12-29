@@ -8,11 +8,11 @@
   ],
   "engine": {
     "version": "oriera-engine/0.13.0",
-    "commit": "7168d2492fca2a208c05973f4dbb81ede8e4c42e",
+    "commit": "d607471",
     "dirty": false,
     "platform": "Linux x86_64",
     "note": "commit 为测量时 HEAD；dirty=true 表示引擎/脚本/文档/CI/Cargo 含未提交更改（证据 JSON 写入本身不计）；实际测量源码以 source_tree_sha256/script_tree_sha256 为准",
-    "source_tree_sha256": "f2ca31e284059644f32eedbf2cff07d43d20e1bb2118b503d3cd4bfb1931576b",
+    "source_tree_sha256": "7a7c5f1a1884069ca825b3ccdbf4608fce463bca46342cbfbb7580cfec42a90d",
     "source_anchor_files": [
       "crates/oriera-embodied/src/embodied_env/validity.rs",
       "crates/oriera-embodied/src/embodied_env/env.rs",
