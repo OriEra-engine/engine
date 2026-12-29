@@ -1543,10 +1543,7 @@ mod tests {
     #[cfg(feature = "json")]
     #[test]
     fn lunar_sampling_preset_loads_and_runs_low_gravity() {
-        let path = concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/specs/lab/lunar-sampling.json"
-        );
+        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/specs/lab/lunar-sampling.json");
         let spec = SceneSpec::load_file(std::path::Path::new(path))
             .expect("lunar preset loads")
             .spec;
