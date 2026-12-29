@@ -2534,7 +2534,11 @@ fn main() {
     )
     .unwrap_or_else(|e| fail(&format!("run_manifest.json 写入失败：{e}")));
 
-    let task = TaskKind::parse(&spec.task.id).expect("validated task id");
+    // Registry id → phrase via task_entry: TaskKind::parse only covers
+    // the frozen trio, new families (bin_pick/stack/drawer) would panic.
+    let task_phrase = oriera_agent::embodied_env::task_entry(&spec.task.id)
+        .map(|e| e.phrase)
+        .unwrap_or("pick up the cube and place it at the target");
     if args.cameras_from_spec && args.cam && !cfg!(feature = "cam") {
         fail("--cameras-from-spec 需要 --features cam（无该特性引擎不渲染图像轨）");
     }
@@ -2552,7 +2556,7 @@ fn main() {
     println!("╚════════════════════════════════════════════════════════════╝");
     println!(
         "  任务 {} · 协议 {}（{} 集，闸 {:?}）× ≤{} 步 · dt={:.4} · 种子 {}.. · 后端 {}",
-        task.phrase(),
+        task_phrase,
         protocol.id,
         protocol.episodes,
         protocol.gate,
@@ -2900,7 +2904,7 @@ fn main() {
             root.display()
         ))
     });
-    LeRobotV21::write_card(&root, task.phrase()).unwrap_or_else(|e| {
+    LeRobotV21::write_card(&root, task_phrase).unwrap_or_else(|e| {
         fail(&format!(
             "数据集卡片（README.md）写入失败（{}）：{e}",
             root.display()
@@ -2946,7 +2950,7 @@ fn main() {
             &fps.episode_fingerprints_v2,
         )
         .unwrap_or_else(|e| fail(&format!("v3 receipt 写入失败：{e}")));
-        LeRobotV21::write_card_v3(&root_v3, task.phrase())
+        LeRobotV21::write_card_v3(&root_v3, task_phrase)
             .unwrap_or_else(|e| fail(&format!("v3 数据集卡片写入失败：{e}")));
         if !args.sanitize {
             let spec_json = serde_json::to_string_pretty(&spec)
@@ -3028,7 +3032,7 @@ fn main() {
     let successes_once = result.rows.iter().filter(|r| r.success_once).count();
     let successes_at_end = result.rows.iter().filter(|r| r.success_at_end).count();
     let report = serde_json::json!({
-        "task": task.phrase(),
+        "task": task_phrase,
         "task_id": spec.task.id,
         "protocol": {
             "id": protocol.id,
