@@ -10,7 +10,7 @@
       "spec_hash": "c90869dcf6a04875",
       "kind": "cross-target",
       "pairs": ["native", "wasm"],
-      "native": { "success": true, "steps": 342 },
+      "native": { "success": true, "steps": 343 },
       "wasm": { "success": false, "steps": 700 },
       "evidence": "docs/DETERMINISM.md",
       "machine_readable": "evidence/determinism-seed-66546.json",
