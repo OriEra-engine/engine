@@ -546,7 +546,7 @@ def main() -> int:
                 FAIL.append("P2-⑭ det 采集器或对照脚本缺失")
             det_splits = ("main", "holdout")
             det_cfgs = ("normal", "dens200", "fricn030", "fricp030")
-            for tag, ev, exp_commit in (("VM", dvm, "222bf59"), ("CI", dci, "222bf59")):
+            for tag, ev, exp_commit in (("VM", dvm, "c394378"), ("CI", dci, "c394378")):
                 ev_crit = ev.get("criterion", {})
                 if ev.get("schema") != "oriera.contact_pd_identify_det/1":
                     FAIL.append(f"P2-⑭ {tag} 证据 schema 不是 oriera.contact_pd_identify_det/1")
@@ -597,8 +597,8 @@ def main() -> int:
             for key in ("source_tree_sha256", "script_tree_sha256"):
                 if dvm.get("engine", {}).get(key) != dci.get("engine", {}).get(key):
                     FAIL.append(f"P2-⑭ VM/CI 证据 {key} 不一致")
-            if dvm.get("engine", {}).get("source_tree_sha256") != "cb9d694a5ec933d1f5484a03ee205922e0cbb621d58c3df77a0503ded7275a48":
-                FAIL.append("P2-⑭ VM 证据 source_tree_sha256 不是金标 cb9d694a…")
+            if dvm.get("engine", {}).get("source_tree_sha256") != "4b5d6082e095436a5417f27b0d387169c0eac5511903b911c6d2a2bfc1fe83f7":
+                FAIL.append("P2-⑭ VM 证据 source_tree_sha256 不是金标 4b5d6082…")
             if dvm.get("engine", {}).get("script_tree_sha256") != "28c622442316f994f9df476da014527b0f3035cf0c41afb16e5b744ed1d02a47":
                 FAIL.append("P2-⑭ VM 证据 script_tree_sha256 不是 28c62244…")
             # VM/CI 8 档 manifest 逐字节相等（直接对证据重算，不只信 compare 字段）
