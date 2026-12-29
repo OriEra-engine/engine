@@ -9,15 +9,15 @@
 |---|---|---|---|
 | T2 | 系统论/控制论基础 | 全仓库的组织方式（层=责任边界） | — |
 | T3 | 十一层总览 | [docs/ARCHITECTURE.md](ARCHITECTURE.md) | [09-full-arch](../examples/09-full-arch/index.html) |
-| T4 | L1 平台抽象层 PAL | `crates/oriera-pal`、`contracts/oriera/pal/v1` | [01-hello-triangle](../examples/01-hello-triangle/index.html) |
-| T5 | L2 核心系统层 | `crates/oriera-core`（调度器；内存/回放见 ROADMAP） | [02-ecs-spawn](../examples/02-ecs-spawn/index.html) |
-| T6 | L3 对象模型 ECS | `crates/oriera-ecs` | [08-ecs-visualizer](../examples/08-ecs-visualizer/index.html) |
-| T7 | L4 资产管线 | `crates/oriera-asset`（生成式管线属 L8） | [05-gltf-model](../examples/05-gltf-model/index.html) |
-| T8 | L5 渲染内核 | `crates/oriera-render`、`crates/oriera-splat`（高斯泼溅 CPU 参考，实验性） | [07-webgpu-particles](../examples/07-webgpu-particles/index.html) |
-| T9 | L6 子系统服务 | `crates/oriera-subsys`（物理） | [03-physics](../examples/03-physics/index.html) |
+| T4 | L1 平台抽象层 PAL | `crates/oriera-pal`、`contracts/oriera/pal/v1` | —（原 demo 01 已删除） |
+| T5 | L2 核心系统层 | `crates/oriera-core`（调度器；内存/回放见 ROADMAP） | —（原 demo 02 已删除） |
+| T6 | L3 对象模型 ECS | `crates/oriera-ecs` | —（原 demo 08 已删除） |
+| T7 | L4 资产管线 | `crates/oriera-asset`（生成式管线属 L8） | —（原 demo 05 已删除） |
+| T8 | L5 渲染内核 | `crates/oriera-render` | —（原 demo 07 已删除） |
+| T9 | L6 子系统服务 | `crates/oriera-subsys`（物理） | [15-embodied-sim](../examples/15-embodied-sim/index.html) |
 | T10 | L7 推理运行时 | `crates/oriera-infer` | [09-full-arch](../examples/09-full-arch/index.html) |
 | T11 | L8 生成式 AI | 📋 ROADMAP 2028 | — |
-| T12 | L9 Agent 层 | `crates/oriera-agent` | [04-agent-chat](../examples/04-agent-chat/index.html)、[06-agent-physics](../examples/06-agent-physics/index.html) |
+| T12 | L9 Agent 层 | `crates/oriera-agent` | [11-ai-cafe](../examples-archive/11-ai-cafe/index.html)（已归档） |
 | T13 | L10 AR/VR 交互 | 📋 ROADMAP 2027 H2 | — |
 | T14 | L11 应用与 UGC | `platforms/*`、`examples/*` | 全部 |
 | T15 | 横切：观测/安全/计量 | 各层埋点、[SECURITY.md](../SECURITY.md) | — |

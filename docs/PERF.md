@@ -8,7 +8,6 @@
 ```bash
 cargo test --workspace                     # 单元测试（含 ECS 10k 冒烟）
 cargo bench -p oriera-ecs                  # criterion 基准：spawn_10k / query_10k（CI 里 report-only 跑一遍）
-cargo bench -p oriera-splat                # 高斯泼溅 CPU 内核（本地跑）
 
 # 帧预算探针（CI 唯一跑得动的「一帧多少毫秒」实测）：
 cargo run --release -p oriera-agent --example frame_budget \
@@ -111,7 +110,7 @@ criterion `spawn_10k` / `query_10k` 当时只记了方法没留数字（表中�
 
 | 模式 | 大赛出处 | 引擎候选内核 | 状态 |
 |---|---|---|---|
-| 软件流水（stage 双缓冲） | opt-pipeline | oriera-splat GPU 排序 / oriera-render 蒙皮批处理（访存受限型） | 候选，待 A3 数据 |
+| 软件流水（stage 双缓冲） | opt-pipeline | oriera-render 蒙皮批处理（访存受限型） | 候选，待 A3 数据 |
 | 切片 tile + 配置分档 prune | opt-tuning / opt-multirow | 蒙皮顶点批 tile 尺寸、泼溅 tile 调度 | 候选（multirow 2D 大 tile 已被大赛证伪，勿走） |
 | 两趟 vs 单趟（L2 驻留判据） | opt-two-pass | splat 前向 alpha-blending 的 pass 结构（V≤8k 且 L2 放得下才两趟划算） | 候选，判据先写死在注释 |
 | 数值纪律（clamp±20 代 max-归约树 + 免 rescale） | opt-numerical | L7 推理侧 softmax 类、深度归一化；渲染 PBR NaN 兜底 | 候选，误差预算证明先行（大赛做法：尾块 ≤1.7e-5 ≪ atol 2e-3，250× 裕度） |

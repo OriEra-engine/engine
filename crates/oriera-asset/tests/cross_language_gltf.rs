@@ -1,5 +1,4 @@
-//! 双端共读金样(PLAN-splat v2 → #152 第三刀):demo 05 的 JS glTF 镜像
-//! (`examples/05-gltf-model/engine/gltf.js`)与本测试同读
+//! 双端共读金样(PLAN-splat v2 → #152 第三刀):原 demo 05 的 JS glTF 镜像(demo 已删除)与本测试同读
 //! `contracts/golden/gltf_golden.json`。
 //!
 //! 手搓 GLB:两 mesh×材质(其一带 PNG 纹理字节摊位)、父子 TRS、accessor

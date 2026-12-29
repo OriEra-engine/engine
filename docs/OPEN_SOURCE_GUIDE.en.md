@@ -10,7 +10,7 @@
 | Entry point | Address | Use it for |
 |---|---|---|
 | Code repository | https://github.com/OriEra-engine/engine | star / fork / open PRs |
-| Live demos | https://oriera-engine.github.io/engine/ | 16 playable demos in your browser, zero install |
+| Live demos | https://oriera-engine.github.io/engine/ | 4 core playable demos in your browser (3 narrative demos archived), zero install |
 | Discussions | https://github.com/OriEra-engine/engine/discussions | questions, chat, RFCs (English or 中文) |
 | Official demo video | [Release asset](https://github.com/OriEra-engine/engine/releases/download/media-v1/oriera-official-demo.mp4) (54s; cover frame at `docs/media/oriera-official-demo.jpg`) | both AI-native paradigms in one minute |
 | Architecture doc | [ARCHITECTURE.md](ARCHITECTURE.md) (Chinese; EN translation welcome) | 11 layers, dependency rules, per-frame dataflow |

@@ -99,12 +99,9 @@ let cloud = decode_splat_ply(&bytes)?;
 println!("{} splats loaded", cloud.len());
 ```
 
-用引擎自带的 CPU 渲染器看一眼:
-
-```bash
-cargo run --release -p oriera-splat --example splat_cpu -- \
-    --ply office_3dgs/scene.ply --out view.bmp --size 1280x720 --max-splats 3000000
-```
+本管线终点为重建输出的 3DGS PLY。引擎内置泼溅渲染器（`oriera-splat`）已随 slim-core 移除，
+查看结果请使用支持 3DGS PLY 的外部查看器；程序化校验可用 `oriera_asset::ply::decode_splat_ply`
+解码并检查 splat 数量与属性字段（见上）。
 
 ## 5. 自测
 

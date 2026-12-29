@@ -38,7 +38,7 @@
 
 **不重造物理引擎，不重造数据集格式**——把自己做成便宜、可复位、可回放的训练场（world as benchmark）。物理与数据出口对接开源标准：[Rapier](https://rapier.rs) 3D 接触物理 × [LeRobotDataset v2.1](https://huggingface.co/docs/lerobot) 训练数据导出 × [Gymnasium](https://gymnasium.farama.org) Python 桥。
 
-**这是同一个内核的两个档位**：世界引擎档（demo 01–14 + 16 号高斯展馆：AI NPC、生成式世界、影游、3DGS）与训练场档（15 号具身仿真台，world as benchmark）跑在同一个 11 层内核上——八条产业赛道共用一套内核的叙事见 [docs/VERTICALS.md](docs/VERTICALS.md)。
+**这是同一个内核的两个档位**：世界引擎档（demo 09/12 + 已归档的 10/11/13 叙事 demo：AI NPC、生成式世界）与训练场档（15 号具身仿真台，world as benchmark）跑在同一个 11 层内核上——八条产业赛道共用一套内核的叙事见 [docs/VERTICALS.md](docs/VERTICALS.md)。
 
 **15 号具身仿真台（旗舰）**：一套物理，四个入口，导出轨按入口如实分流——
 
@@ -65,7 +65,7 @@ OriEra 不是又一个游戏引擎。我们要做的是：在 PC、手机、网�
 
 **🌐 https://oriera-engine.github.io/engine/**
 
-7 个 demo（4 个核心 + 3 个已归档叙事 demo），浏览器直接打开：
+4 个核心 demo（另有 3 个叙事 demo 已归档至 examples-archive/），浏览器直接打开：
 
 | Demo | 展示 | 打开 |
 |---|---|---|
@@ -141,7 +141,7 @@ graph TB
 | 引擎主语言 | Rust（L1–L7、L9 实时层） |
 | Web 分发 | Wasm + WebGPU（wgpu 统一后端） |
 | 对象模型 | ECS（SoA 布局，TypedArray 参考实现已跑） |
-| 渲染 | wgpu / WebGPU；高斯泼溅 CPU 参考内核 `oriera-splat`（实验性：标准 3DGS PLY → EWA 泼溅，逐字节可复现），GPU 路径与 3DGS 神经渲染在路线图 |
+| 渲染 | wgpu / WebGPU；3DGS PLY 解码（`oriera_asset::ply`，数据层）；泼溅渲染内核已随瘦身移除，3DGS 神经渲染在路线图 |
 | 物理 | rapier2d / rapier3d（纯 Rust，`rigid`/`rigid3d` feature；Jolt 评估后不做），Web 参考实现已跑 |
 | Agent | LangGraph + MCP 协议（v1 规则解析，未来接 LLM） |
 | 契约 | Protobuf + JSON Schema 2020-12 |

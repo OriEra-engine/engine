@@ -17,10 +17,10 @@ OriEra 不是又一个游戏引擎。它是一个 **AI 原生、虚实融合、�
 
 - **AI 原生**：AI 是引擎系统，不是应用代码。认知、长期记忆、AI 导演都是挂在调度器上的 `System`，应用层零 AI 代码（见 [AI-NATIVE.md](AI-NATIVE.md)）。
 - **虚实融合**：PC / 手机 / 网页 / AR 眼镜五端一等公民，脑机接口 v1 只留 bit 位不接硬件。
-- **可自演化**：用户用自然语言创造与改写世界内容（demo 10「言灵世界」、demo 11「隅角咖啡馆」两个范式）。
+- **可自演化**：用户用自然语言创造与改写世界内容（已归档 demo 10「言灵世界」、demo 11「隅角咖啡馆」两个范式）。
 
-在线体验：**https://oriera-engine.github.io/engine/**（15 个浏览器可玩 demo，零安装；
-含 14 号影游 `frame-hunter/` 与 15 号具身仿真台旗舰）。
+在线体验：**https://oriera-engine.github.io/engine/**（4 个核心浏览器 demo + 3 个已归档叙事 demo，零安装；
+15 号具身仿真台为旗舰）。
 
 ## 2. 五条设计硬规则（CI 守护）
 
@@ -40,10 +40,9 @@ OriEra 不是又一个游戏引擎。它是一个 **AI 原生、虚实融合、�
 | L3 | 对象模型：ECS、资源单例 | `crates/oriera-ecs` | ✅ 可用 | `Spawn` `Query` `Publish`(规划) `Serialize`(规划) |
 | L4 | 资产管线：句柄注册表 | `crates/oriera-asset` | ✅ 骨架 | `ResolveAsset`(哈希即身份，规划) `Prefetch` `Evict` |
 | L5 | 渲染内核：Pass 图、帧提交 | `crates/oriera-render` | ✅ 骨架+GPU 闭环* | `BuildFrameGraph` `AddPass` `SetQuality` `render_mesh`* |
-| L5 | 高斯泼溅：EWA 投影、确定性前到背序、CPU 参考光栅 | `crates/oriera-splat` | ✅ 骨架（实验性，PLAN-splat v2 M0） | `decode_splat_ply`（L4 解码） `project` `depth_order` `rasterize` `SplatImage::fingerprint` |
 | L6 | 子系统服务：物理/动画/音频/UI/网络同步 | `crates/oriera-subsys` | ✅ 物理（粒子 + `rigid`/`rigid3d` 刚体） | `StepPhysics` `MultibodySystem`(rigid3d multibody 关节臂) `HoldingCriterion`(TipRadius/Contact) `fingerprint`/`fingerprint_v2` `SampleAnimation`(规划) `SyncState`(规划) |
 | L7 | AI 推理运行时：命令执行、端云路由 | `crates/oriera-infer` | ✅ 可用 | `SubmitInference` `ReportInferenceMetrics` |
-| L8 | 生成式 AI：文生图 + 文生 3D + 文生视频 | `crates/oriera-genai` | ✅ 表达链路已通（RFC 0001 + demo 13，2028 做深） | `RequestGeneration` `ValidateAsset` |
+| L8 | 生成式 AI：文生图 + 文生 3D + 文生视频 | `crates/oriera-genai` | ✅ 表达链路已通（RFC 0001 + 已归档 demo 13，2028 做深） | `RequestGeneration` `ValidateAsset` |
 | L9 | Agent 层：意图→命令（认知面） | `crates/oriera-agent` | ✅ 可用 | `InvokeTool`（v1 规则解析 + 认知系统）；`SpawnPrefab`（实体预制体，确定性声明序——Godot PackedScene 的 ECS 翻译，F1）；兼容层 re-export 具身面历史 API（ADR 0004） |
 | L9 | 具身仿真运行时（ADR 0004 拆分） | `crates/oriera-embodied` | ✅ 可用 | `embodied_env`（`TableTopEnv` Gymnasium 契约/任务注册表/域随机化/相机）；`spec`（`SceneSpec`/`spec_hash`）；`urdf`+`meshres`（机器人导入）；`lerobot`（v2.1/v3 导出）；`eval`（`course@v1`/`paper@v1`）；`ik`（DLS）；`manifest`（run 溯源） |
 | L10 | AR/VR 交互：多模态感知 | — | 📋 2027 H2 | 手势/眼动经 L1 `SpatialInputEvent` 进来 |
@@ -60,8 +59,6 @@ agent(L9) → infer(L7) → subsys(L6)（具身 API 经兼容层 re-export，ADR
 wasm(L9 壳) → embodied(L9)（ADR 0004：不再穿透 agent 拖认知层）
 render(L5) → ecs(L3) → core(L2)
 render(L5, `render-wgpu`) → asset(L4)（SceneEnv → lighting 节镜像，RFC 0006）
-splat(L5) → asset(L4)（PLY 解码归资产层；零第三方依赖，不依赖 render/ecs）
-splat(L5, `splat-wgpu` feature) → render(L5)（仅消费相机；同层依赖先例 agent→embodied，ADR 0004）
 pal(L1)：只被平台壳（platforms/*）引用，不被上层 crate 直接依赖
 ```
 
@@ -90,7 +87,7 @@ v0.2 接入 `system_timings()`（逐系统毫秒观测）与 `with_budget_ns()`�
 
 ### L3 · oriera-ecs — 对象模型
 
-SoA 布局 ECS，20 万粒子参考实现在浏览器跑（demo 02）。
+SoA 布局 ECS（原 demo 02 的 20 万粒子浏览器参考实现已随瘦身删除）。
 generation 句柄防悬垂引用。跨系统共享状态走 resource 单例（如 `Gravity`：L9 解析 → L7 写入 → L6 读取）。
 v0.2 润滑剂：零分配单列迭代（去掉每系统每帧一次 O(n) 克隆）、`resource_or_default` 自愈
 （忘注册资源不再 panic）、`write_event` / `take_events` 类型化事件总线（1024 封顶）。
@@ -105,8 +102,7 @@ v0.2 落地 `insert_named` / `get_named` / `unload`：命名资产热替换，�
 
 Pass 图（BuildFrameGraph/AddPass）为目标形态，当前 PC 端为统计式渲染系统。
 v0.2 落地 `Quality` + `observe_frame` 迟滞调速器：AI 一重就掉帧时自动降 draw batching（1/4/16），
-有余力再缓慢升档——上层以为画质是恒定的。能力位图已含 3DGS 神经渲染位（未来混合几何）。经典 EWA 泼溅（`oriera-splat`，见下）是确定性传统光栅化，
-**不读**此位——该位留给未来的神经精修 Pass（ADR 0002 的 passthrough 语义）。
+有余力再缓慢升档——上层以为画质是恒定的。能力位图已含 3DGS 神经渲染位（未来混合几何）。该位留给未来的神经精修 Pass（ADR 0002 的 passthrough 语义；原经典 EWA 泼溅内核 `oriera-splat` 已移除）。
 
 2026-11 落地 **持久渲染路径**（RFC 0007 步 1a，`gpu::persist`，同在 `render-wgpu` 内）：
 `GpuMesh` / `GpuMaterial` 上传一次跨帧复用；`DrawList` 带模型矩阵，同网格同材质的实例走一次实例化绘制；
@@ -130,13 +126,12 @@ v0.3 追加顶点材质光照：GLB 的 NORMAL + baseColorFactor 解码后 CPU �
 y-up/-z-forward，**WebGPU NDC z∈[0,1]**，列向量行主序，WGSL 上传时转置为列主序）
 + `gpu::HeadlessRenderer::render_mesh_view`：世界坐标网格经 MVP uniform 渲染，
 `Depth32Float` 深度测试（Less+write）——**近面遮蔽远面与绘制顺序无关**（GPU 实测）。
-相机模块是纯数学，不受 feature 门控；这是原生 glTF（本 issue 后续刀次）与 splat GPU
-路径（PLAN-splat M1）的共享底座。
+相机模块是纯数学，不受 feature 门控；这是原生 glTF 的共享底座。
 2026-11 落地 **#152 第二刀：原生 glTF 场景加载与纹理渲染**——L4 `decode_glb_scene`
 （全 mesh×primitive + 节点图 TRS/matrix + 材质摊位含 PNG 纹理字节，真实文件的
 accessor byteOffset/交错布局支持；Duck 为 SCEA 许可不入库，验收用 CC0 WaterBottle）
 + L5 `render_scene_views`（同 pass 逐 primitive 绘制，纹理管线 sRGB 采样 × 兰伯特，
-深度测试与首刀共享）。demo 05 切 three 移除已在第三刀兑现（JS 镜像+金样路线，PR #194；Duck 原生渲染
+深度测试与首刀共享）。原 demo 05 切 three 移除已在第三刀兑现（JS 镜像+金样路线，PR #194；demo 已随瘦身删除，金样保留；Duck 原生渲染
 截图因 SCEA 许可留工作目录 out/ 不入库）。第四刀落地
 **PBR 最小着色**：L4 MR 打包纹理摊位（G=粗糙 B=金属）+ L5 Cook-Torrance GGX
 （Smith-Schlick + Schlick 菲涅尔 + 半球环境替身，无 IBL——金属无环境探针时按
@@ -146,23 +141,9 @@ CC0 WaterBottle 实测：MR 分区（亮瓶身 vs 哑光握把）与镜面高光
 适配器枚举实测崩溃，默认后端被 cfg 钳制为 GL（`WGPU_BACKEND` 环境变量可覆盖）；
 MSVC 工具链不受此限。
 
-2026-11 落地**高斯泼溅 CPU 参考内核**（独立 crate `oriera-splat`，PLAN-splat v2 M0，**实验性**，
-随下一个 minor 发布）：L4 `oriera_asset::ply::decode_splat_ply` 按属性名解码标准 3DGS PLY——字段存激活值，
-语义对齐 Khronos 已批准的 KHR_gaussian_splatting（线性尺度、线性不透明度、xyzw 单位四元数），
-先验长度后分配，压缩 PLY 等不支持的布局一律显式报错 → `project`（EWA 局部仿射投影，剔除即 compaction，
-包围框取 3σ 椭圆的轴对齐外接矩形）→ `depth_order`（深度位型与下标打包成 u64 键，任何排序算法都得到同一全序）
-→ `rasterize`（前到背透射率累积，受 `RasterBudget` 约束，超限返回 `OverBudget`，绝不静默降级）。
-同一输入逐字节同输出，`SplatImage::fingerprint` 与 `World::state_hash` 同种子，可进回放审计。
-真扫描实测出图见 [docs/media/splat-cpu-dragon.png](media/splat-cpu-dragon.png)（CC0-1.0 样本
-spatialdragon-3dgs，10,330 splat，SH 2 阶，属性顺序非 INRIA 布局；960×540 出图 92 ms）。
-2026-11 落地 **GPU 路径**（PLAN-splat M1，feature `splat-wgpu` 默认关）：确定性数学
-（投影/排序）仍在 CPU，GPU 只做实例化四边形展开 + 后到前 over 混合（**fp32 目标**，
-unorm8/fp16 的逐层混合舍入会在热点像素累积超差——实测踩过）；相机消费 #152 首刀的
-`camera::Camera`（`SplatCamera::from_view` 换算，闭式单测钉死），同层依赖先例
-agent→embodied（ADR 0004）。与 CPU 参考按评审门槛互证：99.9% 像素每通道 ≤2/255 且
-RMS ≤1/255、倾斜 splat 交叉项 ≤2、单 splat 逐位一致（本机 Intel GL 实测）。
-数学出处为 Kerbl et al. 2023 与 Zwicker et al. 2001；排序键打包借鉴 World Labs Spark/Radix（MIT）公开文档，
-实现为原创。CPU 路径非实时（实测见 [STABILITY.md](STABILITY.md) §三）。
+> 注：高斯泼溅渲染内核（`crates/oriera-splat`，含 CPU/GPU 路径与 demo 16）已随 slim-core 瘦身移除，
+> 架构细节与性能数据见 git 历史。数据层保留 `oriera_asset::ply::decode_splat_ply`（3DGS PLY 解码，
+> 字段语义对齐 KHR_gaussian_splatting）与 `scripts/3dgs_pipeline.py`（照片→PLY 重建管线）。
 
 ### L6 · oriera-subsys — 子系统服务
 
@@ -233,7 +214,7 @@ v0.3 生成→渲染全链闭环：MockProvider 生成 → `validate_asset` 守�
 壳层 `hot_swap::apply_pending` 把结果落入 L4 命名资产（demo：`cargo run -p oriera-genai --example hotswap`）。
 浏览器侧镜像 `examples/13-genai-gallery/engine/genai.js`（边界词汇一一对照，
 fetch Promise settling 取代轮询节拍）+ `ArtDirectorSystem` 美术导演（提示词形状归引擎）
-+ demo 13 全链实跑。契约落在 `contracts/oriera/genai/v1`。深管线（六段式生成→修复）2028 做。
++ 已归档 demo 13 全链实跑。契约落在 `contracts/oriera/genai/v1`。深管线（六段式生成→修复）2028 做。
 
 ### L9 · oriera-agent — 意图到命令
 
@@ -268,8 +249,8 @@ v2.1/v3.0 + npz 裸出口）× `run_manifest.json` 全出处。
 ### L11 — 应用与 UGC
 
 `platforms/pc` 是全量接线示范（平台预算、画质调速、逐系统耗时、资产热替换、TimeScale）。
-`examples/01–16` 是分层演示：每个 demo 只动它那一层，浏览器直接玩（见首页 index.html；
-14 号 `frame-hunter/` 在仓库根目录同源发行）。
+`examples/` 是分层演示（09/12/15/18）：每个 demo 只动它那一层，浏览器直接玩（见首页 index.html；
+叙事 demo 10/11/13 已归档至 `examples-archive/`）。
 
 ## 5. 一帧的数据流
 
@@ -288,7 +269,7 @@ RenderSystem(L5)  统计可见 Position → draw_calls（真 GPU 光栅化已在
 调度器回报 frame_ms + system_timings()（L2 观测埋点）
 ```
 
-### AI 原生帧（demo 11 隅角咖啡馆）
+### AI 原生帧（已归档 demo 11 隅角咖啡馆）
 
 ```
 玩家输入 ─→ L9 CognitionSystem（限时不超帧预算）
@@ -439,11 +420,11 @@ CI 门禁分两步走——**静态部分已落地**（`scripts/check_manifests.
 ## 9. 目录地图
 
 ```
-crates/          L0–L9 各层实现（见上表，含 L8 oriera-genai 与 L5 实验性 oriera-splat）
+crates/          L0–L9 各层实现（见上表，含 L8 oriera-genai）
 platforms/       五端入口：pc / web（ar_glasses、bci_reserved 规划中，目录未建）
-examples/        浏览器可玩的分层演示（01–16 + _template，见首页 index.html；
+examples/        浏览器可玩的分层演示（09/12/15/18 + _template，见首页 index.html；
                  15 号具身仿真台是旗舰，含 vendor/oriera 的 wasm 内核）
-frame-hunter/    14 号影游 demo（跑酷答题 + BKT 知识追踪，Pages 同步发行）
+examples-archive/ 已归档叙事 demo（10 言灵世界 / 11 隅角咖啡馆 / 13 生成式画廊）
 specs/           具身实验身份库（官方金标 official/ + lab 覆盖层 + INDEX.json，
                  位于 crates/oriera-embodied/specs/）
 contracts/       跨语言接口契约（Protobuf：pal/v1、genai/v1）+ 具身指纹金标 golden/
@@ -454,7 +435,7 @@ assets/          logo、hero GIF 等品牌资产
 
 ## 10. 测试、CI 与性能
 
-- 全仓测试数以 CI 实测为准（2026-10-25 口径：workspace 238 + genai `providers` 59 + agent `json` 60 + subsys `rigid` 15 + infer `native-http` 97 + kernel node 35，含 v0.8 韧性批次、#98 golden fixture、#109/#110 评审批次与 #111-#114 生成供应商批次；分项含少量 doctest；此后 PLAN-splat M0 新增 41 项：asset `ply` 19 + splat 单元 21 + 金样 1；
+- 全仓测试数以 CI 实测为准（2026-10-25 口径：workspace 238 + genai `providers` 59 + agent `json` 60 + subsys `rigid` 15 + infer `native-http` 97 + kernel node 35，含 v0.8 韧性批次、#98 golden fixture、#109/#110 评审批次与 #111-#114 生成供应商批次；分项含少量 doctest；此后 PLAN-splat M0 新增 41 项：asset `ply` 19 + splat 单元 21 + 金样 1（splat 内核与金样已随瘦身移除，ply 测试保留）；
 #152 首刀新增 camera 10 项（另有 2 项 GPU 实测 `#[ignore]`，本机跑绿）），CI 在 Linux 上跑 fmt / build / test / clippy（`-D warnings`）。
 - 每个版本在 `docs/release-notes/` 落一份双语说明（v0.1.0 至 v0.13.0 共 15 份；
   `scripts/check_release_versions.py` 守版本号同步，发版前必跑）。

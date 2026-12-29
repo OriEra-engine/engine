@@ -1,4 +1,4 @@
-//! 3DGS 高斯泼溅 PLY 解码器 —— L5 `oriera-splat` 的资产入口(PLAN-splat v2 M0)。
+//! 3DGS 高斯泼溅 PLY 解码器 —— L4 资产入口(原 L5 `oriera-splat` 渲染内核已移除,解码保留)。
 //!
 //! 与 [`crate::glb`] 同一哲学:解码器不存在的深度绝不假装,错误必须可判定,绝不猜。
 //!

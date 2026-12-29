@@ -40,7 +40,7 @@ scripts/preflight.sh --full   # 追加 workspace clippy/test（合 PR 前）
 每次都出自这两处没对齐。
 
 # Web demo（无需 Rust，任选一个 demo 目录）
-cd examples/01-hello-triangle && python3 -m http.server 8000
+cd examples/15-embodied-sim && python3 -m http.server 8000
 # 浏览器打开 http://localhost:8000，需要 Chrome/Edge 113+（WebGPU）
 ```
 

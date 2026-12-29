@@ -27,8 +27,8 @@
 |---|---|---|---|
 | Rapier2D/3D 刚体物理（`rigid` / `rigid3d`） | ✅ 实装 | `crates/oriera-subsys` · `oriera-embodied` | 多体关节臂 + 接触，可用 |
 | WebGPU 渲染（wgpu，render-wgpu） | ✅ 实装（骨架 + GPU 闭环） | `crates/oriera-render` | 可用，非全功能渲染器 |
-| 3DGS 高斯泼溅（实验性） | ✅ 实装（实验性） | `crates/oriera-splat` · demo 16 · `scripts/3dgs_pipeline.py` | CPU 参考内核（EWA 泼溅）+ `splat-wgpu` GPU 路径（CI 有 check 腿）；3DGS 神经渲染 📋 |
-| 生成式 AI：文生图 / 文生 3D 表达链路 | ✅ 实装（表达链路） | `crates/oriera-genai` · demo 13 · `oriera-genai hotswap` | 表达链路已通；文生视频 📋 |
+| 3DGS PLY 解码与重建（数据层） | ✅ 实装 | `oriera_asset::ply::decode_splat_ply` · `scripts/3dgs_pipeline.py` | 仅数据解码与照片→PLY 重建；泼溅渲染内核 `oriera-splat` 及 demo 16 已移除 |
+| 生成式 AI：文生图 / 文生 3D 表达链路 | ✅ 实装（表达链路） | `crates/oriera-genai` · 已归档 demo 13 · `oriera-genai hotswap` | 表达链路已通；文生视频 📋 |
 | 软体 / 流体 / 四足 / 布娃娃 | 📋 规划 | 无对应 crate | 不可当作已有 |
 | 3DGS 神经渲染 / NeRF | 📋 规划 | 无对应 crate | 不可当作已有 |
 

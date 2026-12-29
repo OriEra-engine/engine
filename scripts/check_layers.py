@@ -16,7 +16,7 @@ Cargo resolver 只防环，`check_manifests.py` 只校验契约 ID 是否落盘�
    但必须被看见，所以每条都打印。
 3. `oriera-pal`（L1 平台抽象层）只能被平台壳（platforms/*）引用，
    引擎 crate 任何节依赖它都算违规（exit 1）。
-4. 同层依赖（如 L5 oriera-splat -> L5 oriera-render）允许，但按 info 打印，
+4. 同层依赖（如 L9 oriera-agent -> L9 oriera-embodied）允许，但按 info 打印，
    便于 review 时知道这条边存在。
 
 用法：

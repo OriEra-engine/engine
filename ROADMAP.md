@@ -12,10 +12,10 @@
 - [x] Monorepo 骨架（Rust + pnpm workspace）
 - [x] L1 PAL 能力位图 + 五端入口
 - [x] 开源治理文件（CONTRIBUTING / GOVERNANCE / Code of Conduct）
-- [x] 02-ecs-spawn：ECS demo 已上线（浏览器 20 万粒子 SoA）
+- [x] 02-ecs-spawn：ECS demo 已上线（浏览器 20 万粒子 SoA；demo 已随 slim-core 删除）
 - [x] 架构整理：层↔crate 对照、LayerManifest、依赖规则（见 docs/ARCHITECTURE.md）
 - [x] L8 骨架提前落地：GenerationProvider 边界 + Mock + 校验 + L4 热替换（ADR 0003，2028 管线做深）
-- [x] L5 高斯泼溅 CPU 参考内核提前落地：`oriera-splat` + L4 `ply` 解码（实验性，EWA + SH DC，非实时；GPU 路径随 L5 Render Graph / #152，见 docs/STABILITY.md）
+- [x] ~~L5 高斯泼溅 CPU 参考内核提前落地：`oriera-splat`~~（渲染内核已随 slim-core 移除；L4 `ply` 解码保留）
 - [x] P0-5 确定性验证扩面：物理轨迹金样（`oriera-subsys/tests/physics_golden.rs`，rigid3d 检查点指纹 + 末端位姿 1e-5）与 AI 行为金样（`oriera-agent/tests/goal_behavior_golden.rs`，GoalSystem 完成/受挫/记忆三路径）入 CI（2026-11-13，战略路线图 P0-5 判据）
 - [x] 数据集交付纵切：确定性 bundle（`scripts/episode_bundle.py`）+ 零依赖第三方校验（`scripts/verify_episode_bundle.py`，raw 16 / converted 18 项含引擎 MANIFEST 复算与 `core_digest`）+ CI 三连门（打包校验 / 换进程复采 core_digest 相等 / 篡改必红），见 `docs/EPISODE-DELIVERY.md`（2026-11-30）
 - [x] 语义场景层 `oriera.scene/1`：运行时状态 → 稳定 id 节点 + `on`/`in`/`holds`/`can_reach`/`near` 关系 + 可供性，整数微米 + house 折叠摘要；`--scene-graph` 每集落 initial/final 两帧，CI 断两跑逐集摘要相同，见 `docs/SEMANTIC-SCENE.md`（2026-11-30）
@@ -23,7 +23,7 @@
 - [x] 推理回放包 `oriera.replay-bundle/1`：全量调用文本 + 双指纹 + 状态检查点 + 链式摘要；`replay_bundle` 示例一键导出，零依赖 `verify_replay_bundle.py` 离线重算，CI 双跑逐字节 + 两处篡改必红；见 `docs/AUDITABILITY.md`（2026-11-30）
 - [x] Run ledger `oriera.run-ledger/1`：`InferSystem` 执行序命令日志（预算延迟后真实帧）+ `infer_seed` + 逐帧 `state_hash`；`run_ledger` 示例录制/回放，首帧分歧点名，CI 双跑逐字节 + 三处篡改必红；见 `docs/rfcs/0003-run-ledger.md`（2026-11-30）
 - [x] L2 种子化随机源：`Scheduler::with_rng` + `FrameCtx::rng`（SplitMix64，抽序=系统注册顺序，`fork` 独立子流）；同 seed 两次离线运行逐帧哈希/逐次抽取一致，不消费随机的系统不受 seed 影响，CI 静态拒绝系统随机直调；见 `docs/rfcs/0004-seeded-rng.md`（2026-11-30）
-- [ ] 01-hello-triangle 升级为 wgpu 原生窗口（不只是网页版）
+- [ ] ~~01-hello-triangle 升级为 wgpu 原生窗口~~（随 demo 01 删除关闭；wgpu 原生窗口目标并入 L5 Render Graph）
 
 ### 2027 H1（v0.2 – v0.4）
 - [ ] L2 调度器：帧预算切片 + 无锁队列
@@ -36,7 +36,7 @@
 - [ ] L7 推理运行时：端侧 ONNX Runtime + 云端 vLLM 路由
 - [ ] L9 单 Agent 闭环：感知-记忆-规划-行动，MCP 工具注册表
 - [ ] L9 生成溯源一等化：画布/影游的生成档案（prompt→素材→采纳链）进引擎一等类型（PLAN-canvas M3 占位，2026-10-28）
-- [ ] 04-agent-chat：对话 → 调一个工具 → 在场景里放物体
+- [ ] ~~04-agent-chat：对话 → 调一个工具 → 在场景里放物体~~（随 demo 04 删除暂缓；能力由已归档 demo 11 承载）
 - [ ] L10 WebXR 手势/眼动接入
 
 ### 2028（v0.8 – v1.0）

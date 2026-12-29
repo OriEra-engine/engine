@@ -9,8 +9,8 @@
 //! book T7) remain the v0.2 plan.
 //!
 //! Decoders live here too, one module per format: [`glb`] (minimal
-//! mesh) and [`ply`] (3DGS Gaussian splats, consumed by L5
-//! `oriera-splat`).
+//! mesh) and [`ply`] (3DGS Gaussian splat PLY decoding; the L5 splat
+//! renderer was removed in the slim-core pass).
 
 #![doc = include_str!("../README.md")]
 use std::any::{Any, TypeId};

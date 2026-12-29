@@ -27,7 +27,7 @@
 
 | 环节 | 需要的引擎能力 | 现有底座 |
 |---|---|---|
-| 场景采集 | 照片 / 视频 → 相机位姿 → 3DGS 重建 | `scripts/3dgs_pipeline.py`（#236/#237）+ oriera-splat 渲染 |
+| 场景采集 | 照片 / 视频 → 相机位姿 → 3DGS 重建 | `scripts/3dgs_pipeline.py`（#236/#237）+ `oriera_asset::ply` 解码（渲染内核已移除） |
 | 物理一致 | 真实尺度、材质动力学、碰撞 | rapier3d 具身后端 + PHYSICS-FIDELITY（真实惯量 / 网格碰撞体 / 接触级抓取判定） |
 | 具身交互 | 绑骨角色、操作预设 | 蒙皮管线（#153/#200 系）+ oriera-subsys robot |
 | 可度量反馈 | episode 级指标、可复现实验 | 法则三（本文件 §3） |
