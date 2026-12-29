@@ -14,8 +14,8 @@
   3. 生成 PR 描述模板（变更摘要 + 新锚 JSON 全文）打印并落盘
      out/reanchor/pr-description.md；
   4. `--write`：旧 v2 锚备份为 `.bak` → 写入新锚 → 打印
-     `physics-behavior-change` 标签提醒（PR 必须挂该标签 + scheme 递增
-     决策，见锚内 purpose 字段）。
+     `physics-behavior-change` 标签提醒（PR 必须挂该标签；schema 语义
+     变化时 scheme 递增，见锚内 purpose 字段）。
 
 用法：
     python scripts/reanchor_golden.py                # dry-run（默认；不碰 contracts/golden/，
