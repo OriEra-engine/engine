@@ -3263,7 +3263,7 @@ fn main() {
         let golden = eval::FingerprintGolden {
             scheme: "oriera-embodied-v2".into(),
             purpose: format!(
-                "M0b 绝对指纹金标（scheme v2）：默认桌面实验 {} 集逐集「纯状态哈希 + v1 折叠 + v2 完整身份」三口径（同一 12 seed 重跑逐位一致；变动须 physics-behavior-change 标签 + scheme 递增）",
+                "M0b 绝对指纹金标（scheme v2）：默认桌面实验 {} 集逐集「纯状态哈希 + v1 折叠 + v2 完整身份」三口径（同一 12 seed 重跑逐位一致；变动须 physics-behavior-change 标签；schema 语义变化时 scheme 递增）",
                 protocol.episodes
             ),
             engine_commit: oriera_agent::manifest::git_provenance().0,
