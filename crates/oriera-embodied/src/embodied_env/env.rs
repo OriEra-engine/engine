@@ -4,6 +4,8 @@
 //! ([`ObsLayout`], review P-8), and the camera capture wiring on the
 //! env (the legacy `--cam` top view plus the M3-A spec cameras).
 
+use std::collections::VecDeque;
+
 use oriera_core::{FrameCtx, System};
 use oriera_ecs::{Entity, World};
 #[cfg(feature = "cam")]
@@ -207,6 +209,20 @@ pub fn action_layout(robot: &RobotSpec) -> ObsLayout {
     }
 }
 
+/// Quantize a one-way command latency (seconds) to whole ticks:
+/// `round(latency_s / dt)`. `None` (or a non-positive value) ⇒ 0,
+/// the no-delay legacy path. Earth–Moon one way ≈ 1.3 s at
+/// dt = 1/60 ⇒ 78 ticks (round trip ≈ 2.6 s of loop delay once the
+/// operator/policy reacts to the delayed execution).
+pub fn latency_ticks(latency_s: Option<f32>, dt: f32) -> usize {
+    match latency_s {
+        Some(l) if l.is_finite() && l > 0.0 && dt.is_finite() && dt > 0.0 => {
+            (l / dt).round() as usize
+        }
+        _ => 0,
+    }
+}
+
 /// Ticks run in `reset` before the first observation, so the dropped
 /// cube has settled and episodes start from a clean, deterministic
 /// resting state.
@@ -354,6 +370,14 @@ pub struct TableTopEnv {
     pub dt_nominal: f32,
     /// Solver knobs handed to L6 (part of the fingerprint).
     pub physics: PhysicsParams,
+    /// Command-channel latency in whole ticks (deep-space scene
+    /// pack; spec `control.latency_s` quantized via
+    /// [`latency_ticks`]). 0 = no delay, the legacy path verbatim.
+    /// While the queue fills, the arm holds home + gripper 0.
+    pub latency_ticks: usize,
+    /// FIFO of issued-but-not-yet-executed actions (latency queue;
+    /// cleared on reset, never wall-clock driven).
+    action_queue: VecDeque<Vec<f32>>,
     /// Where the task goal is (world frame; from the task's draws).
     pub goal: [f32; 3],
     world: World,
@@ -458,6 +482,8 @@ impl TableTopEnv {
             pd_identify: None,
             dt_nominal: dt,
             physics: PhysicsParams::default(),
+            latency_ticks: 0,
+            action_queue: VecDeque::new(),
             goal: [0.0; 3],
             world: World::new(),
             sys: MultibodySystem::new(ArmDescription::default(), Scene3D::default()),
@@ -1091,8 +1117,12 @@ impl EmbodiedEnv for TableTopEnv {
             .finalize(&mut self.rng, &self.scene, &mut placements);
         self.goal = placements.goal;
 
+        self.action_queue.clear();
         self.world = World::new();
-        self.world.insert_resource(Gravity(9.8));
+        // Deep-space scene pack: spec `physics.gravity` (Moon 1.62 /
+        // Mars 3.71); absent ⇒ the legacy Earth default, verbatim.
+        self.world
+            .insert_resource(Gravity(self.physics.gravity.unwrap_or(9.8)));
         self.world.insert_resource(TimeScale(1.0));
         self.arm = self.world.spawn();
         self.world.insert(
@@ -1173,11 +1203,25 @@ impl EmbodiedEnv for TableTopEnv {
                 success: false,
             };
         }
+        // Command-channel latency (deep-space scene pack): the issued
+        // action enters a FIFO and executes `latency_ticks` later;
+        // until the queue fills the arm holds home + gripper 0.
+        // latency_ticks == 0 ⇒ execute verbatim (legacy path).
+        let executed: Vec<f32> = if self.latency_ticks == 0 {
+            action.to_vec()
+        } else {
+            self.action_queue.push_back(action.to_vec());
+            if self.action_queue.len() > self.latency_ticks {
+                self.action_queue.pop_front().unwrap_or_default()
+            } else {
+                Vec::new()
+            }
+        };
         let mut angles: Vec<f32> = self.robot.home.clone();
         for (i, a) in angles.iter_mut().enumerate() {
-            *a = action.get(i).copied().unwrap_or(*a);
+            *a = executed.get(i).copied().unwrap_or(*a);
         }
-        let gripper = action
+        let gripper = executed
             .get(self.robot.dof())
             .copied()
             .unwrap_or(0.0)

@@ -45,6 +45,13 @@
    ],
    "tier": "lab"
   },
+  "lunar-sampling": {
+   "hash": "ca02186be0fc0055",
+   "files": [
+    "lab/lunar-sampling.json"
+   ],
+   "tier": "lab"
+  },
   "mobile-arm-4dof": {
    "hash": "9ee15317e14788f5",
    "files": [

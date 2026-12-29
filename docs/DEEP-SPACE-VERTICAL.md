@@ -184,10 +184,19 @@ seed 快照测试；③延迟遥操作示例与文档。
 
 ## 8. 待总设计师拍板
 
-1. 定位：具身赛道场景包 vs 第九赛道（本文建议前者）。
-2. 评测协议：新 id `lunar@v1` vs 沿用 course@v1 换任务。
-3. 首版场景顺序：采样→巡检→维修，是否同意采样先行。
+> **2026-12-29 总设计师拍板**：场景包与路线图互不影响（并行推进，
+> 不抢 2027 H1 改动面）；顺序先做场景预设搭建、再做机器人测试。
+> 据此首版预设已落地：`specs/lab/lunar-sampling.json`（extends
+> bin-pick-4dof，`physics.gravity=1.62`、`control.latency_s=1.3`
+> 单程/往返约 2.6 s，只延迟指令通道）；机器人测试阶段再标定
+> lunar 判据与延迟成功率。
+
+1. 定位：具身赛道场景包 vs 第九赛道（本文建议前者；已按场景包落地）。
+2. 评测协议：新 id `lunar@v1` vs 沿用 course@v1 换任务。（未拍板，
+   机器人测试阶段定）
+3. 首版场景顺序：采样→巡检→维修，是否同意采样先行。（已按采样先行）
 4. spec 新字段命名与落点：`physics.gravity` / `control.latency_*` /
    `control.thermal_derate` / `randomization.sensor_fault_rate`。
+   （gravity/latency_s 已按此落点实现）
 5. 硬闸数值：先 report-only 标定一轮再定闸，是否同意。
-6. 三个月排期与 2027 H1 路线图的优先级取舍。
+6. 三个月排期与 2027 H1 路线图的优先级取舍。（已拍板：互不影响）

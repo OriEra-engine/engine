@@ -364,6 +364,16 @@ pub struct PhysicsParams {
     pub contact_softness_hz: Option<f32>,
     /// Velocity warmstart blending (0..1).
     pub warmstart_coefficient: Option<f32>,
+    /// Gravity magnitude (m/s², scalar — the world is y-up, injected
+    /// as `Vec3(0,-g,0)`). `None` ⇒ the legacy Earth default 9.8.
+    /// Deep-space scene presets set e.g. 1.62 (Moon) / 3.71 (Mars).
+    /// Skipped in serialization when `None` so pre-existing spec
+    /// hashes (which never wrote the field) stay bit-identical.
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Option::is_none")
+    )]
+    pub gravity: Option<f32>,
 }
 
 /// Static furniture built once at construction: a ground slab and an

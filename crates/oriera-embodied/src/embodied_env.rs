@@ -70,8 +70,8 @@ pub use cameras::CameraFrame;
 #[cfg(feature = "cam")]
 pub use cameras::CameraShot;
 pub use env::{
-    action_layout, EmbodiedEnv, EnvSpec, ObsGroup, ObsLayout, ObsSlice, PhysicsPerturbation,
-    StepOutcome, TableTopEnv, SETTLE_TICKS,
+    action_layout, latency_ticks, EmbodiedEnv, EnvSpec, ObsGroup, ObsLayout, ObsSlice,
+    PhysicsPerturbation, StepOutcome, TableTopEnv, SETTLE_TICKS,
 };
 pub use scene::{
     CamAttach, CamChannels, CameraKind, CameraSpec, DistortionSpec, Fixture, Lcg, PinholeSpec,

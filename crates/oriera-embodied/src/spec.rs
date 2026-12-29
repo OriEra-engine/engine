@@ -73,6 +73,16 @@ pub struct Control {
     /// Per-joint scale (rad per unit action); `None` ⇒
     /// `robot.action_scale` verbatim.
     pub action_scale: Option<Vec<f32>>,
+    /// One-way command latency in seconds (deep-space scene pack:
+    /// Earth–Moon ≈ 1.3 s one way, ≈ 2.6 s round trip). Quantized
+    /// to whole ticks (`round(latency_s / dt)`) and applied as a
+    /// FIFO action queue in the env — never wall-clock. `None` ⇒
+    /// no delay (legacy behaviour, bit-identical). Skipped in
+    /// serialization when `None` so existing spec hashes stay put.
+    /// First version delays the command channel only; observations
+    /// are not delayed (declared simplification).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub latency_s: Option<f32>,
 }
 
 /// Control mode. M0a ships exactly one (target-position servos).
@@ -195,6 +205,7 @@ impl SceneSpec {
         env.prop_density_range = self.randomization.prop_density;
         env.prop_friction_range = self.randomization.prop_friction;
         env.physics = self.physics;
+        env.latency_ticks = crate::embodied_env::latency_ticks(self.control.latency_s, self.dt);
         if let Some(scale) = &self.control.action_scale {
             env.robot.action_scale = scale.clone();
         }
@@ -275,6 +286,20 @@ impl SceneSpec {
         }
         if self.max_steps == 0 {
             return Err("spec.max_steps = 0：至少要走 1 步".into());
+        }
+        if let Some(g) = self.physics.gravity {
+            if !(g.is_finite() && g >= 0.0) {
+                return Err(format!(
+                    "spec.physics.gravity = {g}：须为有限且 ≥ 0 的标量（m/s²；月面 1.62、火星 3.71、省略 = 地球 9.8）"
+                ));
+            }
+        }
+        if let Some(l) = self.control.latency_s {
+            if !(l.is_finite() && (0.0..=60.0).contains(&l)) {
+                return Err(format!(
+                    "spec.control.latency_s = {l}：须为有限且在 [0, 60] 秒内（单程延迟；地月 ≈ 1.3，省略 = 无延迟）"
+                ));
+            }
         }
         let r = &self.randomization;
         for (name, rng) in [
@@ -1475,5 +1500,122 @@ mod tests {
             GOLDEN_SPEC_HASH_HEX,
             "adding a camera moves the experiment identity"
         );
+    }
+
+    /// Deep-space scene pack: absent gravity/latency must not move
+    /// the golden identity (skip-serialization), explicit values must.
+    #[cfg(feature = "json")]
+    #[test]
+    fn deep_space_fields_default_to_legacy_identity() {
+        let base = golden();
+        assert_eq!(base.physics.gravity, None);
+        assert_eq!(base.control.latency_s, None);
+        assert_eq!(base.spec_hash_hex(), GOLDEN_SPEC_HASH_HEX);
+        let mut lunar = base.clone();
+        lunar.physics.gravity = Some(1.62);
+        assert_ne!(lunar.spec_hash(), base.spec_hash(), "gravity is identity");
+        let mut delayed = base.clone();
+        delayed.control.latency_s = Some(1.3);
+        assert_ne!(delayed.spec_hash(), base.spec_hash(), "latency is identity");
+        // validation names the field
+        let mut bad = base.clone();
+        bad.physics.gravity = Some(-1.0);
+        assert!(bad.validate().unwrap_err().contains("physics.gravity"));
+        let mut bad = base;
+        bad.control.latency_s = Some(61.0);
+        assert!(bad.validate().unwrap_err().contains("control.latency_s"));
+    }
+
+    /// Latency quantization: Earth–Moon one way 1.3 s at dt=1/60 is
+    /// 78 ticks; absent latency is the zero-delay legacy path.
+    #[test]
+    fn latency_quantizes_to_whole_ticks() {
+        use crate::embodied_env::latency_ticks;
+        assert_eq!(latency_ticks(Some(1.3), 1.0 / 60.0), 78);
+        assert_eq!(latency_ticks(Some(2.6), 1.0 / 60.0), 156);
+        assert_eq!(latency_ticks(None, 1.0 / 60.0), 0);
+        assert_eq!(latency_ticks(Some(0.0), 1.0 / 60.0), 0);
+    }
+
+    /// The checked-in lunar preset resolves, carries Moon gravity +
+    /// Earth–Moon latency, and its env really runs low-gravity with
+    /// a 78-tick command queue.
+    #[cfg(feature = "json")]
+    #[test]
+    fn lunar_sampling_preset_loads_and_runs_low_gravity() {
+        let path = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/specs/lab/lunar-sampling.json"
+        );
+        let spec = SceneSpec::load_file(std::path::Path::new(path))
+            .expect("lunar preset loads")
+            .spec;
+        assert_eq!(spec.physics.gravity, Some(1.62));
+        assert_eq!(spec.control.latency_s, Some(1.3));
+        // Overlay deep-merge: inherited bin_pick scene/task survive.
+        assert_eq!(spec.task.id, "bin_pick@v1");
+        assert_eq!(spec.scene.fixtures.len(), 11);
+        assert_eq!(spec.dt, 1.0 / 60.0);
+        let mut env = spec.to_env();
+        assert_eq!(env.latency_ticks, 78);
+        env.randomize = false;
+        let _ = env.reset(42);
+        // Low gravity is in the fingerprint identity: same scene at
+        // Earth gravity must fingerprint differently after steps.
+        let mut earth_spec = spec.clone();
+        earth_spec.physics.gravity = None;
+        earth_spec.control.latency_s = None;
+        let mut earth = earth_spec.to_env();
+        earth.randomize = false;
+        let _ = earth.reset(42);
+        for _ in 0..30 {
+            let _ = env.step(&[0.0; 5]);
+            let _ = earth.step(&[0.0; 5]);
+        }
+        assert_ne!(
+            env.fingerprint(),
+            earth.fingerprint(),
+            "Moon gravity must change the dynamics"
+        );
+    }
+
+    /// Delay queue semantics: with N-tick latency the first N steps
+    /// execute home (identical to issuing home), step N+1 executes
+    /// the first issued action. Zero latency executes immediately.
+    #[cfg(feature = "json")]
+    #[test]
+    fn latency_queue_holds_home_then_executes_in_order() {
+        let mut spec = golden();
+        spec.control.latency_s = Some(3.0 / 60.0); // 3 ticks
+        let mut delayed = spec.to_env();
+        delayed.randomize = false;
+        let mut home_env = golden().to_env();
+        home_env.randomize = false;
+        assert_eq!(delayed.reset(9), home_env.reset(9));
+        let act = [0.5, -0.3, 0.2, 0.1, 1.0];
+        for i in 0..3 {
+            assert_eq!(
+                delayed.step(&act),
+                home_env.step(&[0.0; 5]),
+                "step {i} still in flight ⇒ home"
+            );
+        }
+        // Step 4 executes the first issued action: compare against a
+        // no-delay env that held home 3 steps then issued `act`.
+        let mut reference = golden().to_env();
+        reference.randomize = false;
+        let _ = reference.reset(9);
+        for _ in 0..3 {
+            let _ = reference.step(&[0.0; 5]);
+        }
+        assert_eq!(delayed.step(&act), reference.step(&act));
+        // Default (no latency) executes on the first step.
+        let mut immediate = golden().to_env();
+        immediate.randomize = false;
+        let _ = immediate.reset(9);
+        let mut held = golden().to_env();
+        held.randomize = false;
+        let _ = held.reset(9);
+        assert_ne!(immediate.step(&act), held.step(&[0.0; 5]));
     }
 }
