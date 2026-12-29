@@ -83,6 +83,9 @@ OriEra 不只是游戏引擎。世界引擎的本质产品是**一个会演化�
   > 的最小闭环。管线地图见 [EMBODIED-PIPELINES.md](EMBODIED-PIPELINES.md)。
 - **为什么是 OriEra**：确定性回放（书 T5）+ 预算分拨（v0.4）正是
   sim2real 评测场的两个硬前提。
+- **深空场景包（草案）**：具身赛道下的深空垂直版设计稿见
+  [DEEP-SPACE-VERTICAL.md](DEEP-SPACE-VERTICAL.md)（月面采样/着陆器
+  巡检/舱外维修，待总设计师拍板，未排期）。
 
 ### 2.3 Forge for AIGC — AIGC 内容生产
 
